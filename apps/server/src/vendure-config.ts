@@ -13,6 +13,7 @@ import { McpPlugin } from '@vendure/mcp-plugin';
 import 'dotenv/config';
 import path from 'path';
 import { CustomerAvatarPlugin } from './plugins/customer-avatar/customer-avatar.plugin';
+import { MixedFulfillmentPlugin } from './plugins/mixed-fulfillment/mixed-fulfillment.plugin';
 
 const IS_DEV = process.env.APP_ENV === 'dev';
 // PORT wins because hosting platforms inject it into the environment at runtime, and that
@@ -127,5 +128,6 @@ export const config: VendureConfig = {
             },
         }),
         CustomerAvatarPlugin.init({}),
+        MixedFulfillmentPlugin.init(),
     ],
 };
