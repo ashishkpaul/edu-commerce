@@ -1,4 +1,5 @@
 import {
+    Injector,
     Logger,
     OrderLine,
     OrderProcess,
@@ -10,7 +11,7 @@ import {
 import { mixedFulfillmentHandler } from './mixed-fulfillment.handler';
 
 let orderService: OrderService;
-let logger: Logger;
+let appInjector: Injector;
 
 /**
  * Automatically fulfills service order lines (meetings, courses, digital downloads)
@@ -20,9 +21,9 @@ let logger: Logger;
  * `configuration` hook.
  */
 export const autoServiceOrderProcess: OrderProcess<OrderState> = {
-    init(injector) {
+    init(injector: Injector) {
         orderService = injector.get(OrderService);
-        logger = injector.get(Logger);
+        appInjector = injector; // Store injector to get Logger lazily (not available in init())
     },
     async onTransitionEnd(
         fromState: OrderState,
@@ -60,7 +61,9 @@ export const autoServiceOrderProcess: OrderProcess<OrderState> = {
                         handler: { code: mixedFulfillmentHandler.code, arguments: [] },
                     });
                 } catch (e: any) {
-                    // Handle error (e.g., BigBlueButton API down) without breaking the order flow
+                    // Handle error (e.g., BigBlueButton API down) without breaking the order flow.
+                    // Logger is obtained lazily here because it is not available during init().
+                    const logger = appInjector.get(Logger);
                     logger.error(
                         `Auto-fulfillment failed for order ${data.order.code}: ${e.message}`,
                         'AutoFulfillment',
