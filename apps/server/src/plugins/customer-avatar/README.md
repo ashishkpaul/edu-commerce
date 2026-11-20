@@ -1,22 +1,38 @@
 # Customer Avatar Plugin
 
-A Vendure plugin that lets authenticated customers upload an avatar image and have it
-stored on their customer record.
+A Vendure plugin that allows authenticated customers to upload an avatar image and store it directly on their customer record.
 
-## What it does
+## 📖 Overview
 
-Adds a `setCustomerAvatar(file: Upload!): Asset` mutation to the **Shop API**. When an
-authenticated customer uploads an image file, the plugin:
+This plugin adds a `setCustomerAvatar(file: Upload!): Asset` mutation to the **Shop API**. When an authenticated customer uploads an image file, the plugin executes the following flow:
 
-1. Creates a new `Asset` from the uploaded file (tagged `avatar`)
-2. Stores the asset ID on the customer's `avatar` custom field
-3. Returns the created `Asset`
+1. Creates a new `Asset` from the uploaded file (tagged with `avatar`).
+2. Updates the current customer's `avatar` custom field with the new Asset ID.
+3. Returns the created `Asset`.
 
 The `avatar` custom field is a `relation` to the `Asset` entity on the `Customer` entity.
 
-## Usage
+---
 
-Register the plugin in your `vendure-config.ts`:
+## ⚠️ Important: Storefront vs. Admin Dashboard
+
+This plugin is explicitly designed for the **customer-facing storefront**.
+
+Because `avatar` is configured as a `relation` custom field (`type: 'relation', entity: Asset`), the **Vendure Admin Dashboard** will render a standard relation selector (a searchable dropdown of existing Asset IDs). It will *not* show a file-upload button.
+
+To assign an avatar via the Admin Dashboard:
+1. Go to the **Assets** section and upload the image.
+2. Navigate to the Customer detail page and select the newly uploaded asset from the dropdown.
+
+*(If you require a direct upload button inside the Admin Dashboard, you must build a custom Dashboard UI extension).*
+
+---
+
+## 🚀 Installation & Setup
+
+### 1. Register the Plugin
+
+Add the plugin to your `vendure-config.ts`:
 
 ```ts
 import { CustomerAvatarPlugin } from './plugins/customer-avatar/customer-avatar.plugin';
@@ -25,32 +41,24 @@ export const config: VendureConfig = {
     // ...
     plugins: [
         // ...
-        CustomerAvatarPlugin.init({}),
+        CustomerAvatarPlugin.init({}), // No options required
     ],
 };
 ```
 
-The plugin is configured with no options. Run the included migration to add the
-`avatarId` column to the `customer` table:
+### 2. Run the Migration
+
+The plugin requires a new column (`avatarId`) in the `customer` table. The migration has already been generated, so you just need to run it:
 
 ```bash
-npx vendure migrate -g customerAvatar   # generate (already done)
-npx vendure migrate -r                  # run
+npx vendure migrate -r
 ```
 
-## ⚠️ Designed for the customer-facing storefront flow
+---
 
-This plugin is built for the **customer-facing storefront**, not the Admin Dashboard.
+## 💻 API Usage
 
-Because `avatar` is a `relation` custom field (`type: 'relation', entity: Asset`), the
-Admin Dashboard renders a **relation selector** (a searchable dropdown of existing Asset
-IDs), not a file-upload button. Administrators must first upload an image via the
-**Assets** section, then select it on the customer form. A direct in-form upload button
-in the Dashboard would require a custom Dashboard UI extension.
-
-## GraphQL
-
-Shop API mutation:
+### GraphQL Mutation
 
 ```graphql
 mutation SetCustomerAvatar($file: Upload!) {
@@ -62,9 +70,31 @@ mutation SetCustomerAvatar($file: Upload!) {
 }
 ```
 
-## File structure
+### Frontend Example (JavaScript/TypeScript)
 
+Because this mutation requires a file upload, you must use `FormData` and ensure your GraphQL client is configured for multipart requests (e.g., using `graphql-upload` or a compatible client):
+
+```typescript
+const formData = new FormData();
+formData.append('operations', JSON.stringify({
+    query: `
+        mutation SetCustomerAvatar($file: Upload!) {
+            setCustomerAvatar(file: $file) { id preview }
+        }
+    `,
+    variables: { file: null }
+}));
+formData.append('map', JSON.stringify({ "0": ["variables.file"] }));
+formData.append('0', fileInput.files[0]);
+
+// Send formData to your Shop API endpoint (/shop-api) with auth headers
 ```
+
+---
+
+## 📂 File Structure
+
+```text
 src/plugins/customer-avatar/
 ├── README.md
 ├── index.ts                          # Public API barrel
@@ -76,7 +106,7 @@ src/plugins/customer-avatar/
     └── customer-avatar.resolver.ts   # setCustomerAvatar resolver
 ```
 
-## Requirements
+## 📋 Requirements
 
 - Vendure `@vendure/core` v3.8.2+
-- A running database with the migration applied
+- A running database with the `customerAvatar` migration applied.
