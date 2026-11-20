@@ -1,5 +1,4 @@
 import {
-    Logger,
     OrderLine,
     OrderProcess,
     OrderService,
@@ -10,7 +9,6 @@ import {
 import { mixedFulfillmentHandler } from './mixed-fulfillment.handler';
 
 let orderService: OrderService;
-let logger: Logger;
 
 /**
  * Automatically fulfills service order lines (meetings, courses, digital downloads)
@@ -22,7 +20,6 @@ let logger: Logger;
 export const autoServiceOrderProcess: OrderProcess<OrderState> = {
     init(injector) {
         orderService = injector.get(OrderService);
-        logger = injector.get(Logger);
     },
     async onTransitionEnd(
         fromState: OrderState,
@@ -61,9 +58,8 @@ export const autoServiceOrderProcess: OrderProcess<OrderState> = {
                     });
                 } catch (e: any) {
                     // Handle error (e.g., BigBlueButton API down) without breaking the order flow
-                    logger.error(
+                    console.error(
                         `Auto-fulfillment failed for order ${data.order.code}: ${e.message}`,
-                        'AutoFulfillment',
                     );
                 }
             }
