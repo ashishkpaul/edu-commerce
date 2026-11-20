@@ -7,7 +7,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
-import { graphql } from '@/platform/vendure/graphql';
 import { uploadAvatarAction } from '@/features/account/upload-avatar-action';
 
 export interface CustomerAvatarUploadProps {
@@ -26,16 +25,6 @@ export interface CustomerAvatarUploadProps {
     } | null;
     onAvatarUpdated?: (avatarUrl: string | null) => void;
 }
-
-const SetCustomerAvatarDocument = graphql(`
-    mutation SetCustomerAvatar($file: Upload!) {
-        setCustomerAvatar(file: $file) {
-            id
-            preview
-            source
-        }
-    }
-`);
 
 /**
  * CustomerAvatarUpload allows an authenticated customer to upload an avatar image.
