@@ -9,13 +9,20 @@ import { defaultEmailHandlers, EmailPlugin, FileBasedTemplateLoader } from '@ven
 import { AssetServerPlugin } from '@vendure/asset-server-plugin';
 import { DashboardPlugin } from '@vendure/dashboard/plugin';
 import { GraphiqlPlugin } from '@vendure/graphiql-plugin';
+import { McpPlugin } from '@vendure/mcp-plugin';
 import 'dotenv/config';
 import path from 'path';
+import { CustomerAvatarPlugin } from './plugins/customer-avatar/customer-avatar.plugin';
 
 const IS_DEV = process.env.APP_ENV === 'dev';
 // PORT wins because hosting platforms inject it into the environment at runtime, and that
 // must take precedence over any value baked into the .env file at scaffold time.
 const serverPort = +process.env.PORT || +process.env.VENDURE_SERVER_PORT || 3000;
+
+const mcpTokenSecret = process.env.MCP_TOKEN_SECRET;
+if (!mcpTokenSecret) {
+    throw new Error('MCP_TOKEN_SECRET is not set');
+}
 
 export const config: VendureConfig = {
     apiOptions: {
@@ -113,5 +120,12 @@ export const config: VendureConfig = {
                 ? path.join(__dirname, '../dist/dashboard')
                 : path.join(__dirname, 'dashboard'),
         }),
+        McpPlugin.init({
+            oauth: {
+                tokenSecret: mcpTokenSecret,
+                issuer: process.env.MCP_ISSUER ?? `http://localhost:${serverPort}`,
+            },
+        }),
+        CustomerAvatarPlugin.init({}),
     ],
 };
