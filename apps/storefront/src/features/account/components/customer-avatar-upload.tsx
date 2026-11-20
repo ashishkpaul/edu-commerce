@@ -8,7 +8,7 @@ import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import { graphql } from '@/platform/vendure/graphql';
-import { mutateWithFile } from '@/platform/vendure/api';
+import { uploadAvatarAction } from '@/features/account/upload-avatar-action';
 
 export interface CustomerAvatarUploadProps {
     customer: {
@@ -40,9 +40,9 @@ const SetCustomerAvatarDocument = graphql(`
 /**
  * CustomerAvatarUpload allows an authenticated customer to upload an avatar image.
  *
- * The uploaded file is sent to the Shop API via the `setCustomerAvatar` mutation
- * using a GraphQL multipart request (FormData). On success, the new avatar is
- * displayed immediately and the optional `onAvatarUpdated` callback is invoked.
+ * The uploaded file is sent to the Shop API via a Next.js Server Action
+ * (`uploadAvatarAction`), which runs on the server and can safely read the
+ * HTTP-only auth cookie and forward the multipart file upload to Vendure.
  */
 export function CustomerAvatarUpload({ customer, onAvatarUpdated }: CustomerAvatarUploadProps) {
     const t = useTranslations('Account');
@@ -56,41 +56,21 @@ export function CustomerAvatarUpload({ customer, onAvatarUpdated }: CustomerAvat
             const file = event.target.files?.[0];
             if (!file) return;
 
-            // Validate file type
-            if (!file.type.startsWith('image/')) {
-                toast.error(t('avatarInvalidFileType'));
-                return;
-            }
-
-            // Validate file size (max 5MB)
-            const maxSize = 5 * 1024 * 1024;
-            if (file.size > maxSize) {
-                toast.error(t('avatarFileTooLarge'));
-                return;
-            }
-
             setIsUploading(true);
 
             try {
-                const result = await mutateWithFile(
-                    SetCustomerAvatarDocument,
-                    { file: null },
-                    file,
-                    'file',
-                    { useAuthToken: true },
-                );
+                const formData = new FormData();
+                formData.append('file', file);
 
-                const newAvatar = result.data.setCustomerAvatar as {
-                    id: string;
-                    preview: string;
-                    source: string;
-                };
-                const newPreview = newAvatar.preview || null;
+                const result = await uploadAvatarAction(formData);
 
-                setPreviewUrl(newPreview);
-                onAvatarUpdated?.(newPreview);
-
-                toast.success(t('avatarUpdated'));
+                if (result.success && result.previewUrl) {
+                    setPreviewUrl(result.previewUrl);
+                    onAvatarUpdated?.(result.previewUrl);
+                    toast.success(t('avatarUpdated'));
+                } else {
+                    toast.error(result.error || t('avatarUploadFailed'));
+                }
             } catch (error) {
                 console.error('Avatar upload failed:', error);
                 toast.error(t('avatarUploadFailed'));
