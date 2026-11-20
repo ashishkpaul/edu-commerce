@@ -12,6 +12,7 @@ import { autoServiceOrderProcess } from './auto-service-order-process';
  *
  * Features:
  *   - `fulfillmentType` custom field on ProductVariant (physical, digital_download, meeting, course)
+ *   - `isDigital` custom field on ProductVariant (boolean flag for digital products)
  *   - `meetingUrls`, `courseAccessUrls`, `downloadUrls` custom fields on Fulfillment (string lists)
  *   - `serviceFulfillmentOnly` custom field on ShippingMethod
  *   - `mixedFulfillmentHandler` – branches on fulfillmentType and calls external services
@@ -39,6 +40,20 @@ import { autoServiceOrderProcess } from './auto-service-order-process';
                     { value: 'meeting' },
                     { value: 'course' },
                 ],
+            },
+            public: true,
+        });
+
+        // 1b. Flag to clearly mark a variant as digital (used by UI & business logic)
+        config.customFields.ProductVariant.push({
+            name: 'isDigital',
+            type: 'boolean',
+            defaultValue: false,
+            label: [
+                { languageCode: LanguageCode.en, value: 'Is Digital Product' },
+            ],
+            ui: {
+                component: 'boolean-form-input',
             },
             public: true,
         });
