@@ -1,7 +1,8 @@
-import { LanguageCode, PluginCommonModule, Type, VendurePlugin } from '@vendure/core';
+import { LanguageCode, OrderOptions, PluginCommonModule, Type, VendurePlugin } from '@vendure/core';
 
 import { mixedFulfillmentHandler } from './mixed-fulfillment.handler';
 import { serviceShippingEligibilityChecker } from './service-shipping-eligibility';
+import { autoServiceOrderProcess } from './auto-service-order-process';
 
 /**
  * Unified fulfillment plugin for mixed goods & services.
@@ -11,10 +12,11 @@ import { serviceShippingEligibilityChecker } from './service-shipping-eligibilit
  *
  * Features:
  *   - `fulfillmentType` custom field on ProductVariant (physical, digital_download, meeting, course)
- *   - `meetingUrl` / `courseAccessUrl` custom fields on Fulfillment
+ *   - `meetingUrls`, `courseAccessUrls`, `downloadUrls` custom fields on Fulfillment (string lists)
  *   - `serviceFulfillmentOnly` custom field on ShippingMethod
  *   - `mixedFulfillmentHandler` – branches on fulfillmentType and calls external services
  *   - `serviceShippingEligibilityChecker` – restricts service shipping to service orders
+ *   - `autoServiceOrderProcess` – auto-fulfills services on payment settlement
  *
  * @category Plugin
  */
@@ -41,22 +43,34 @@ import { serviceShippingEligibilityChecker } from './service-shipping-eligibilit
             public: true,
         });
 
-        // 2. Store service-specific data on Fulfillment
+        // 2. Store service-specific data on Fulfillment as string lists
         config.customFields.Fulfillment.push({
-            name: 'meetingUrl',
+            name: 'meetingUrls',
             type: 'string',
+            list: true,
             nullable: true,
             label: [
-                { languageCode: LanguageCode.en, value: 'BigBlueButton Meeting URL' },
+                { languageCode: LanguageCode.en, value: 'BigBlueButton Meeting URLs' },
             ],
             public: true,
         });
         config.customFields.Fulfillment.push({
-            name: 'courseAccessUrl',
+            name: 'courseAccessUrls',
             type: 'string',
+            list: true,
             nullable: true,
             label: [
-                { languageCode: LanguageCode.en, value: 'Course Access URL' },
+                { languageCode: LanguageCode.en, value: 'Course Access URLs' },
+            ],
+            public: true,
+        });
+        config.customFields.Fulfillment.push({
+            name: 'downloadUrls',
+            type: 'string',
+            list: true,
+            nullable: true,
+            label: [
+                { languageCode: LanguageCode.en, value: 'Digital Download URLs' },
             ],
             public: true,
         });
@@ -79,6 +93,9 @@ import { serviceShippingEligibilityChecker } from './service-shipping-eligibilit
         config.shippingOptions.shippingEligibilityCheckers.push(
             serviceShippingEligibilityChecker,
         );
+
+        // 6. Register auto-fulfillment process for services on payment
+        config.orderOptions.process.push(autoServiceOrderProcess);
 
         return config;
     },

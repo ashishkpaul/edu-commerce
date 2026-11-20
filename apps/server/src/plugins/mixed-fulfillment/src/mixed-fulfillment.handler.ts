@@ -19,6 +19,10 @@ let connection: TransactionalConnection;
  *
  * The handler inspects each order line's `fulfillmentType` custom field on the
  * ProductVariant and delegates to the appropriate service integration.
+ *
+ * All service URLs are stored as string lists on the Fulfillment
+ * custom fields (`meetingUrls`, `courseAccessUrls`, `downloadUrls`) to support orders
+ * containing multiple service items.
  */
 export const mixedFulfillmentHandler = new FulfillmentHandler({
     code: 'mixed-goods-services',
@@ -39,8 +43,9 @@ export const mixedFulfillmentHandler = new FulfillmentHandler({
             relations: { productVariant: true },
         });
 
-        let meetingUrl: string | undefined;
-        let courseAccessUrl: string | undefined;
+        const meetingUrls: string[] = [];
+        const courseAccessUrls: string[] = [];
+        const downloadUrls: string[] = [];
 
         // 2. Process each line based on its fulfillmentType
         for (const orderLine of orderLines) {
@@ -53,15 +58,21 @@ export const mixedFulfillmentHandler = new FulfillmentHandler({
                 | undefined;
 
             switch (type) {
-                case 'digital_download':
-                    await generateDownloadUrl(orderLine);
+                case 'digital_download': {
+                    const url = await generateDownloadUrl(orderLine);
+                    downloadUrls.push(url);
                     break;
-                case 'meeting':
-                    meetingUrl = await createBigBlueButtonMeeting(ctx, orderLine);
+                }
+                case 'meeting': {
+                    const url = await createBigBlueButtonMeeting(ctx, orderLine);
+                    meetingUrls.push(url);
                     break;
-                case 'course':
-                    courseAccessUrl = await enrollInCourse(ctx, orderLine);
+                }
+                case 'course': {
+                    const url = await enrollInCourse(ctx, orderLine);
+                    courseAccessUrls.push(url);
                     break;
+                }
                 case 'physical':
                 default:
                     // Physical goods: no async action needed here.
@@ -75,10 +86,44 @@ export const mixedFulfillmentHandler = new FulfillmentHandler({
             method: 'Mixed Fulfillment',
             trackingCode: 'MIXED',
             customFields: {
-                meetingUrl,
-                courseAccessUrl,
+                meetingUrls: meetingUrls.length > 0 ? meetingUrls : null,
+                courseAccessUrls: courseAccessUrls.length > 0 ? courseAccessUrls : null,
+                downloadUrls: downloadUrls.length > 0 ? downloadUrls : null,
             },
         };
+    },
+
+    /**
+     * Handle fulfillment state transitions for external resource cleanup.
+     * When a fulfillment is cancelled, revoke any external resources (BBB meetings, course enrollments, download URLs).
+     */
+    onFulfillmentTransition: async (_fromState, _toState, { fulfillment }) => {
+        if (_toState === 'Cancelled') {
+            const meetingUrls =
+                (fulfillment.customFields as Record<string, unknown>).meetingUrls ??
+                [];
+            const courseAccessUrls =
+                (fulfillment.customFields as Record<string, unknown>)
+                    .courseAccessUrls ?? [];
+            const downloadUrls =
+                (fulfillment.customFields as Record<string, unknown>).downloadUrls ??
+                [];
+
+            // Revoke BigBlueButton meetings
+            for (const url of meetingUrls as string[]) {
+                await revokeBigBlueButtonMeeting(url);
+            }
+
+            // Unenroll from courses
+            for (const url of courseAccessUrls as string[]) {
+                await unenrollFromCourse(url);
+            }
+
+            // Revoke download URLs
+            for (const url of downloadUrls as string[]) {
+                await revokeDownloadUrl(url);
+            }
+        }
     },
 });
 
@@ -109,4 +154,28 @@ async function createBigBlueButtonMeeting(
  */
 async function enrollInCourse(_ctx: unknown, orderLine: OrderLine): Promise<string> {
     return `https://courses.example.com/enroll/${orderLine.id}`;
+}
+
+/**
+ * Revoke a BigBlueButton meeting when a fulfillment is cancelled.
+ * Replace with your actual BigBlueButton API client.
+ */
+async function revokeBigBlueButtonMeeting(url: string): Promise<void> {
+    // Implementation: call BigBlueButton API to end the meeting
+}
+
+/**
+ * Unenroll a customer from a course when a fulfillment is cancelled.
+ * Replace with your actual LMS/course platform API client.
+ */
+async function unenrollFromCourse(url: string): Promise<void> {
+    // Implementation: call LMS API to revoke access
+}
+
+/**
+ * Revoke a download URL when a fulfillment is cancelled.
+ * Replace with your actual digital delivery service.
+ */
+async function revokeDownloadUrl(url: string): Promise<void> {
+    // Implementation: revoke the signed URL
 }
