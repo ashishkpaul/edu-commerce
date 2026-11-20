@@ -1,5 +1,5 @@
 import { Args, Mutation, Resolver } from '@nestjs/graphql';
-import { Asset, Channel } from '@vendure/common/lib/generated-types';
+import { Asset } from '@vendure/core';
 import {
     Allow,
     AssetService,
@@ -21,6 +21,7 @@ import {
  *
  * The uploaded asset is assigned to **all channels** so it is globally
  * accessible across the marketplace, not just the channel where it was uploaded.
+ * Uses the batch `channelService.assignToChannels` method for efficiency.
  *
  * This is **not** an Admin Dashboard upload flow. In the Dashboard, the `avatar`
  * relation field shows a selector of existing Asset IDs; administrators upload
@@ -63,12 +64,16 @@ export class CustomerAvatarResolver {
 
         // Assign the avatar asset to all channels so it is globally accessible
         // across the marketplace, not just the channel where it was uploaded.
+        // Uses the batch assignToChannels method for a single DB operation.
         const allChannels = await this.channelService.findAll(ctx);
-        for (const channel of allChannels.items) {
-            await this.assetService.assignToChannel(ctx, {
-                assetIds: [asset.id],
-                channelId: channel.id,
-            });
+        const allChannelIds = allChannels.items.map(c => c.id);
+        if (allChannelIds.length > 0) {
+            await this.channelService.assignToChannels(
+                ctx,
+                Asset,
+                asset.id,
+                allChannelIds,
+            );
         }
 
         // Asset created correctly, so assign it as the
