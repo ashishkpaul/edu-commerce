@@ -1,4 +1,4 @@
-import { LanguageCode, OrderOptions, PluginCommonModule, Type, VendurePlugin } from '@vendure/core';
+import { LanguageCode, PluginCommonModule, Type, VendurePlugin } from '@vendure/core';
 
 import { mixedFulfillmentHandler } from './mixed-fulfillment.handler';
 import { serviceShippingEligibilityChecker } from './service-shipping-eligibility';
