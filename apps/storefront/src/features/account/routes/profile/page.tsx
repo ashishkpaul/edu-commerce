@@ -3,6 +3,7 @@ import {getActiveCustomer} from '@/features/account/customer';
 import { ChangePasswordForm } from './change-password-form';
 import { EditProfileForm } from './edit-profile-form';
 import { EditEmailForm } from './edit-email-form';
+import { CustomerAvatarUpload } from '@/features/account/components/customer-avatar-upload';
 import {getRouteLocale} from '@/platform/i18n/server';
 import {getTranslations} from 'next-intl/server';
 
@@ -27,6 +28,8 @@ export default async function ProfilePage() {
                     {t('manageAccountInfo')}
                 </p>
             </div>
+
+            <CustomerAvatarUpload customer={customer as NonNullable<typeof customer>} />
 
             <EditProfileForm customer={customer} />
 

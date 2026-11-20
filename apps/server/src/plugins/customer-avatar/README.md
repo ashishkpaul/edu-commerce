@@ -21,6 +21,7 @@ This plugin is explicitly designed for the **customer-facing storefront**.
 Because `avatar` is configured as a `relation` custom field (`type: 'relation', entity: Asset`), the **Vendure Admin Dashboard** will render a standard relation selector (a searchable dropdown of existing Asset IDs). It will *not* show a file-upload button.
 
 To assign an avatar via the Admin Dashboard:
+
 1. Go to the **Assets** section and upload the image.
 2. Navigate to the Customer detail page and select the newly uploaded asset from the dropdown.
 

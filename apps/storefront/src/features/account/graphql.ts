@@ -6,6 +6,13 @@ export const ActiveCustomerFragment = graphql(`
         firstName
         lastName
         emailAddress
+        customFields {
+            avatar {
+                id
+                preview
+                source
+            }
+        }
     }
 `);
 
@@ -274,6 +281,16 @@ export const UpdateCustomerEmailAddressMutation = graphql(`
                 errorCode
                 message
             }
+        }
+    }
+`);
+
+export const SetCustomerAvatarMutation = graphql(`
+    mutation SetCustomerAvatar($file: Upload!) {
+        setCustomerAvatar(file: $file) {
+            id
+            preview
+            source
         }
     }
 `);

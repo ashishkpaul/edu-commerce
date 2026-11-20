@@ -125,3 +125,107 @@ export async function mutate<TResult, TVariables>(
     // @ts-expect-error - Complex conditional type inference, runtime behavior is correct
     return query(document, variables, options);
 }
+
+/**
+ * Execute a GraphQL mutation with a file upload using the GraphQL multipart
+ * request specification (https://github.com/jaydenseric/graphql-multipart-request-spec).
+ *
+ * This is required for mutations that use the `Upload` scalar, such as
+ * `setCustomerAvatar(file: Upload!)`.
+ */
+export async function mutateWithFile<TResult, TVariables>(
+    document: TadaDocumentNode<TResult, TVariables>,
+    variables: TVariables,
+    file: File,
+    fileVariableName: string,
+    options: VendureRequestOptions = {},
+): Promise<{ data: TResult; token?: string }> {
+    const {
+        token,
+        useAuthToken,
+        channelToken,
+        languageCode,
+        currencyCode,
+    } = options;
+
+    let authToken = token;
+    if (useAuthToken && !authToken) {
+        authToken = await getAuthToken();
+    }
+
+    const url = new URL(VENDURE_API_URL!);
+    if (languageCode) {
+        url.searchParams.set('languageCode', languageCode);
+    }
+    if (currencyCode) {
+        url.searchParams.set('currencyCode', currencyCode);
+    }
+
+    // Build the GraphQL multipart request per the spec:
+    // - "operations": JSON with query and variables (file vars set to null)
+    // - "map": JSON mapping file indices to variable paths
+    // - file fields: the actual file(s)
+    const operations = {
+        query: print(document),
+        variables: {
+            ...variables,
+            [fileVariableName]: null,
+        },
+    };
+
+    const map = {
+        '0': [`variables.${fileVariableName}`],
+    };
+
+    const formData = new FormData();
+    formData.append('operations', JSON.stringify(operations));
+    formData.append('map', JSON.stringify(map));
+    formData.append('0', file);
+
+    const headers = buildHeaders({channelToken}, authToken);
+    // Do NOT set Content-Type; the browser sets it with the boundary for FormData
+
+    const response = await fetch(url.toString(), {
+        method: 'POST',
+        headers,
+        body: formData,
+    });
+
+    if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+    }
+
+    const result: VendureResponse<TResult> = await response.json();
+
+    if (result.errors) {
+        throw new Error(result.errors.map(e => e.message).join(', '));
+    }
+
+    if (!result.data) {
+        throw new Error('No data returned from Vendure API');
+    }
+
+    const newToken = extractAuthToken(response.headers);
+
+    return {
+        data: result.data,
+        ...(newToken && {token: newToken}),
+    };
+}
+
+/**
+ * Build the standard Vendure headers (auth + channel)
+ */
+function buildHeaders(options: VendureRequestOptions = {}, authToken?: string): Record<string, string> {
+    const headers: Record<string, string> = {
+        ...(options.fetch?.headers as Record<string, string>),
+    };
+
+    if (authToken) {
+        headers['Authorization'] = `Bearer ${authToken}`;
+    }
+
+    headers[VENDURE_CHANNEL_TOKEN_HEADER] = options.channelToken || VENDURE_CHANNEL_TOKEN;
+
+    return headers;
+}
