@@ -14,6 +14,7 @@ import 'dotenv/config';
 import path from 'path';
 import { CustomerAvatarPlugin } from './plugins/customer-avatar/customer-avatar.plugin';
 import { MixedFulfillmentPlugin } from './plugins/mixed-fulfillment/src/mixed-fulfillment.plugin';
+import { MarketplaceChannelAssignmentStrategy } from './plugins/customer-avatar/customer-channel-assignment-strategy';
 
 const IS_DEV = process.env.APP_ENV === 'dev';
 // PORT wins because hosting platforms inject it into the environment at runtime, and that
@@ -50,6 +51,7 @@ export const config: VendureConfig = {
         cookieOptions: {
           secret: process.env.COOKIE_SECRET,
         },
+        customerChannelAssignmentStrategy: new MarketplaceChannelAssignmentStrategy(),
     },
     dbConnectionOptions: {
         type: 'postgres',

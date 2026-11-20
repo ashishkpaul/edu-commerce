@@ -1,8 +1,9 @@
 import { Args, Mutation, Resolver } from '@nestjs/graphql';
-import { Asset } from '@vendure/common/lib/generated-types';
+import { Asset, Channel } from '@vendure/common/lib/generated-types';
 import {
     Allow,
     AssetService,
+    ChannelService,
     Ctx,
     CustomerService,
     isGraphQlErrorResult,
@@ -18,13 +19,20 @@ import {
  * customer uploads an image file, which is stored as a new `Asset` and linked
  * to their customer record via the `avatar` custom field.
  *
+ * The uploaded asset is assigned to **all channels** so it is globally
+ * accessible across the marketplace, not just the channel where it was uploaded.
+ *
  * This is **not** an Admin Dashboard upload flow. In the Dashboard, the `avatar`
  * relation field shows a selector of existing Asset IDs; administrators upload
  * assets separately via the Assets section.
  */
 @Resolver()
 export class CustomerAvatarResolver {
-    constructor(private assetService: AssetService, private customerService: CustomerService) {}
+    constructor(
+        private assetService: AssetService,
+        private customerService: CustomerService,
+        private channelService: ChannelService,
+    ) {}
 
     @Transaction()
     @Mutation()
@@ -52,6 +60,17 @@ export class CustomerAvatarResolver {
             // MimeTypeError
             throw asset;
         }
+
+        // Assign the avatar asset to all channels so it is globally accessible
+        // across the marketplace, not just the channel where it was uploaded.
+        const allChannels = await this.channelService.findAll(ctx);
+        for (const channel of allChannels.items) {
+            await this.assetService.assignToChannel(ctx, {
+                assetIds: [asset.id],
+                channelId: channel.id,
+            });
+        }
+
         // Asset created correctly, so assign it as the
         // avatar of the current Customer
         await this.customerService.update(ctx, {
