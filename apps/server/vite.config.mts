@@ -1,12 +1,27 @@
+import 'dotenv/config';
 import { vendureDashboardPlugin } from '@vendure/dashboard/vite';
 import { join, resolve } from 'path';
 import { pathToFileURL } from 'url';
 import { defineConfig } from 'vite';
 
+// Hosts the Vite dashboard dev server is allowed to serve. Includes localhost
+// for local development plus any origins configured via CORS_ORIGINS so the
+// dashboard can be reached via a custom domain (e.g. behind a Cloudflare
+// tunnel at https://core.saa9vi.com/dashboard/). Without this, Vite blocks
+// non-localhost Host headers with: 'This host is not allowed.'
+const defaultAllowedHosts = ['localhost', '127.0.0.1', '::1'];
+const corsOrigins = process.env.CORS_ORIGINS
+    ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
+    : [];
+const allowedHosts = [...defaultAllowedHosts, ...corsOrigins];
+
 export default defineConfig({
     base: '/dashboard',
     build: {
         outDir: join(__dirname, 'dist/dashboard'),
+    },
+    server: {
+        allowedHosts,
     },
     plugins: [
         vendureDashboardPlugin({

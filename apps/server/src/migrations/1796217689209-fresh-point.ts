@@ -1,6 +1,6 @@
 import {MigrationInterface, QueryRunner} from "typeorm";
 
-export class Initial1795092490024 implements MigrationInterface {
+export class FreshPoint1796217689209 implements MigrationInterface {
 
    public async up(queryRunner: QueryRunner): Promise<any> {
         await queryRunner.query(`CREATE TABLE "collection_asset" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "assetId" integer NOT NULL, "position" integer NOT NULL, "collectionId" integer NOT NULL, "id" SERIAL NOT NULL, CONSTRAINT "PK_a2adab6fd086adfb7858f1f110c" PRIMARY KEY ("id"))`, undefined);
@@ -43,7 +43,7 @@ export class Initial1795092490024 implements MigrationInterface {
         await queryRunner.query(`CREATE INDEX "IDX_22b818af8722746fb9f206068c" ON "order_line_reference" ("modificationId") `, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_30019aa65b17fe9ee962893199" ON "order_line_reference" ("refundId") `, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_49a8632be8cef48b076446b8b9" ON "order_line_reference" ("discriminator") `, undefined);
-        await queryRunner.query(`CREATE TABLE "fulfillment" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "state" character varying NOT NULL, "trackingCode" character varying NOT NULL DEFAULT '', "method" character varying NOT NULL, "handlerCode" character varying NOT NULL, "id" SERIAL NOT NULL, CONSTRAINT "PK_50c102da132afffae660585981f" PRIMARY KEY ("id"))`, undefined);
+        await queryRunner.query(`CREATE TABLE "fulfillment" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "state" character varying NOT NULL, "trackingCode" character varying NOT NULL DEFAULT '', "method" character varying NOT NULL, "handlerCode" character varying NOT NULL, "id" SERIAL NOT NULL, "customFieldsMeetingurls" text, "customFieldsCourseaccessurls" text, "customFieldsDownloadurls" text, CONSTRAINT "PK_50c102da132afffae660585981f" PRIMARY KEY ("id"))`, undefined);
         await queryRunner.query(`CREATE TABLE "refund" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "method" character varying NOT NULL, "destination" character varying, "reason" character varying, "state" character varying NOT NULL, "transactionId" character varying, "metadata" text NOT NULL, "id" SERIAL NOT NULL, "paymentId" integer NOT NULL, "items" integer NOT NULL, "shipping" integer NOT NULL, "adjustment" integer NOT NULL, "total" integer NOT NULL, CONSTRAINT "PK_f1cefa2e60d99b206c46c1116e5" PRIMARY KEY ("id"))`, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_1c6932a756108788a361e7d440" ON "refund" ("paymentId") `, undefined);
         await queryRunner.query(`CREATE TABLE "payment" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "method" character varying NOT NULL, "state" character varying NOT NULL, "errorMessage" character varying, "transactionId" character varying, "metadata" text NOT NULL, "id" SERIAL NOT NULL, "amount" integer NOT NULL, "orderId" integer, CONSTRAINT "PK_fcaec7df5adf9cac408c686b2ab" PRIMARY KEY ("id"))`, undefined);
@@ -58,7 +58,7 @@ export class Initial1795092490024 implements MigrationInterface {
         await queryRunner.query(`CREATE TABLE "promotion" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "deletedAt" TIMESTAMP, "startsAt" TIMESTAMP, "endsAt" TIMESTAMP, "couponCode" character varying, "perCustomerUsageLimit" integer, "usageLimit" integer, "enabled" boolean NOT NULL, "conditions" text NOT NULL, "actions" text NOT NULL, "priorityScore" integer NOT NULL, "id" SERIAL NOT NULL, CONSTRAINT "PK_fab3630e0789a2002f1cadb7d38" PRIMARY KEY ("id"))`, undefined);
         await queryRunner.query(`CREATE TABLE "shipping_method_translation" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "languageCode" character varying NOT NULL, "name" character varying NOT NULL DEFAULT '', "description" character varying NOT NULL DEFAULT '', "id" SERIAL NOT NULL, "baseId" integer, CONSTRAINT "UQ_6f2a231486b87fd9d337bf9d60b" UNIQUE ("languageCode", "baseId"), CONSTRAINT "PK_b862a1fac1c6e1fd201eadadbcb" PRIMARY KEY ("id"))`, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_85ec26c71067ebc84adcd98d1a" ON "shipping_method_translation" ("baseId") `, undefined);
-        await queryRunner.query(`CREATE TABLE "shipping_method" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "deletedAt" TIMESTAMP, "code" character varying NOT NULL, "checker" text NOT NULL, "calculator" text NOT NULL, "fulfillmentHandlerCode" character varying NOT NULL, "id" SERIAL NOT NULL, CONSTRAINT "PK_b9b0adfad3c6b99229c1e7d4865" PRIMARY KEY ("id"))`, undefined);
+        await queryRunner.query(`CREATE TABLE "shipping_method" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "deletedAt" TIMESTAMP, "code" character varying NOT NULL, "checker" text NOT NULL, "calculator" text NOT NULL, "fulfillmentHandlerCode" character varying NOT NULL, "id" SERIAL NOT NULL, "customFieldsServicefulfillmentonly" boolean DEFAULT false, CONSTRAINT "PK_b9b0adfad3c6b99229c1e7d4865" PRIMARY KEY ("id"))`, undefined);
         await queryRunner.query(`CREATE TABLE "shipping_line" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "listPriceIncludesTax" boolean NOT NULL, "adjustments" text NOT NULL, "taxLines" text NOT NULL, "id" SERIAL NOT NULL, "shippingMethodId" integer NOT NULL, "listPrice" integer NOT NULL, "orderId" integer, CONSTRAINT "PK_890522bfc44a4b6eb7cb1e52609" PRIMARY KEY ("id"))`, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_e2e7642e1e88167c1dfc827fdf" ON "shipping_line" ("shippingMethodId") `, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_c9f34a440d490d1b66f6829b86" ON "shipping_line" ("orderId") `, undefined);
@@ -91,7 +91,7 @@ export class Initial1795092490024 implements MigrationInterface {
         await queryRunner.query(`CREATE INDEX "IDX_e6126cd268aea6e9b31d89af9a" ON "product_variant_price" ("variantId") `, undefined);
         await queryRunner.query(`CREATE TABLE "product_variant_translation" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "languageCode" character varying NOT NULL, "name" character varying NOT NULL, "id" SERIAL NOT NULL, "baseId" integer, CONSTRAINT "UQ_33042b9e7ea5dcf5ec09a5a4130" UNIQUE ("languageCode", "baseId"), CONSTRAINT "PK_4b7f882e2b669800bed7ed065f0" PRIMARY KEY ("id"))`, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_420f4d6fb75d38b9dca79bc43b" ON "product_variant_translation" ("baseId") `, undefined);
-        await queryRunner.query(`CREATE TABLE "product_variant" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "deletedAt" TIMESTAMP, "enabled" boolean NOT NULL DEFAULT true, "sku" character varying NOT NULL, "outOfStockThreshold" integer NOT NULL DEFAULT '0', "useGlobalOutOfStockThreshold" boolean NOT NULL DEFAULT true, "trackInventory" character varying NOT NULL DEFAULT 'INHERIT', "id" SERIAL NOT NULL, "featuredAssetId" integer, "taxCategoryId" integer, "productId" integer, CONSTRAINT "PK_1ab69c9935c61f7c70791ae0a9f" PRIMARY KEY ("id"))`, undefined);
+        await queryRunner.query(`CREATE TABLE "product_variant" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "deletedAt" TIMESTAMP, "enabled" boolean NOT NULL DEFAULT true, "sku" character varying NOT NULL, "outOfStockThreshold" integer NOT NULL DEFAULT '0', "useGlobalOutOfStockThreshold" boolean NOT NULL DEFAULT true, "trackInventory" character varying NOT NULL DEFAULT 'INHERIT', "id" SERIAL NOT NULL, "featuredAssetId" integer, "taxCategoryId" integer, "productId" integer, "customFieldsFulfillmenttype" character varying(255) DEFAULT 'physical', "customFieldsIsdigital" boolean DEFAULT false, CONSTRAINT "PK_1ab69c9935c61f7c70791ae0a9f" PRIMARY KEY ("id"))`, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_0e6f516053cf982b537836e21c" ON "product_variant" ("featuredAssetId") `, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_e38dca0d82fd64c7cf8aac8b8e" ON "product_variant" ("taxCategoryId") `, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_6e420052844edf3a5506d863ce" ON "product_variant" ("productId") `, undefined);
@@ -118,7 +118,7 @@ export class Initial1795092490024 implements MigrationInterface {
         await queryRunner.query(`CREATE INDEX "IDX_e5598363000cab9d9116bd5835" ON "session" ("type") `, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_3d2f174ef04fb312fdebd0ddc5" ON "session" ("userId") `, undefined);
         await queryRunner.query(`CREATE TABLE "user" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "deletedAt" TIMESTAMP, "identifier" character varying NOT NULL, "verified" boolean NOT NULL DEFAULT false, "lastLogin" TIMESTAMP, "id" SERIAL NOT NULL, CONSTRAINT "PK_cace4a159ff9f2512dd42373760" PRIMARY KEY ("id"))`, undefined);
-        await queryRunner.query(`CREATE TABLE "customer" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "deletedAt" TIMESTAMP, "title" character varying, "firstName" character varying NOT NULL, "lastName" character varying NOT NULL, "phoneNumber" character varying, "emailAddress" character varying NOT NULL, "id" SERIAL NOT NULL, "userId" integer, CONSTRAINT "REL_3f62b42ed23958b120c235f74d" UNIQUE ("userId"), CONSTRAINT "PK_a7a13f4cacb744524e44dfdad32" PRIMARY KEY ("id"))`, undefined);
+        await queryRunner.query(`CREATE TABLE "customer" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "deletedAt" TIMESTAMP, "title" character varying, "firstName" character varying NOT NULL, "lastName" character varying NOT NULL, "phoneNumber" character varying, "emailAddress" character varying NOT NULL, "id" SERIAL NOT NULL, "userId" integer, "customFields__fix_relational_custom_fields__" boolean, "customFieldsAvatarid" integer, CONSTRAINT "REL_3f62b42ed23958b120c235f74d" UNIQUE ("userId"), CONSTRAINT "PK_a7a13f4cacb744524e44dfdad32" PRIMARY KEY ("id")); COMMENT ON COLUMN "customer"."customFields__fix_relational_custom_fields__" IS 'A work-around needed when only relational custom fields are defined on an entity'`, undefined);
         await queryRunner.query(`CREATE TABLE "address" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "fullName" character varying NOT NULL DEFAULT '', "company" character varying NOT NULL DEFAULT '', "streetLine1" character varying NOT NULL, "streetLine2" character varying NOT NULL DEFAULT '', "city" character varying NOT NULL DEFAULT '', "province" character varying NOT NULL DEFAULT '', "postalCode" character varying NOT NULL DEFAULT '', "phoneNumber" character varying NOT NULL DEFAULT '', "defaultShippingAddress" boolean NOT NULL DEFAULT false, "defaultBillingAddress" boolean NOT NULL DEFAULT false, "id" SERIAL NOT NULL, "customerId" integer, "countryId" integer, CONSTRAINT "PK_d92de1f82754668b5f5f5dd4fd5" PRIMARY KEY ("id"))`, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_dc34d382b493ade1f70e834c4d" ON "address" ("customerId") `, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_d87215343c3a3a67e6a0b7f3ea" ON "address" ("countryId") `, undefined);
@@ -155,6 +155,36 @@ export class Initial1795092490024 implements MigrationInterface {
         await queryRunner.query(`CREATE INDEX "IDX_6fb55742e13e8082954d0436dc" ON "search_index_item" ("productName") `, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_d8791f444a8bf23fe4c1bc020c" ON "search_index_item" ("productVariantName") `, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_9a5a6a556f75c4ac7bfdd03410" ON "search_index_item" ("description") `, undefined);
+        await queryRunner.query(`CREATE TABLE "mcp_oauth_client" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "clientId" character varying(512) NOT NULL, "clientName" character varying NOT NULL, "clientUri" character varying, "logoUri" character varying, "redirectUris" text NOT NULL, "grantTypes" text NOT NULL, "tokenEndpointAuthMethod" character varying NOT NULL DEFAULT 'none', "cimdDocumentExpiresAt" TIMESTAMP, "lastUsedAt" TIMESTAMP, "id" SERIAL NOT NULL, CONSTRAINT "PK_779bfe67dd46793eaf526e1bc21" PRIMARY KEY ("id"))`, undefined);
+        await queryRunner.query(`CREATE UNIQUE INDEX "IDX_3505ecab2419d9b10556a37e68" ON "mcp_oauth_client" ("clientId") `, undefined);
+        await queryRunner.query(`CREATE TABLE "mcp_oauth_grant" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "accessTokenHash" character varying NOT NULL, "refreshTokenHash" character varying NOT NULL, "previousRefreshTokenHash" character varying, "actorType" character varying NOT NULL, "resource" character varying NOT NULL, "accessTokenExpiresAt" TIMESTAMP NOT NULL, "expiresAt" TIMESTAMP NOT NULL, "revokedAt" TIMESTAMP, "lastActivityAt" TIMESTAMP NOT NULL, "id" SERIAL NOT NULL, "oauthClientId" integer NOT NULL, "actorId" integer NOT NULL, "vendureSessionId" integer NOT NULL, "channelId" integer, CONSTRAINT "PK_abaae449e0e89822abe517ef2f0" PRIMARY KEY ("id"))`, undefined);
+        await queryRunner.query(`CREATE UNIQUE INDEX "IDX_b660f87c580a174b17dedfacd9" ON "mcp_oauth_grant" ("accessTokenHash") `, undefined);
+        await queryRunner.query(`CREATE UNIQUE INDEX "IDX_9c54a2635d0f822e634bbef59a" ON "mcp_oauth_grant" ("refreshTokenHash") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_63855f26584f837c874005d338" ON "mcp_oauth_grant" ("previousRefreshTokenHash") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_b41a0c64446f94462335ccb710" ON "mcp_oauth_grant" ("oauthClientId") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_dac4be3faa4142dddf896e2f31" ON "mcp_oauth_grant" ("actorId") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_1575db8ad50f95db31034882ce" ON "mcp_oauth_grant" ("accessTokenExpiresAt") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_351f302e84f7e90e9c3d728b4b" ON "mcp_oauth_grant" ("expiresAt") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_782ed24fbca2f7a8e2bd1cd782" ON "mcp_oauth_grant" ("revokedAt") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_d03d0dfe44cc9104200157e439" ON "mcp_oauth_grant" ("vendureSessionId") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_596a3763a7082063a57718377f" ON "mcp_oauth_grant" ("channelId") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_9baf07acc1aee798921bcdb4bc" ON "mcp_oauth_grant" ("lastActivityAt") `, undefined);
+        await queryRunner.query(`CREATE TABLE "mcp_tool_call_log" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "actor" character varying, "actorType" character varying NOT NULL, "clientIp" character varying, "toolName" character varying NOT NULL, "pluginSource" character varying, "input" text, "output" text, "durationMs" integer, "status" character varying NOT NULL, "id" SERIAL NOT NULL, "grantId" integer, "channelId" integer, "oauthClientId" integer, CONSTRAINT "PK_759d6f30cab8884b55d8bdf243a" PRIMARY KEY ("id"))`, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_c1dd8c829700941973b8174803" ON "mcp_tool_call_log" ("grantId") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_61e37ea74185f5ae2d8111875d" ON "mcp_tool_call_log" ("channelId") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_37e7641949e069051c9d7a7c73" ON "mcp_tool_call_log" ("toolName") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_7d790876172f3c050cd00356ec" ON "mcp_tool_call_log" ("durationMs") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_7561d40de8903109e2d41f20f8" ON "mcp_tool_call_log" ("status") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_efe37ad8e2a5e0041f3ba2ca00" ON "mcp_tool_call_log" ("oauthClientId") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_42b7a911917169cc195b68a291" ON "mcp_tool_call_log" ("createdAt") `, undefined);
+        await queryRunner.query(`CREATE TABLE "mcp_authorization_code" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "code" character varying NOT NULL, "actorType" character varying NOT NULL, "redirectUri" character varying NOT NULL, "resource" character varying NOT NULL, "codeChallenge" character varying NOT NULL, "expiresAt" TIMESTAMP NOT NULL, "id" SERIAL NOT NULL, "oauthClientId" integer NOT NULL, "actorId" integer NOT NULL, "channelId" integer, CONSTRAINT "PK_f477b7e38a3c9800a6d6c8bc2c4" PRIMARY KEY ("id"))`, undefined);
+        await queryRunner.query(`CREATE UNIQUE INDEX "IDX_541cee762466c6ba41f0e55d00" ON "mcp_authorization_code" ("code") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_675ce8a145e152b25b287277da" ON "mcp_authorization_code" ("oauthClientId") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_4410a04a7bbf97cf081e455b17" ON "mcp_authorization_code" ("expiresAt") `, undefined);
+        await queryRunner.query(`CREATE TABLE "mcp_authorization_request" ("createdAt" TIMESTAMP NOT NULL DEFAULT now(), "updatedAt" TIMESTAMP NOT NULL DEFAULT now(), "requestToken" character varying NOT NULL, "redirectUri" character varying NOT NULL, "state" character varying, "codeChallenge" character varying NOT NULL, "toolset" character varying NOT NULL, "resource" character varying NOT NULL, "expiresAt" TIMESTAMP NOT NULL, "id" SERIAL NOT NULL, "oauthClientId" integer NOT NULL, CONSTRAINT "PK_4523e31f9c5ea160b31286d349a" PRIMARY KEY ("id"))`, undefined);
+        await queryRunner.query(`CREATE UNIQUE INDEX "IDX_1664fb84aee221fdb495b17d41" ON "mcp_authorization_request" ("requestToken") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_13d5fa9f859220746a5f8863a5" ON "mcp_authorization_request" ("oauthClientId") `, undefined);
+        await queryRunner.query(`CREATE INDEX "IDX_1e7bc38e0fd7956601a5fdefc0" ON "mcp_authorization_request" ("expiresAt") `, undefined);
         await queryRunner.query(`CREATE TABLE "collection_product_variants_product_variant" ("collectionId" integer NOT NULL, "productVariantId" integer NOT NULL, CONSTRAINT "PK_50c5ed0504ded53967be811f633" PRIMARY KEY ("collectionId", "productVariantId"))`, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_6faa7b72422d9c4679e2f186ad" ON "collection_product_variants_product_variant" ("collectionId") `, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_fb05887e2867365f236d7dd95e" ON "collection_product_variants_product_variant" ("productVariantId") `, undefined);
@@ -300,6 +330,7 @@ export class Initial1795092490024 implements MigrationInterface {
         await queryRunner.query(`ALTER TABLE "session" ADD CONSTRAINT "FK_eb87ef1e234444728138302263b" FOREIGN KEY ("activeChannelId") REFERENCES "channel"("id") ON DELETE NO ACTION ON UPDATE NO ACTION`, undefined);
         await queryRunner.query(`ALTER TABLE "session" ADD CONSTRAINT "FK_3d2f174ef04fb312fdebd0ddc53" FOREIGN KEY ("userId") REFERENCES "user"("id") ON DELETE NO ACTION ON UPDATE NO ACTION`, undefined);
         await queryRunner.query(`ALTER TABLE "customer" ADD CONSTRAINT "FK_3f62b42ed23958b120c235f74df" FOREIGN KEY ("userId") REFERENCES "user"("id") ON DELETE NO ACTION ON UPDATE NO ACTION`, undefined);
+        await queryRunner.query(`ALTER TABLE "customer" ADD CONSTRAINT "FK_f448a72a2326b03b66d9df059fe" FOREIGN KEY ("customFieldsAvatarid") REFERENCES "asset"("id") ON DELETE NO ACTION ON UPDATE NO ACTION`, undefined);
         await queryRunner.query(`ALTER TABLE "address" ADD CONSTRAINT "FK_dc34d382b493ade1f70e834c4d3" FOREIGN KEY ("customerId") REFERENCES "customer"("id") ON DELETE NO ACTION ON UPDATE NO ACTION`, undefined);
         await queryRunner.query(`ALTER TABLE "address" ADD CONSTRAINT "FK_d87215343c3a3a67e6a0b7f3ea9" FOREIGN KEY ("countryId") REFERENCES "region"("id") ON DELETE NO ACTION ON UPDATE NO ACTION`, undefined);
         await queryRunner.query(`ALTER TABLE "administrator" ADD CONSTRAINT "FK_28780e360e41381e695284b4a03" FOREIGN KEY ("avatarId") REFERENCES "asset"("id") ON DELETE SET NULL ON UPDATE NO ACTION`, undefined);
@@ -315,6 +346,11 @@ export class Initial1795092490024 implements MigrationInterface {
         await queryRunner.query(`ALTER TABLE "channel" ADD CONSTRAINT "FK_af2116c7e176b6b88dceceeb74b" FOREIGN KEY ("sellerId") REFERENCES "seller"("id") ON DELETE NO ACTION ON UPDATE NO ACTION`, undefined);
         await queryRunner.query(`ALTER TABLE "channel" ADD CONSTRAINT "FK_afe9f917a1c82b9e9e69f7c6129" FOREIGN KEY ("defaultTaxZoneId") REFERENCES "zone"("id") ON DELETE NO ACTION ON UPDATE NO ACTION`, undefined);
         await queryRunner.query(`ALTER TABLE "channel" ADD CONSTRAINT "FK_c9ca2f58d4517460435cbd8b4c9" FOREIGN KEY ("defaultShippingZoneId") REFERENCES "zone"("id") ON DELETE NO ACTION ON UPDATE NO ACTION`, undefined);
+        await queryRunner.query(`ALTER TABLE "mcp_oauth_grant" ADD CONSTRAINT "FK_b41a0c64446f94462335ccb7109" FOREIGN KEY ("oauthClientId") REFERENCES "mcp_oauth_client"("id") ON DELETE CASCADE ON UPDATE NO ACTION`, undefined);
+        await queryRunner.query(`ALTER TABLE "mcp_tool_call_log" ADD CONSTRAINT "FK_c1dd8c829700941973b81748038" FOREIGN KEY ("grantId") REFERENCES "mcp_oauth_grant"("id") ON DELETE SET NULL ON UPDATE NO ACTION`, undefined);
+        await queryRunner.query(`ALTER TABLE "mcp_tool_call_log" ADD CONSTRAINT "FK_efe37ad8e2a5e0041f3ba2ca009" FOREIGN KEY ("oauthClientId") REFERENCES "mcp_oauth_client"("id") ON DELETE SET NULL ON UPDATE NO ACTION`, undefined);
+        await queryRunner.query(`ALTER TABLE "mcp_authorization_code" ADD CONSTRAINT "FK_675ce8a145e152b25b287277da4" FOREIGN KEY ("oauthClientId") REFERENCES "mcp_oauth_client"("id") ON DELETE CASCADE ON UPDATE NO ACTION`, undefined);
+        await queryRunner.query(`ALTER TABLE "mcp_authorization_request" ADD CONSTRAINT "FK_13d5fa9f859220746a5f8863a57" FOREIGN KEY ("oauthClientId") REFERENCES "mcp_oauth_client"("id") ON DELETE CASCADE ON UPDATE NO ACTION`, undefined);
         await queryRunner.query(`ALTER TABLE "collection_product_variants_product_variant" ADD CONSTRAINT "FK_6faa7b72422d9c4679e2f186ad1" FOREIGN KEY ("collectionId") REFERENCES "collection"("id") ON DELETE CASCADE ON UPDATE CASCADE`, undefined);
         await queryRunner.query(`ALTER TABLE "collection_product_variants_product_variant" ADD CONSTRAINT "FK_fb05887e2867365f236d7dd95ee" FOREIGN KEY ("productVariantId") REFERENCES "product_variant"("id") ON DELETE NO ACTION ON UPDATE NO ACTION`, undefined);
         await queryRunner.query(`ALTER TABLE "collection_channels_channel" ADD CONSTRAINT "FK_cdbf33ffb5d4519161251520083" FOREIGN KEY ("collectionId") REFERENCES "collection"("id") ON DELETE CASCADE ON UPDATE CASCADE`, undefined);
@@ -430,6 +466,11 @@ export class Initial1795092490024 implements MigrationInterface {
         await queryRunner.query(`ALTER TABLE "collection_channels_channel" DROP CONSTRAINT "FK_cdbf33ffb5d4519161251520083"`, undefined);
         await queryRunner.query(`ALTER TABLE "collection_product_variants_product_variant" DROP CONSTRAINT "FK_fb05887e2867365f236d7dd95ee"`, undefined);
         await queryRunner.query(`ALTER TABLE "collection_product_variants_product_variant" DROP CONSTRAINT "FK_6faa7b72422d9c4679e2f186ad1"`, undefined);
+        await queryRunner.query(`ALTER TABLE "mcp_authorization_request" DROP CONSTRAINT "FK_13d5fa9f859220746a5f8863a57"`, undefined);
+        await queryRunner.query(`ALTER TABLE "mcp_authorization_code" DROP CONSTRAINT "FK_675ce8a145e152b25b287277da4"`, undefined);
+        await queryRunner.query(`ALTER TABLE "mcp_tool_call_log" DROP CONSTRAINT "FK_efe37ad8e2a5e0041f3ba2ca009"`, undefined);
+        await queryRunner.query(`ALTER TABLE "mcp_tool_call_log" DROP CONSTRAINT "FK_c1dd8c829700941973b81748038"`, undefined);
+        await queryRunner.query(`ALTER TABLE "mcp_oauth_grant" DROP CONSTRAINT "FK_b41a0c64446f94462335ccb7109"`, undefined);
         await queryRunner.query(`ALTER TABLE "channel" DROP CONSTRAINT "FK_c9ca2f58d4517460435cbd8b4c9"`, undefined);
         await queryRunner.query(`ALTER TABLE "channel" DROP CONSTRAINT "FK_afe9f917a1c82b9e9e69f7c6129"`, undefined);
         await queryRunner.query(`ALTER TABLE "channel" DROP CONSTRAINT "FK_af2116c7e176b6b88dceceeb74b"`, undefined);
@@ -445,6 +486,7 @@ export class Initial1795092490024 implements MigrationInterface {
         await queryRunner.query(`ALTER TABLE "administrator" DROP CONSTRAINT "FK_28780e360e41381e695284b4a03"`, undefined);
         await queryRunner.query(`ALTER TABLE "address" DROP CONSTRAINT "FK_d87215343c3a3a67e6a0b7f3ea9"`, undefined);
         await queryRunner.query(`ALTER TABLE "address" DROP CONSTRAINT "FK_dc34d382b493ade1f70e834c4d3"`, undefined);
+        await queryRunner.query(`ALTER TABLE "customer" DROP CONSTRAINT "FK_f448a72a2326b03b66d9df059fe"`, undefined);
         await queryRunner.query(`ALTER TABLE "customer" DROP CONSTRAINT "FK_3f62b42ed23958b120c235f74df"`, undefined);
         await queryRunner.query(`ALTER TABLE "session" DROP CONSTRAINT "FK_3d2f174ef04fb312fdebd0ddc53"`, undefined);
         await queryRunner.query(`ALTER TABLE "session" DROP CONSTRAINT "FK_eb87ef1e234444728138302263b"`, undefined);
@@ -590,6 +632,36 @@ export class Initial1795092490024 implements MigrationInterface {
         await queryRunner.query(`DROP INDEX "public"."IDX_fb05887e2867365f236d7dd95e"`, undefined);
         await queryRunner.query(`DROP INDEX "public"."IDX_6faa7b72422d9c4679e2f186ad"`, undefined);
         await queryRunner.query(`DROP TABLE "collection_product_variants_product_variant"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_1e7bc38e0fd7956601a5fdefc0"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_13d5fa9f859220746a5f8863a5"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_1664fb84aee221fdb495b17d41"`, undefined);
+        await queryRunner.query(`DROP TABLE "mcp_authorization_request"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_4410a04a7bbf97cf081e455b17"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_675ce8a145e152b25b287277da"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_541cee762466c6ba41f0e55d00"`, undefined);
+        await queryRunner.query(`DROP TABLE "mcp_authorization_code"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_42b7a911917169cc195b68a291"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_efe37ad8e2a5e0041f3ba2ca00"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_7561d40de8903109e2d41f20f8"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_7d790876172f3c050cd00356ec"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_37e7641949e069051c9d7a7c73"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_61e37ea74185f5ae2d8111875d"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_c1dd8c829700941973b8174803"`, undefined);
+        await queryRunner.query(`DROP TABLE "mcp_tool_call_log"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_9baf07acc1aee798921bcdb4bc"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_596a3763a7082063a57718377f"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_d03d0dfe44cc9104200157e439"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_782ed24fbca2f7a8e2bd1cd782"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_351f302e84f7e90e9c3d728b4b"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_1575db8ad50f95db31034882ce"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_dac4be3faa4142dddf896e2f31"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_b41a0c64446f94462335ccb710"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_63855f26584f837c874005d338"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_9c54a2635d0f822e634bbef59a"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_b660f87c580a174b17dedfacd9"`, undefined);
+        await queryRunner.query(`DROP TABLE "mcp_oauth_grant"`, undefined);
+        await queryRunner.query(`DROP INDEX "public"."IDX_3505ecab2419d9b10556a37e68"`, undefined);
+        await queryRunner.query(`DROP TABLE "mcp_oauth_client"`, undefined);
         await queryRunner.query(`DROP INDEX "public"."IDX_9a5a6a556f75c4ac7bfdd03410"`, undefined);
         await queryRunner.query(`DROP INDEX "public"."IDX_d8791f444a8bf23fe4c1bc020c"`, undefined);
         await queryRunner.query(`DROP INDEX "public"."IDX_6fb55742e13e8082954d0436dc"`, undefined);
