@@ -8,6 +8,10 @@ import { SellerRegistrationEvent } from '../../../../contracts/events/seller-eve
  *
  * Template: email/templates/seller-registration/body.hbs
  *   (falls back to static/email/templates/seller-registration/body.hbs)
+ *
+ * Security: The verification token is encrypted before being placed in
+ * template vars, so it is never stored in plaintext in persisted email
+ * job payloads.
  */
 export const SellerRegistrationHandler = new EmailEventListener('seller-registration')
     .on(SellerRegistrationEvent)
@@ -18,7 +22,7 @@ export const SellerRegistrationHandler = new EmailEventListener('seller-registra
         sellerName: event.payload.sellerName,
         businessName: event.payload.sellerName,
         verificationUrl: event.payload.verificationUrl,
-        verificationToken: event.payload.verificationToken,
+        verificationToken: event.payload.encryptedVerificationToken,
         expiresAt: event.payload.expiresAt.toISOString(),
         storefrontUrl: event.payload.storefrontUrl,
         channelCode: event.payload.channelCode ? String(event.payload.channelCode) : undefined,
@@ -27,7 +31,7 @@ export const SellerRegistrationHandler = new EmailEventListener('seller-registra
 Welcome to Saa9vi Marketplace, ${event.payload.sellerName}.
 
 Please verify your email address by visiting:
-${event.payload.verificationUrl}?token=${event.payload.verificationToken}
+${event.payload.verificationUrl}?token=${event.payload.encryptedVerificationToken}
 
 This verification link expires at ${event.payload.expiresAt.toISOString()}.
 

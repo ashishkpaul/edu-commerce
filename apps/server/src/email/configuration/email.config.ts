@@ -1,9 +1,9 @@
 import { join } from 'path';
 
 import { EmailPluginOptions } from '@vendure/email-plugin';
-import { VendureConfig } from '@vendure/core';
+import { Logger, VendureConfig } from '@vendure/core';
 
-import { createEmailTransport } from './email.transport';
+import { createEmailTransport, verifySmtpConnection } from './email.transport';
 import { MarketplaceTemplateLoader } from './email.template-loader';
 import { createEmailHandlers } from './email.handlers';
 import { EmailOptions, EmailTransportOptions } from './email.options';
@@ -24,6 +24,7 @@ const serverPort = +process.env.PORT || +process.env.VENDURE_SERVER_PORT || 3000
  *   EMAIL_FROM_ADDRESS     From address for all emails
  *   STOREFRONT_URL         Storefront URL for verification links
  *   DASHBOARD_URL          Dashboard URL for admin links
+ *   EMAIL_TOKEN_ENCRYPTION_KEY  Key for encrypting tokens in persisted email jobs
  *
  * For local development with smtp4dev:
  *   EMAIL_TRANSPORT=smtp
@@ -41,7 +42,7 @@ export function readEmailOptionsFromEnv(): EmailOptions {
     if (transportRaw === 'file') {
         transport.outputPath = join(
             __dirname,
-            '../../static/email/test-emails',
+            '../../../static/email/test-emails',
         );
         transport.route = 'mailbox';
     } else {
@@ -52,6 +53,8 @@ export function readEmailOptionsFromEnv(): EmailOptions {
         transport.pass = process.env.SMTP_PASS;
         if (IS_DEV) {
             transport.tls = { rejectUnauthorized: false };
+            transport.logging = true;
+            transport.debug = true;
         }
     }
 
@@ -65,9 +68,9 @@ export function readEmailOptionsFromEnv(): EmailOptions {
         storefrontUrl,
         dashboardUrl,
         verboseSmtp: IS_DEV,
-        channelTemplateRoot: join(__dirname, '../../static/email/templates'),
+        channelTemplateRoot: join(__dirname, '../../../static/email/templates'),
         marketplaceTemplateRoot: join(__dirname, '../templates'),
-        defaultTemplateRoot: join(__dirname, '../../static/email/templates'),
+        defaultTemplateRoot: join(__dirname, '../../../static/email/templates'),
     };
 }
 
@@ -99,9 +102,6 @@ export function createEmailPluginConfig(): EmailPluginOptions {
                 options.marketplaceTemplateRoot!,
                 options.defaultTemplateRoot!,
             ),
-            transport: {
-                type: 'file',
-            },
             devMode: true,
             outputPath: options.transport.outputPath!,
             route: options.transport.route,
@@ -116,12 +116,27 @@ export function createEmailPluginConfig(): EmailPluginOptions {
     // SMTP transport (dev or production)
     const transportConfig = createEmailTransport(options.transport);
 
-    // The EmailProcessor requires outputPath even for SMTP transport
-    // (used for temporary file storage during email generation).
-    const smtpOutputPath = join(
-        __dirname,
-        '../../static/email/test-emails',
-    );
+    // Verify SMTP connection at startup
+    if (options.transport.transport === 'smtp') {
+        const verification = verifySmtpConnection(options.transport);
+        // Note: verifySmtpConnection is async; we log the result but don't block startup
+        // to avoid delaying server boot if SMTP is temporarily unavailable.
+        verification.then(result => {
+            if (!result.success) {
+                Logger.error(
+                    `SMTP connection verification failed at startup: ${result.error}`,
+                    'EmailConfig',
+                );
+            } else {
+                Logger.verbose('SMTP connection verified successfully', 'EmailConfig');
+            }
+        }).catch(err => {
+            Logger.error(
+                `SMTP connection verification error: ${err}`,
+                'EmailConfig',
+            );
+        });
+    }
 
     return {
         handlers: createEmailHandlers(),
@@ -130,8 +145,7 @@ export function createEmailPluginConfig(): EmailPluginOptions {
             options.marketplaceTemplateRoot!,
             options.defaultTemplateRoot!,
         ),
-        ...transportConfig,
-        outputPath: smtpOutputPath,
+        transport: transportConfig,
         globalTemplateVars: {
             fromAddress: options.fromAddress,
             storefrontUrl: options.storefrontUrl,

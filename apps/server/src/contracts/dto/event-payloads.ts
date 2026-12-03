@@ -23,6 +23,10 @@ export interface ServiceEnquiryContractPayload extends BaseContractEventPayload 
     readonly storefrontUrl?: string;
     /** Channel code for template resolution */
     readonly channelCode?: string | null;
+    /** Seller contact email for notification delivery */
+    readonly sellerContactEmail?: string | null;
+    /** Seller name for template personalization */
+    readonly sellerName?: string;
 }
 
 export interface ServiceEnquiryDisputeContractPayload extends ServiceEnquiryContractPayload {

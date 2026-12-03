@@ -44,6 +44,7 @@ import {
     SellerMarketplacePluginOptions,
 } from './seller-marketplace.options';
 import { ServiceEnquiryEventsPublisher } from './subscribers/service-enquiry-events.publisher';
+import { EmailDeliveryListener } from '../../email/configuration/email-delivery-listener';
 
 @VendurePlugin({
     imports: [PluginCommonModule],
@@ -73,6 +74,7 @@ import { ServiceEnquiryEventsPublisher } from './subscribers/service-enquiry-eve
         CompletionReportService,
         BuyerConfirmationTokenService,
         PostpaidDisputeService,
+        EmailDeliveryListener,
     ],
     exports: [
         SellerReadinessPolicy,

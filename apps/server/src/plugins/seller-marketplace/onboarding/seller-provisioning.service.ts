@@ -42,6 +42,7 @@ import {
 import { ResolvedSellerMarketplacePluginOptions } from '../seller-marketplace.options';
 import { ContactTokenService } from './contact-token.service';
 import { SellerRegistrationEvent } from '../../../contracts/events/seller-events';
+import { encryptVerificationToken } from '../../../email/configuration/email.token-encryption';
 
 const loggerCtx = 'SellerProvisioningService';
 
@@ -314,6 +315,7 @@ export class SellerProvisioningService {
         // Publish email verification event AFTER the transaction has committed.
         // This ensures the token is durably stored before the email is sent.
         if (rawEmailToken && emailExpiresAt) {
+            const encryptedToken = await encryptVerificationToken(rawEmailToken);
             this.eventBus.publish(
                 new SellerRegistrationEvent(ctx, {
                     eventId: crypto.randomUUID(),
@@ -323,7 +325,7 @@ export class SellerProvisioningService {
                     sellerName: businessName,
                     channelId: provisioned.channel.id,
                     verificationUrl: `${process.env.STOREFRONT_URL ?? 'http://localhost:3001'}/verify-email`,
-                    verificationToken: rawEmailToken,
+                    encryptedVerificationToken: encryptedToken,
                     expiresAt: emailExpiresAt,
                 }),
             );

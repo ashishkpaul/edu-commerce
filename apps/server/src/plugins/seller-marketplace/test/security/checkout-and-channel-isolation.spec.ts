@@ -200,7 +200,7 @@ describe('SingleSellerOrderInterceptor & Anti-Self-Confirmation Security', () =>
             fakeConnection,
             tokenService,
             new ServiceEnquiryStateMachine(),
-            new ServiceEnquiryEventsPublisher({ publish: vi.fn() } as any),
+            new ServiceEnquiryEventsPublisher({ publish: vi.fn() } as any, fakeConnection),
             resolveSellerMarketplaceOptions(),
         );
 

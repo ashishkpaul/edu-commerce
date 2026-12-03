@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { EventBus, RequestContext } from '@vendure/core';
+import { EventBus, RequestContext, TransactionalConnection } from '@vendure/core';
 import crypto from 'crypto';
 
 import {
@@ -12,9 +12,27 @@ import { ServiceEnquiry } from '../entities/service-enquiry.entity';
 
 @Injectable()
 export class ServiceEnquiryEventsPublisher {
-    constructor(private readonly eventBus: EventBus) {}
+    constructor(
+        private readonly eventBus: EventBus,
+        private readonly connection: TransactionalConnection,
+    ) {}
 
-    publishEnquiryCreated(ctx: RequestContext, enquiry: ServiceEnquiry): void {
+    async publishEnquiryCreated(ctx: RequestContext, enquiry: ServiceEnquiry): Promise<void> {
+        // Load seller contact info for email notification
+        let sellerContactEmail: string | undefined;
+        let sellerName: string | undefined;
+        try {
+            const seller = await this.connection.getRepository(ctx, 'Seller').findOne({
+                where: { id: enquiry.sellerId },
+            });
+            if (seller) {
+                sellerContactEmail = seller.customFields?.contactEmail?.trim() ?? undefined;
+                sellerName = seller.name ?? undefined;
+            }
+        } catch {
+            // Best-effort: if we can't load seller info, email notification may not be sent
+        }
+
         this.eventBus.publish(
             new ServiceEnquiryCreatedEvent(ctx, {
                 eventId: crypto.randomUUID(),
@@ -27,6 +45,8 @@ export class ServiceEnquiryEventsPublisher {
                 productId: enquiry.productId,
                 productVariantId: enquiry.productVariantId ?? null,
                 buyerCustomerId: enquiry.buyerCustomerId ?? null,
+                sellerContactEmail,
+                sellerName,
             }),
         );
     }

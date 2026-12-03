@@ -1,6 +1,5 @@
 import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
-import { compile as hbsCompile } from 'handlebars';
 
 import {
     Injector,
@@ -33,13 +32,13 @@ export class MarketplaceTemplateLoader implements TemplateLoader {
         ctx: RequestContext,
         input: LoadTemplateInput,
     ): Promise<string> {
-        const { type, templateName, templateVars } = input;
+        const { type, templateName = 'body.hbs', templateVars } = input;
         const channelCode = ctx.channel?.code ? String(ctx.channel.code) : undefined;
 
-        const resolvedPath = this.resolveTemplatePath(type, channelCode);
+        const resolvedPath = this.resolveTemplatePath(type, templateName, channelCode);
         if (!resolvedPath) {
             throw new Error(
-                `Email template not found: "${type}". ` +
+                `Email template not found: "${type}/${templateName}". ` +
                 `Searched channel override, marketplace fallback, and platform default.`,
             );
         }
@@ -49,25 +48,15 @@ export class MarketplaceTemplateLoader implements TemplateLoader {
             templateSource = readFileSync(resolvedPath, 'utf-8');
         } catch (err) {
             Logger.error(
-                `Failed to read email template "${type}" from ${resolvedPath}: ${err}`,
+                `Failed to read email template "${type}/${templateName}" from ${resolvedPath}: ${err}`,
                 loggerCtx,
             );
-            throw new Error(`Email template "${type}" could not be loaded.`);
+            throw new Error(`Email template "${type}/${templateName}" could not be loaded.`);
         }
 
-        this.registerPartials();
-
-        // Merge global template vars with handler-specific vars
-        const context = {
-            ...templateVars,
-            channelCode,
-            storefrontUrl: (templateVars as any)?.storefrontUrl,
-            dashboardUrl: (templateVars as any)?.dashboardUrl,
-            fromAddress: (templateVars as any)?.fromAddress,
-        };
-
-        const template = hbsCompile(templateSource);
-        return template(context);
+        // Return raw template content. Vendure's HandlebarsMjmlGenerator
+        // performs Handlebars/MJML compilation downstream.
+        return templateSource;
     }
 
     async loadPartials?(): Promise<Partial[]> {
@@ -107,6 +96,7 @@ export class MarketplaceTemplateLoader implements TemplateLoader {
 
     private resolveTemplatePath(
         type: string,
+        templateName: string,
         channelCode?: string,
     ): string | null {
         // 1. Channel-specific override
@@ -115,11 +105,11 @@ export class MarketplaceTemplateLoader implements TemplateLoader {
                 this.channelRoot,
                 channelCode,
                 type,
-                'body.hbs',
+                templateName,
             );
             if (existsSync(channelPath)) {
                 Logger.verbose(
-                    `Using channel-specific email template: ${type} for channel=${channelCode}`,
+                    `Using channel-specific email template: ${type}/${templateName} for channel=${channelCode}`,
                     loggerCtx,
                 );
                 return channelPath;
@@ -130,12 +120,12 @@ export class MarketplaceTemplateLoader implements TemplateLoader {
         const marketplacePath = join(
             this.marketplaceRoot,
             type,
-            'body.hbs',
+            templateName,
         );
         if (existsSync(marketplacePath)) {
             if (channelCode) {
                 Logger.verbose(
-                    `Using marketplace email template fallback: ${type} for channel=${channelCode}`,
+                    `Using marketplace email template fallback: ${type}/${templateName} for channel=${channelCode}`,
                     loggerCtx,
                 );
             }
@@ -143,11 +133,11 @@ export class MarketplaceTemplateLoader implements TemplateLoader {
         }
 
         // 3. Platform default
-        const defaultPath = join(this.defaultRoot, type, 'body.hbs');
+        const defaultPath = join(this.defaultRoot, type, templateName);
         if (existsSync(defaultPath)) {
             if (channelCode) {
                 Logger.verbose(
-                    `Using platform default email template fallback: ${type} for channel=${channelCode}`,
+                    `Using platform default email template fallback: ${type}/${templateName} for channel=${channelCode}`,
                     loggerCtx,
                 );
             }
@@ -173,10 +163,5 @@ export class MarketplaceTemplateLoader implements TemplateLoader {
             return false;
         }
         return CHANNEL_CODE_PATTERN.test(channelCode);
-    }
-
-    private registerPartials(): void {
-        // Partials are registered via loadPartials() which is called by the EmailPlugin
-        // during initialization. This method is kept for compatibility.
     }
 }

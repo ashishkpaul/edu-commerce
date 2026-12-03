@@ -6,7 +6,7 @@
  *
  * ## Structure
  *
- * - `configuration/` - SMTP transport, template loader, handler registry, config
+ * - `configuration/` - SMTP transport, template loader, handler registry, config, token encryption, delivery listener
  * - `handlers/` - EmailEventHandler instances for Vendure defaults + marketplace events
  * - `templates/` - Handlebars/MJML email templates with partials
  *
@@ -34,7 +34,12 @@ export { createEmailPluginConfig, readEmailOptionsFromEnv } from './configuratio
 export { createEmailHandlers } from './configuration/email.handlers';
 export { MarketplaceTemplateLoader } from './configuration/email.template-loader';
 export { createEmailTransport, verifySmtpConnection } from './configuration/email.transport';
+export {
+    encryptVerificationToken,
+    decryptVerificationToken,
+} from './configuration/email.token-encryption';
 export { EmailDeliveryState, type EmailOptions, type EmailDeliveryResult } from './configuration/email.options';
+export { EmailDeliveryListener } from './configuration/email-delivery-listener';
 
 export * from './handlers';
 export * from './templates';

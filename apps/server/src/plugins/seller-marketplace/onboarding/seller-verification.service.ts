@@ -9,6 +9,7 @@ import {
     ForbiddenError,
     ID,
     Logger,
+    Permission,
     RequestContext,
     Seller,
     TransactionalConnection,
@@ -34,6 +35,7 @@ import {
     SellerApprovedEvent,
     SellerRejectedEvent,
 } from '../../../contracts/events/seller-events';
+import { encryptVerificationToken } from '../../../email/configuration/email.token-encryption';
 
 const loggerCtx = 'SellerVerificationService';
 
@@ -58,7 +60,14 @@ export class SellerVerificationService {
         private readonly options: ResolvedSellerMarketplacePluginOptions,
     ) {}
 
-    async initiateEmailVerification(ctx: RequestContext): Promise<{ expiresAt: Date }> {
+    async initiateEmailVerification(ctx: RequestContext): Promise<{
+        expiresAt: Date;
+        rawToken: string;
+        contactEmail: string;
+        sellerId: ID;
+        sellerName: string;
+        channelId: ID | null;
+    }> {
         const seller = await this.getAuthoritativeSellerForChannel(ctx);
         const contactEmail = seller.customFields?.contactEmail?.trim();
         if (!contactEmail) {
@@ -73,23 +82,17 @@ export class SellerVerificationService {
             maxAttempts: 5,
         });
 
-        // Publish email verification event AFTER token issuance. The token is already
-        // durably stored in the database within this method's transactional context.
-        this.eventBus.publish(
-            new SellerEmailVerificationEvent(ctx, {
-                eventId: crypto.randomUUID(),
-                occurredAt: new Date().toISOString(),
-                sellerId: seller.id,
-                recipientEmail: contactEmail,
-                sellerName: seller.name,
-                channelId: seller.customFields?.primaryChannelId ?? null,
-                verificationUrl: `${process.env.STOREFRONT_URL ?? 'http://localhost:3001'}/verify-email`,
-                verificationToken: issued.rawToken,
-                expiresAt: issued.entity.expiresAt,
-            }),
-        );
-
-        return { expiresAt: issued.entity.expiresAt };
+        // Return token info so the caller can publish the event AFTER
+        // the transaction commits. This prevents a queued email from
+        // referencing a token whose transaction has rolled back.
+        return {
+            expiresAt: issued.entity.expiresAt,
+            rawToken: issued.rawToken,
+            contactEmail,
+            sellerId: seller.id,
+            sellerName: seller.name,
+            channelId: seller.customFields?.primaryChannelId ?? null,
+        };
     }
 
     async verifySellerEmail(ctx: RequestContext, rawToken: string): Promise<SellerReadinessView> {
@@ -239,6 +242,7 @@ export class SellerVerificationService {
         ctx: RequestContext,
         statuses?: SellerStatus[],
     ): Promise<SellerVerificationQueueItem[]> {
+        const defaultChannel = await this.channelService.getDefaultChannel(ctx);
         const sellers = await this.connection.getRepository(ctx, Seller).find({
             order: { createdAt: 'DESC' },
         });
@@ -254,15 +258,24 @@ export class SellerVerificationService {
         const result: SellerVerificationQueueItem[] = [];
 
         for (const seller of sellers) {
+            // Exclude the Default Seller (seller attached to the default channel)
+            const channel = channelBySellerId.get(String(seller.id));
+            if (channel && String(channel.id) === String(defaultChannel.id)) {
+                continue;
+            }
+            // Only include sellers associated with a valid non-default channel
+            if (!channel) {
+                continue;
+            }
+
             const readiness = this.readinessPolicy.evaluate(seller);
             if (filterSet && !filterSet.has(readiness.status)) {
                 continue;
             }
-            const channel = channelBySellerId.get(String(seller.id));
             result.push({
                 seller,
-                channelId: channel?.id ?? readiness.channelId,
-                channelCode: channel?.code ?? null,
+                channelId: channel.id,
+                channelCode: channel.code,
                 readiness,
             });
         }

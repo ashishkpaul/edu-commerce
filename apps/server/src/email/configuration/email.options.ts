@@ -26,6 +26,10 @@ export interface EmailTransportOptions {
     pass?: string;
     /** Whether to ignore TLS errors (dev only) */
     tls?: { rejectUnauthorized?: boolean };
+    /** Enable SMTP protocol logging (dev only) */
+    logging?: boolean;
+    /** Enable SMTP debug output (dev only) */
+    debug?: boolean;
 }
 
 /**

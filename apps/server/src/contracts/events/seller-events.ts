@@ -4,7 +4,8 @@ import { RequestContext, VendureEvent } from '@vendure/core';
 
 /**
  * Base payload for all seller email events.
- * Never include raw verification tokens, OTPs, or passwords.
+ * Never include raw verification tokens, OTPs, or passwords in plaintext.
+ * Tokens are encrypted before inclusion to protect them when persisted in email job queues.
  */
 export interface SellerEmailEventPayload {
     readonly eventId: string;
@@ -30,7 +31,8 @@ export class SellerRegistrationEvent extends VendureEvent {
         public readonly ctx: RequestContext,
         public readonly payload: SellerEmailEventPayload & {
             readonly verificationUrl: string;
-            readonly verificationToken: string;
+            /** Encrypted verification token - safe for persisted job payloads */
+            readonly encryptedVerificationToken: string;
             readonly expiresAt: Date;
         },
     ) {
@@ -47,7 +49,8 @@ export class SellerEmailVerificationEvent extends VendureEvent {
         public readonly ctx: RequestContext,
         public readonly payload: SellerEmailEventPayload & {
             readonly verificationUrl: string;
-            readonly verificationToken: string;
+            /** Encrypted verification token - safe for persisted job payloads */
+            readonly encryptedVerificationToken: string;
             readonly expiresAt: Date;
         },
     ) {
