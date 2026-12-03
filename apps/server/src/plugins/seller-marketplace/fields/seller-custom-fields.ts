@@ -1,0 +1,102 @@
+import { CustomFieldConfig, LanguageCode } from '@vendure/core';
+
+import { SellerStatus } from '../catalogue/service-classification';
+import { manageSellerVerificationPermission } from '../permissions';
+
+export const sellerCustomFields: CustomFieldConfig[] = [
+    {
+        name: 'status',
+        type: 'string',
+        defaultValue: SellerStatus.PENDING_CONTACT_VERIFICATION,
+        options: Object.values(SellerStatus).map(value => ({ value })),
+        label: [{ languageCode: LanguageCode.en, value: 'Seller Status' }],
+        public: false,
+        index: true,
+        requiresPermission: manageSellerVerificationPermission.Permission,
+    },
+    {
+        name: 'contactEmail',
+        type: 'string',
+        nullable: true,
+        label: [{ languageCode: LanguageCode.en, value: 'Contact Email' }],
+        public: false,
+    },
+    {
+        name: 'contactPhone',
+        type: 'string',
+        nullable: true,
+        label: [{ languageCode: LanguageCode.en, value: 'Contact Phone' }],
+        public: false,
+    },
+    {
+        name: 'emailVerified',
+        type: 'boolean',
+        defaultValue: false,
+        label: [{ languageCode: LanguageCode.en, value: 'Email Verified' }],
+        public: false,
+        requiresPermission: manageSellerVerificationPermission.Permission,
+    },
+    {
+        name: 'phoneVerified',
+        type: 'boolean',
+        defaultValue: false,
+        label: [{ languageCode: LanguageCode.en, value: 'Phone Verified' }],
+        public: false,
+        requiresPermission: manageSellerVerificationPermission.Permission,
+    },
+    {
+        name: 'testIntegrationVerified',
+        type: 'boolean',
+        defaultValue: false,
+        label: [{ languageCode: LanguageCode.en, value: 'Razorpay Test Verified' }],
+        public: false,
+        requiresPermission: manageSellerVerificationPermission.Permission,
+    },
+    {
+        name: 'liveCredentialsConfigured',
+        type: 'boolean',
+        defaultValue: false,
+        label: [{ languageCode: LanguageCode.en, value: 'Live Credentials Configured' }],
+        public: false,
+        requiresPermission: manageSellerVerificationPermission.Permission,
+    },
+    {
+        name: 'livePaymentsEnabled',
+        type: 'boolean',
+        defaultValue: false,
+        label: [{ languageCode: LanguageCode.en, value: 'Live Payments Enabled' }],
+        public: false,
+        requiresPermission: manageSellerVerificationPermission.Permission,
+    },
+    {
+        name: 'primaryChannelId',
+        type: 'int',
+        nullable: true,
+        label: [{ languageCode: LanguageCode.en, value: 'Primary Seller Channel ID' }],
+        public: false,
+        ui: { dashboard: false },
+    },
+    {
+        name: 'approvedAt',
+        type: 'datetime',
+        nullable: true,
+        label: [{ languageCode: LanguageCode.en, value: 'Approved At' }],
+        public: false,
+        requiresPermission: manageSellerVerificationPermission.Permission,
+    },
+    {
+        name: 'statusReason',
+        type: 'text',
+        nullable: true,
+        label: [{ languageCode: LanguageCode.en, value: 'Operational Status Reason' }],
+        public: false,
+        requiresPermission: manageSellerVerificationPermission.Permission,
+    },
+    {
+        name: 'publicHeadline',
+        type: 'string',
+        nullable: true,
+        label: [{ languageCode: LanguageCode.en, value: 'Public Marketplace Headline' }],
+        public: true,
+    },
+];

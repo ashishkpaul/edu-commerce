@@ -23,7 +23,10 @@
     "admin-ui",
     "src/plugins/**/dashboard/*",
     "src/gql/*",
-    "vite.*.*ts"
+    "vite.*.*ts",
+    "src/**/*.spec.ts",
+    "src/**/*.test.ts",
+    "src/**/test/**/*"
   ],
   "ts-node": {
     "files": true
