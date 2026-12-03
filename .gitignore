@@ -13,6 +13,7 @@ dist/
 .turbo/
 coverage/
 *.log
+*.tsbuildinfo
 
 # Local tooling
 .DS_Store

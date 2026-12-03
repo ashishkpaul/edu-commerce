@@ -143,10 +143,10 @@ export function PostpaidDisputesPage() {
                                             rows={2}
                                             placeholder="Enter portal operations resolution notes..."
                                             value={resolutionNotes[item.id] ?? ''}
-                                            onChange={e =>
+                                            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
                                                 setResolutionNotes(prev => ({
                                                     ...prev,
-                                                    [item.id]: e.target.value,
+                                                    [item.id]: e.currentTarget.value,
                                                 }))
                                             }
                                         />
