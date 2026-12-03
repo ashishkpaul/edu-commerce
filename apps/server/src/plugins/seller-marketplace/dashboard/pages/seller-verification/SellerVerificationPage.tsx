@@ -154,7 +154,7 @@ export function SellerVerificationPage() {
         setNotice(null);
         try {
             await api.mutate(INITIATE_EMAIL_VERIFICATION_MUTATION);
-            setNotice('Verification email sent to your registered contact email.');
+            setNotice('Verification email queued for delivery to your registered contact email.');
         } catch (err) {
             setErrorMessage(err instanceof Error ? err.message : 'Unable to resend verification email.');
         }

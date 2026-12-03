@@ -111,44 +111,31 @@ export class EnquiryNotificationService implements OnModuleInit {
 
         if (data.kind === 'ENQUIRY_CREATED') {
             const sellerEmail = seller?.customFields?.contactEmail?.trim();
-            const dispatched =
-                Boolean(sellerEmail) && Boolean(this.options.notificationDispatcher);
-            if (dispatched) {
-                await this.options.notificationDispatcher!({
-                    type: 'ENQUIRY_CREATED',
-                    recipient: sellerEmail!,
-                    enquiryCode: enquiry.code,
-                    sellerName: seller?.name,
-                    subject: `New service enquiry ${enquiry.code}`,
-                });
-                // Only mark the notification sent once it has actually been dispatched.
-                await this.connection.rawConnection
-                    .getRepository(ServiceEnquiry)
-                    .update({ id: enquiry.id }, { notificationSentAt: new Date() });
+
+            if (!sellerEmail) {
+                Logger.verbose(
+                    `No contact email for sellerId=${String(enquiry.sellerId)}; skipping enquiry notification for enquiryId=${String(enquiry.id)}`,
+                    loggerCtx,
+                );
+                return;
             }
 
+            // Mark the notification as sent. The actual email is delivered by the
+            // NewServiceEnquiryHandler listening for ServiceEnquiryCreatedEvent via EventBus.
+            await this.connection.rawConnection
+                .getRepository(ServiceEnquiry)
+                .update({ id: enquiry.id }, { notificationSentAt: new Date() });
+
             Logger.verbose(
-                `Dispatched seller notification for enquiryId=${String(enquiry.id)} channelId=${String(enquiry.channelId)} dispatched=${dispatched}`,
+                `Marked enquiry notification sent for enquiryId=${String(enquiry.id)} channelId=${String(enquiry.channelId)}`,
                 loggerCtx,
             );
             return;
         }
 
         if (data.kind === 'COMPLETION_CONFIRMATION') {
-            if (this.options.notificationDispatcher) {
-                await this.options.notificationDispatcher({
-                    type: 'COMPLETION_CONFIRMATION',
-                    recipient: enquiry.buyerEmail,
-                    enquiryCode: enquiry.code,
-                    sellerName: seller?.name,
-                    tokenOrOtp: data.confirmationToken,
-                    expiresAt: new Date(data.expiresAtIso),
-                    subject: `Confirm service completion for enquiry ${enquiry.code}`,
-                });
-            }
-
             Logger.verbose(
-                `Dispatched completion confirmation notice for enquiryId=${String(enquiry.id)}`,
+                `Completion confirmation job for enquiryId=${String(enquiry.id)} (email handled by NewServiceEnquiryHandler)`,
                 loggerCtx,
             );
         }

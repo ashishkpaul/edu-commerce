@@ -1,9 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
+import crypto from 'crypto';
 import {
     AdministratorService,
     Channel,
     ChannelService,
     EntityNotFoundError,
+    EventBus,
     ForbiddenError,
     ID,
     Logger,
@@ -26,6 +28,12 @@ import { SellerReadinessView } from '../types';
 import { ContactTokenService } from './contact-token.service';
 import { PhoneOtpService } from './phone-otp.service';
 import { SellerReadinessPolicy } from './seller-readiness.policy';
+import {
+    SellerEmailVerificationEvent,
+    SellerReviewRequiredEvent,
+    SellerApprovedEvent,
+    SellerRejectedEvent,
+} from '../../../contracts/events/seller-events';
 
 const loggerCtx = 'SellerVerificationService';
 
@@ -45,6 +53,7 @@ export class SellerVerificationService {
         private readonly contactTokenService: ContactTokenService,
         private readonly phoneOtpService: PhoneOtpService,
         private readonly readinessPolicy: SellerReadinessPolicy,
+        private readonly eventBus: EventBus,
         @Inject(SELLER_MARKETPLACE_PLUGIN_OPTIONS)
         private readonly options: ResolvedSellerMarketplacePluginOptions,
     ) {}
@@ -64,26 +73,27 @@ export class SellerVerificationService {
             maxAttempts: 5,
         });
 
-        if (this.options.notificationDispatcher) {
-            await this.options.notificationDispatcher({
-                type: 'EMAIL_VERIFICATION',
-                recipient: contactEmail,
-                tokenOrOtp: issued.rawToken,
+        // Publish email verification event AFTER token issuance. The token is already
+        // durably stored in the database within this method's transactional context.
+        this.eventBus.publish(
+            new SellerEmailVerificationEvent(ctx, {
+                eventId: crypto.randomUUID(),
+                occurredAt: new Date().toISOString(),
+                sellerId: seller.id,
+                recipientEmail: contactEmail,
                 sellerName: seller.name,
+                channelId: seller.customFields?.primaryChannelId ?? null,
+                verificationUrl: `${process.env.STOREFRONT_URL ?? 'http://localhost:3001'}/verify-email`,
+                verificationToken: issued.rawToken,
                 expiresAt: issued.entity.expiresAt,
-            });
-        } else {
-            Logger.verbose(
-                `Verification email re-issued for sellerId=${String(seller.id)}`,
-                loggerCtx,
-            );
-        }
+            }),
+        );
 
         return { expiresAt: issued.entity.expiresAt };
     }
 
     async verifySellerEmail(ctx: RequestContext, rawToken: string): Promise<SellerReadinessView> {
-        return this.connection.withTransaction(ctx, async txCtx => {
+        const result = await this.connection.withTransaction(ctx, async txCtx => {
             const consumed = await this.contactTokenService.verifyAndConsumeEmailToken(
                 txCtx,
                 rawToken,
@@ -95,14 +105,43 @@ export class SellerVerificationService {
                 throw new EntityNotFoundError('Seller', consumed.sellerId);
             }
 
+            const previousStatus = seller.customFields?.status ?? SellerStatus.PENDING_CONTACT_VERIFICATION;
+
             const updatedSeller = await this.applyVerificationProgress(txCtx, seller, {
                 emailVerified: true,
                 actorType: 'SELLER',
                 reason: 'Contact email verified',
             });
 
-            return this.readinessPolicy.evaluate(updatedSeller);
+            return {
+                readiness: this.readinessPolicy.evaluate(updatedSeller),
+                previousStatus,
+                sellerId: seller.id,
+                sellerName: seller.name,
+                contactEmail: seller.customFields?.contactEmail?.trim() ?? undefined,
+                channelId: seller.customFields?.primaryChannelId ?? null,
+            };
         });
+
+        // Publish seller review required event after transaction commits if status changed to PENDING_REVIEW
+        if (result.readiness.status === SellerStatus.PENDING_REVIEW) {
+            const contactEmail = result.contactEmail;
+            if (contactEmail) {
+                this.eventBus.publish(
+                    new SellerReviewRequiredEvent(ctx, {
+                        eventId: crypto.randomUUID(),
+                        occurredAt: new Date().toISOString(),
+                        sellerId: result.sellerId,
+                        recipientEmail: contactEmail,
+                        sellerName: result.sellerName,
+                        channelId: result.channelId,
+                        reason: 'Both contact email and phone verified; manual review required before activation',
+                    }),
+                );
+            }
+        }
+
+        return result.readiness;
     }
 
     async initiatePhoneOtp(
@@ -136,10 +175,12 @@ export class SellerVerificationService {
         otpCode: string,
         sellerIdOverride?: ID,
     ): Promise<SellerReadinessView> {
-        return this.connection.withTransaction(ctx, async txCtx => {
+        const result = await this.connection.withTransaction(ctx, async txCtx => {
             const seller = sellerIdOverride
                 ? await this.findSellerByIdOrThrow(txCtx, sellerIdOverride)
                 : await this.getAuthoritativeSellerForChannel(txCtx);
+
+            const previousStatus = seller.customFields?.status ?? SellerStatus.PENDING_CONTACT_VERIFICATION;
 
             const verified = await this.phoneOtpService.verifyPhoneOtp(txCtx, seller.id, otpCode);
 
@@ -150,8 +191,35 @@ export class SellerVerificationService {
                 reason: 'Contact phone OTP verified',
             });
 
-            return this.readinessPolicy.evaluate(updatedSeller);
+            return {
+                readiness: this.readinessPolicy.evaluate(updatedSeller),
+                previousStatus,
+                sellerId: seller.id,
+                sellerName: seller.name,
+                contactEmail: seller.customFields?.contactEmail?.trim() ?? undefined,
+                channelId: seller.customFields?.primaryChannelId ?? null,
+            };
         });
+
+        // Publish seller review required event after transaction commits if status changed to PENDING_REVIEW
+        if (result.readiness.status === SellerStatus.PENDING_REVIEW) {
+            const contactEmail = result.contactEmail;
+            if (contactEmail) {
+                this.eventBus.publish(
+                    new SellerReviewRequiredEvent(ctx, {
+                        eventId: crypto.randomUUID(),
+                        occurredAt: new Date().toISOString(),
+                        sellerId: result.sellerId,
+                        recipientEmail: contactEmail,
+                        sellerName: result.sellerName,
+                        channelId: result.channelId,
+                        reason: 'Both contact email and phone verified; manual review required before activation',
+                    }),
+                );
+            }
+        }
+
+        return result.readiness;
     }
 
     async getReadinessForCurrentChannel(ctx: RequestContext): Promise<SellerReadinessView> {
@@ -214,9 +282,37 @@ export class SellerVerificationService {
         sellerId: ID,
         reason?: string | null,
     ): Promise<SellerReadinessView> {
-        return this.transitionSellerByPortalAdmin(ctx, sellerId, SellerStatus.ACTIVE, reason, {
-            requireContactsVerified: true,
+        const result = await this.transitionSellerByPortalAdmin(
+            ctx,
+            sellerId,
+            SellerStatus.ACTIVE,
+            reason,
+            { requireContactsVerified: true },
+        );
+
+        // Publish seller approval event after transaction commits
+        const seller = await this.connection.getRepository(ctx, Seller).findOne({
+            where: { id: sellerId },
         });
+        if (seller) {
+            const contactEmail = seller.customFields?.contactEmail?.trim();
+            if (contactEmail) {
+                this.eventBus.publish(
+                    new SellerApprovedEvent(ctx, {
+                        eventId: crypto.randomUUID(),
+                        occurredAt: new Date().toISOString(),
+                        sellerId: seller.id,
+                        recipientEmail: contactEmail,
+                        sellerName: seller.name,
+                        channelId: seller.customFields?.primaryChannelId ?? null,
+                        approvedBy: undefined,
+                        reason: reason ?? undefined,
+                    }),
+                );
+            }
+        }
+
+        return result;
     }
 
     async rejectSeller(
@@ -227,7 +323,36 @@ export class SellerVerificationService {
         if (!reason.trim()) {
             throw new UserInputError('A rejection reason is required.');
         }
-        return this.transitionSellerByPortalAdmin(ctx, sellerId, SellerStatus.REJECTED, reason);
+        const result = await this.transitionSellerByPortalAdmin(
+            ctx,
+            sellerId,
+            SellerStatus.REJECTED,
+            reason,
+        );
+
+        // Publish seller rejection event after transaction commits
+        const seller = await this.connection.getRepository(ctx, Seller).findOne({
+            where: { id: sellerId },
+        });
+        if (seller) {
+            const contactEmail = seller.customFields?.contactEmail?.trim();
+            if (contactEmail) {
+                this.eventBus.publish(
+                    new SellerRejectedEvent(ctx, {
+                        eventId: crypto.randomUUID(),
+                        occurredAt: new Date().toISOString(),
+                        sellerId: seller.id,
+                        recipientEmail: contactEmail,
+                        sellerName: seller.name,
+                        channelId: seller.customFields?.primaryChannelId ?? null,
+                        rejectedBy: undefined,
+                        reason,
+                    }),
+                );
+            }
+        }
+
+        return result;
     }
 
     async suspendSeller(

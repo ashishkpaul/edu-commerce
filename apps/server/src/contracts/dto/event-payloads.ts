@@ -19,6 +19,10 @@ export interface ServiceEnquiryContractPayload extends BaseContractEventPayload 
     readonly productId: ID;
     readonly productVariantId?: ID | null;
     readonly buyerCustomerId?: ID | null;
+    /** Storefront URL for links in email templates */
+    readonly storefrontUrl?: string;
+    /** Channel code for template resolution */
+    readonly channelCode?: string | null;
 }
 
 export interface ServiceEnquiryDisputeContractPayload extends ServiceEnquiryContractPayload {

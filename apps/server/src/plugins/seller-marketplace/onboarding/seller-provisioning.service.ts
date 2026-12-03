@@ -5,6 +5,7 @@ import {
     Channel,
     ChannelService,
     ConfigService,
+    EventBus,
     ForbiddenError,
     ID,
     InternalServerError,
@@ -40,6 +41,7 @@ import {
 } from '../permissions';
 import { ResolvedSellerMarketplacePluginOptions } from '../seller-marketplace.options';
 import { ContactTokenService } from './contact-token.service';
+import { SellerRegistrationEvent } from '../../../contracts/events/seller-events';
 
 const loggerCtx = 'SellerProvisioningService';
 
@@ -123,6 +125,7 @@ export class SellerProvisioningService {
         private readonly roleService: RoleService,
         private readonly administratorService: AdministratorService,
         private readonly contactTokenService: ContactTokenService,
+        private readonly eventBus: EventBus,
         @Inject(SELLER_MARKETPLACE_PLUGIN_OPTIONS)
         private readonly options: ResolvedSellerMarketplacePluginOptions,
     ) {}
@@ -308,13 +311,21 @@ export class SellerProvisioningService {
             };
         });
 
+        // Publish email verification event AFTER the transaction has committed.
+        // This ensures the token is durably stored before the email is sent.
         if (rawEmailToken && emailExpiresAt) {
-            await this.dispatchEmailVerification(
-                provisioned.seller.id,
-                emailAddress,
-                rawEmailToken,
-                emailExpiresAt,
-                businessName,
+            this.eventBus.publish(
+                new SellerRegistrationEvent(ctx, {
+                    eventId: crypto.randomUUID(),
+                    occurredAt: new Date().toISOString(),
+                    sellerId: provisioned.seller.id,
+                    recipientEmail: emailAddress,
+                    sellerName: businessName,
+                    channelId: provisioned.channel.id,
+                    verificationUrl: `${process.env.STOREFRONT_URL ?? 'http://localhost:3001'}/verify-email`,
+                    verificationToken: rawEmailToken,
+                    expiresAt: emailExpiresAt,
+                }),
             );
         }
 
@@ -393,29 +404,5 @@ export class SellerProvisioningService {
             .replace(/^-+|-+$/g, '')
             .slice(0, 40);
         return normalized || `seller-${crypto.randomBytes(3).toString('hex')}`;
-    }
-
-    private async dispatchEmailVerification(
-        sellerId: ID,
-        recipient: string,
-        token: string,
-        expiresAt: Date,
-        sellerName: string,
-    ): Promise<void> {
-        if (this.options.notificationDispatcher) {
-            await this.options.notificationDispatcher({
-                type: 'EMAIL_VERIFICATION',
-                recipient,
-                tokenOrOtp: token,
-                sellerName,
-                expiresAt,
-            });
-            return;
-        }
-
-        Logger.verbose(
-            `Verification email queued for sellerId=${String(sellerId)} (no notificationDispatcher configured)`,
-            loggerCtx,
-        );
     }
 }
