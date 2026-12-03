@@ -193,26 +193,22 @@ export class BuyerConfirmationTokenService {
                 );
             }
 
-            await this.connection.getRepository(txCtx, ServiceEnquiryAudit).save([
+            await this.connection.getRepository(txCtx, ServiceEnquiryAudit).save(
                 new ServiceEnquiryAudit({
                     enquiryId: enquiry.id,
                     channelId: enquiry.channelId,
                     actorType: 'BUYER',
                     actorId: enquiry.buyerCustomerId ?? null,
                     previousStatus: ServiceEnquiryStatus.COMPLETION_REPORTED,
-                    newStatus: ServiceEnquiryStatus.BUYER_DISPUTED,
-                    note: `${normalizedCategory}: ${normalizedReason}`,
-                }),
-                new ServiceEnquiryAudit({
-                    enquiryId: enquiry.id,
-                    channelId: enquiry.channelId,
-                    actorType: 'SYSTEM',
-                    actorId: null,
-                    previousStatus: ServiceEnquiryStatus.BUYER_DISPUTED,
                     newStatus: ServiceEnquiryStatus.UNDER_REVIEW,
-                    note: 'Disputed completion escalated to portal operations review',
+                    note: `${normalizedCategory}: ${normalizedReason}`,
+                    metadata: {
+                        disputeCategory: normalizedCategory,
+                        disputeReason: normalizedReason,
+                        buyerDisputedAt: now,
+                    },
                 }),
-            ]);
+            );
 
             Object.assign(enquiry, {
                 status: ServiceEnquiryStatus.UNDER_REVIEW,

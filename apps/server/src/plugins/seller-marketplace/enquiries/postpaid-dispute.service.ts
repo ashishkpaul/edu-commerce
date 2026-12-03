@@ -45,18 +45,12 @@ export class PostpaidDisputeService {
         ctx: RequestContext,
         options?: ListQueryOptions<ServiceEnquiry>,
     ): Promise<PaginatedList<ServiceEnquiry>> {
-        const defaultChannel = await this.channelService.getDefaultChannel(ctx);
-        if (String(ctx.channelId) === String(defaultChannel.id)) {
-            // Return empty list for default channel
-            return {
-                items: [],
-                totalItems: 0,
-            };
-        }
-
-        const qb = this.listQueryBuilder.build(ServiceEnquiry, options, { 
+        // Global portal dispute view: returns disputes across all seller Channels.
+        // The channelId is visible in each result so portal operations can identify
+        // the owning seller Channel. Seller-channel-scoped access is handled by
+        // ServiceEnquiryService.findEnquiriesForChannel / findOneForChannel.
+        const qb = this.listQueryBuilder.build(ServiceEnquiry, options, {
             ctx,
-            where: { channelId: ctx.channelId },
         });
         qb.andWhere('serviceenquiry.status IN (:...disputeStatuses)', {
             disputeStatuses: [
@@ -162,16 +156,31 @@ export class PostpaidDisputeService {
 
         let count = 0;
         for (const enquiry of expired) {
-            await this.connection.rawConnection
+            // Conditional update: only close if still COMPLETION_REPORTED with an
+            // unexpired confirmation token. This prevents overwriting a buyer
+            // confirmation that completed between the read and the update.
+            const result = await this.connection.rawConnection
                 .getRepository(ServiceEnquiry)
                 .update(
-                    { id: enquiry.id },
+                    {
+                        id: enquiry.id,
+                        status: ServiceEnquiryStatus.COMPLETION_REPORTED,
+                        buyerConfirmationTokenHash: Not(IsNull()),
+                        buyerConfirmationExpiresAt: LessThanOrEqual(olderThan),
+                    },
                     {
                         buyerConfirmationTokenHash: null,
                         status: ServiceEnquiryStatus.CLOSED,
                         closedAt: olderThan,
                     },
                 );
+
+            if (!result.affected) {
+                // Another transaction already changed this enquiry (e.g. buyer
+                // confirmed). Skip audit and do not count it.
+                continue;
+            }
+
             await this.connection.rawConnection
                 .getRepository(ServiceEnquiryAudit)
                 .save(

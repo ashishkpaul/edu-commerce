@@ -37,10 +37,13 @@ export class SellerRegistrationResolver {
         );
 
         const provisioned = await this.provisioningService.registerSeller(ctx, input);
+        const readiness = this.readinessPolicy.evaluate(provisioned.seller);
+        // Do not expose Channel identifiers in the public registration response.
+        const { channelId, ...publicReadiness } = readiness;
         return {
             sellerId: provisioned.seller.id,
             sellerName: provisioned.seller.name,
-            readiness: this.readinessPolicy.evaluate(provisioned.seller),
+            readiness: publicReadiness,
         };
     }
 

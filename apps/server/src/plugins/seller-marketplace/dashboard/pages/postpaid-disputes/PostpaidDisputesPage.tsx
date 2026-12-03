@@ -47,7 +47,7 @@ export function PostpaidDisputesPage() {
         try {
             const res = await api.query<{
                 disputedPostpaidEnquiries: { items: DisputedEnquiryItem[]; totalItems: number };
-            }>(DISPUTED_POSTPAID_ENQUIRIES_QUERY, { options: { skip: 0, take: 50 } });
+            }>(DISPUTED_POSTPAID_ENQUIRIES_QUERY, { skip: 0, take: 50 });
             setItems(res.disputedPostpaidEnquiries?.items ?? []);
         } catch (err) {
             setErrorMessage(err instanceof Error ? err.message : 'Unable to load disputed completions.');

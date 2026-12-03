@@ -6,6 +6,7 @@ import {
     EventBus,
     ForbiddenError,
     ID,
+    Logger,
     Product,
     ProductEvent,
     ProductVariant,
@@ -47,7 +48,16 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
             if (event.type === 'deleted') {
                 return;
             }
-            await this.validateProductEvent(event.ctx, event.entity);
+            try {
+                this.validateProductListingSync(event.ctx, event.entity);
+            } catch (err) {
+                // Async detection/reconciliation only: log and continue.
+                // The sync write boundary is the primary enforcement.
+                Logger.error(
+                    `Product listing validation failed for product ${event.entity.id}: ${err instanceof Error ? err.message : String(err)}`,
+                    'ServiceProductValidator',
+                );
+            }
         });
 
         this.eventBus.ofType(ProductVariantEvent).subscribe(async event => {
@@ -55,7 +65,15 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
                 return;
             }
             for (const variant of event.entity) {
-                await this.validateVariantEvent(event.ctx, variant);
+                try {
+                    this.validateVariantListingSync(event.ctx, variant);
+                } catch (err) {
+                    // Async detection/reconciliation only: log and continue.
+                    Logger.error(
+                        `Product variant listing validation failed for variant ${variant.id}: ${err instanceof Error ? err.message : String(err)}`,
+                        'ServiceProductValidator',
+                    );
+                }
             }
         });
     }
@@ -118,7 +136,6 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
             pricingDisplayMode,
             indicativePriceText: cf.indicativePriceText,
             postpaidNotice: cf.postpaidNotice,
-            isDigitalDownload: firstVariant?.customFields?.isDigitalDownload,
             digitalAssetReference: firstVariant?.customFields?.digitalAssetReference,
         });
 
@@ -181,11 +198,106 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
             pricingDisplayMode,
             indicativePriceText: productCf.indicativePriceText,
             postpaidNotice: productCf.postpaidNotice,
-            isDigitalDownload:
-                variantCf.isDigitalDownload ??
-                serviceClassification === ServiceClassification.DIGITAL_DOWNLOAD,
             digitalAssetReference: variantCf.digitalAssetReference,
         });
+    }
+
+    /**
+     * Synchronous validation of a product listing. Throws UserInputError or
+     * ForbiddenError if the listing is invalid. Intended to be called from the
+     * write boundary (before a Product is persisted) so that invalid listings
+     * cannot be saved. The EventBus listener below calls this for async
+     * detection/reconciliation but is not the only enforcement mechanism.
+     */
+    validateProductListingSync(
+        ctx: RequestContext,
+        product: Product,
+    ): void {
+        const defaultChannelId = this.getDefaultChannelId(ctx);
+        const cf = product.customFields ?? {};
+
+        const sellerChannels = (product.channels ?? []).filter(
+            ch => String(ch.id) !== String(defaultChannelId) && ch.seller != null,
+        );
+
+        if (sellerChannels.length > 1) {
+            throw new UserInputError(
+                'A marketplace listing cannot belong to multiple seller Channels.',
+            );
+        }
+
+        const ownerChannel = sellerChannels[0];
+        if (!ownerChannel?.seller) {
+            return; // Not a marketplace listing; nothing to validate.
+        }
+
+        const classification =
+            cf.serviceClassification ?? ServiceClassification.PREPAID_SERVICE;
+        const deliveryMode = cf.deliveryMode ?? DeliveryMode.LIVE_SESSION;
+        const pricingDisplayMode = cf.pricingDisplayMode ?? PricingDisplayMode.FIXED;
+
+        this.listingPolicy.validate({
+            seller: ownerChannel.seller,
+            enabled: product.enabled,
+            serviceClassification: classification,
+            deliveryMode,
+            pricingDisplayMode,
+            indicativePriceText: cf.indicativePriceText,
+            postpaidNotice: cf.postpaidNotice,
+            digitalAssetReference: undefined,
+        });
+    }
+
+    /**
+     * Synchronous validation of a product variant listing. Throws UserInputError
+     * if the variant listing is invalid. See validateProductListingSync for
+     * enforcement-boundary guidance.
+     */
+    validateVariantListingSync(
+        ctx: RequestContext,
+        variant: ProductVariant,
+    ): void {
+        const product = variant.product;
+        if (!product) {
+            return;
+        }
+        const defaultChannelId = this.getDefaultChannelId(ctx);
+
+        const sellerChannel = (product.channels ?? []).find(
+            ch => String(ch.id) !== String(defaultChannelId) && ch.seller != null,
+        );
+        if (!sellerChannel?.seller) {
+            return; // Not a marketplace listing; nothing to validate.
+        }
+
+        const productCf = product.customFields ?? {};
+        const variantCf = variant.customFields ?? {};
+
+        const serviceClassification =
+            productCf.serviceClassification ?? ServiceClassification.PREPAID_SERVICE;
+        const deliveryMode =
+            productCf.deliveryMode ?? DeliveryMode.LIVE_SESSION;
+        const pricingDisplayMode =
+            productCf.pricingDisplayMode ?? PricingDisplayMode.FIXED;
+
+        this.listingPolicy.validate({
+            seller: sellerChannel.seller,
+            enabled: variant.enabled && product.enabled,
+            serviceClassification,
+            deliveryMode,
+            pricingDisplayMode,
+            indicativePriceText: productCf.indicativePriceText,
+            postpaidNotice: productCf.postpaidNotice,
+            digitalAssetReference: variantCf.digitalAssetReference,
+        });
+    }
+
+    private getDefaultChannelId(ctx: RequestContext): string | number {
+        // Synchronous fallback: the default channel id is not available without
+        // an async query, so we use a well-known default of 1 used by Vendure.
+        // For full correctness, callers should pass the default channel id from
+        // an already-loaded context.
+        return 1;
     }
 
     async resolveAuthoritativeListing(

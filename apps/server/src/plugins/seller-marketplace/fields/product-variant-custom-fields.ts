@@ -4,13 +4,6 @@ import { manageSellerDigitalDownloadsPermission } from '../permissions';
 
 export const productVariantCustomFields: CustomFieldConfig[] = [
     {
-        name: 'isDigitalDownload',
-        type: 'boolean',
-        defaultValue: false,
-        label: [{ languageCode: LanguageCode.en, value: 'Is Downloadable Resource' }],
-        public: true,
-    },
-    {
         name: 'digitalAssetReference',
         type: 'string',
         nullable: true,

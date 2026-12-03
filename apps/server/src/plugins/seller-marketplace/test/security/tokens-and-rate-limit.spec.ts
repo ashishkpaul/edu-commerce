@@ -122,4 +122,77 @@ describe('ContactTokenService & MarketplaceRateLimitGuard', () => {
         // Window expires after 1000ms
         expect(() => guard.assertAllowed('otp', '127.0.0.1', rule, 1300)).not.toThrow();
     });
+
+    it('serializes concurrent OTP attempts under maxAttempts', async () => {
+        let storedToken: SellerVerificationToken | null = null;
+        const repo = {
+            update: vi.fn(async (criteria: any, patch: any) => {
+                if (
+                    storedToken &&
+                    storedToken.consumedAt === null &&
+                    (!criteria.id || storedToken.id === criteria.id) &&
+                    (!criteria.attemptCount ||
+                        storedToken.attemptCount === criteria.attemptCount)
+                ) {
+                    Object.assign(storedToken, patch);
+                    return { affected: 1 };
+                }
+                return { affected: 0 };
+            }),
+            save: vi.fn(async (entity: SellerVerificationToken) => {
+                storedToken = Object.assign(entity, { id: 3, createdAt: new Date() });
+                return storedToken;
+            }),
+            findOne: vi.fn(async () => storedToken),
+        };
+
+        const connection = {
+            getRepository: () => repo,
+            withTransaction: async (_ctx: any, fn: (txCtx: any) => Promise<any>) =>
+                fn(_ctx),
+        } as any;
+        const tokenService = new ContactTokenService(connection);
+        const ctx = RequestContext.empty();
+
+        // maxAttempts = 2, real OTP is '123456'
+        await tokenService.issueToken(ctx, {
+            sellerId: 11,
+            purpose: VerificationTokenPurpose.PHONE_OTP,
+            targetIdentifier: '+919999999999',
+            ttlMinutes: 10,
+            maxAttempts: 2,
+            rawTokenOverride: '123456',
+        });
+
+        // Submit 3 concurrent wrong OTP attempts.
+        const results = await Promise.all([
+            tokenService.verifyAndConsumeScopedOtp(ctx, 11, '000000'),
+            tokenService.verifyAndConsumeScopedOtp(ctx, 11, '111111'),
+            tokenService.verifyAndConsumeScopedOtp(ctx, 11, '222222'),
+        ]);
+
+        // Exactly two attempts should be recorded; the third should see the
+        // token already consumed (MAX_ATTEMPTS reached after the second).
+        const invalidCount = results.filter(
+            r => r.reason === 'INVALID',
+        ).length;
+        const maxAttemptsCount = results.filter(
+            r => r.reason === 'MAX_ATTEMPTS',
+        ).length;
+        const consumedCount = results.filter(
+            r => r.reason === 'CONSUMED',
+        ).length;
+
+        expect(invalidCount + maxAttemptsCount).toBe(2);
+        expect(consumedCount).toBe(1);
+
+        // After lockout, even the correct OTP cannot succeed.
+        const lockedTry = await tokenService.verifyAndConsumeScopedOtp(
+            ctx,
+            11,
+            '123456',
+        );
+        expect(lockedTry.valid).toBe(false);
+        expect(lockedTry.reason).toBe('CONSUMED');
+    });
 });
