@@ -44,12 +44,11 @@ export const digitalDownloadFulfillmentHandler = new FulfillmentHandler({
 
         for (const orderLine of orderLines) {
             const variant = orderLine.productVariant;
+            // Service classification and delivery mode are canonical on the Product.
             const classification =
-                variant.customFields?.serviceClassification ??
                 variant.product?.customFields?.serviceClassification ??
                 ServiceClassification.PREPAID_SERVICE;
             const deliveryMode =
-                variant.customFields?.deliveryMode ??
                 variant.product?.customFields?.deliveryMode ??
                 DeliveryMode.LIVE_SESSION;
 

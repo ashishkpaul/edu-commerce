@@ -164,12 +164,12 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
         const productCf = loadedVariant.product.customFields ?? {};
         const variantCf = loadedVariant.customFields ?? {};
 
+        // Service classification and delivery mode are canonical on the Product. The variant
+        // owns variant-specific concerns (price, stock, and the digital asset reference).
         const serviceClassification =
-            variantCf.serviceClassification ??
-            productCf.serviceClassification ??
-            ServiceClassification.PREPAID_SERVICE;
+            productCf.serviceClassification ?? ServiceClassification.PREPAID_SERVICE;
         const deliveryMode =
-            variantCf.deliveryMode ?? productCf.deliveryMode ?? DeliveryMode.LIVE_SESSION;
+            productCf.deliveryMode ?? DeliveryMode.LIVE_SESSION;
         const pricingDisplayMode =
             productCf.pricingDisplayMode ?? PricingDisplayMode.FIXED;
 
@@ -239,12 +239,10 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
             variant,
             channel,
             seller,
+            // Service classification and delivery mode are canonical on the Product.
             serviceClassification:
-                variantCf.serviceClassification ??
-                productCf.serviceClassification ??
-                ServiceClassification.PREPAID_SERVICE,
-            deliveryMode:
-                variantCf.deliveryMode ?? productCf.deliveryMode ?? DeliveryMode.LIVE_SESSION,
+                productCf.serviceClassification ?? ServiceClassification.PREPAID_SERVICE,
+            deliveryMode: productCf.deliveryMode ?? DeliveryMode.LIVE_SESSION,
             pricingDisplayMode: productCf.pricingDisplayMode ?? PricingDisplayMode.FIXED,
         };
     }

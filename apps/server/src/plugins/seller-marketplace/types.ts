@@ -31,8 +31,6 @@ declare module '@vendure/core/dist/entity/custom-entity-fields' {
     }
 
     interface CustomProductVariantFields {
-        serviceClassification?: ServiceClassification;
-        deliveryMode?: DeliveryMode;
         isDigitalDownload?: boolean;
         digitalAssetReference?: string | null;
     }

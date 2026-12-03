@@ -80,9 +80,6 @@ function makeVariant(opts: {
         id: opts.id,
         sku: `SKU-${opts.id}`,
         product,
-        customFields: {
-            serviceClassification: opts.classification,
-        },
     });
 }
 

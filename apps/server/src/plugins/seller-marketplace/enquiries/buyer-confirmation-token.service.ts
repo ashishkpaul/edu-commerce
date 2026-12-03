@@ -87,7 +87,7 @@ export class BuyerConfirmationTokenService {
 
             this.stateMachine.assertTransition(
                 enquiry.status,
-                ServiceEnquiryStatus.BUYER_CONFIRMED,
+                ServiceEnquiryStatus.REVIEW_ELIGIBLE,
             );
 
             const tokenHash = this.contactTokenService.hashToken(rawToken.trim());
@@ -116,26 +116,17 @@ export class BuyerConfirmationTokenService {
                 );
             }
 
-            await this.connection.getRepository(txCtx, ServiceEnquiryAudit).save([
+            await this.connection.getRepository(txCtx, ServiceEnquiryAudit).save(
                 new ServiceEnquiryAudit({
                     enquiryId: enquiry.id,
                     channelId: enquiry.channelId,
                     actorType: 'BUYER',
                     actorId: enquiry.buyerCustomerId ?? null,
                     previousStatus: ServiceEnquiryStatus.COMPLETION_REPORTED,
-                    newStatus: ServiceEnquiryStatus.BUYER_CONFIRMED,
+                    newStatus: ServiceEnquiryStatus.REVIEW_ELIGIBLE,
                     note: 'Buyer confirmed postpaid service completion',
                 }),
-                new ServiceEnquiryAudit({
-                    enquiryId: enquiry.id,
-                    channelId: enquiry.channelId,
-                    actorType: 'SYSTEM',
-                    actorId: null,
-                    previousStatus: ServiceEnquiryStatus.BUYER_CONFIRMED,
-                    newStatus: ServiceEnquiryStatus.REVIEW_ELIGIBLE,
-                    note: 'Postpaid review eligibility unlocked (buyer-confirmed)',
-                }),
-            ]);
+            );
 
             Object.assign(enquiry, {
                 status: ServiceEnquiryStatus.REVIEW_ELIGIBLE,

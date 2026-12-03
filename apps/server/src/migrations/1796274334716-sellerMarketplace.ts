@@ -22,12 +22,6 @@ export class SellerMarketplace1796274334716 implements MigrationInterface {
         await queryRunner.query(`CREATE TABLE "service_enquiry_channels_channel" ("serviceEnquiryId" integer NOT NULL, "channelId" integer NOT NULL, CONSTRAINT "PK_e95cc547d7984095b58d098feac" PRIMARY KEY ("serviceEnquiryId", "channelId"))`, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_fcaa826d904051e597c33ea06a" ON "service_enquiry_channels_channel" ("serviceEnquiryId") `, undefined);
         await queryRunner.query(`CREATE INDEX "IDX_4856b4f378d518ad3046326532" ON "service_enquiry_channels_channel" ("channelId") `, undefined);
-        await queryRunner.query(`ALTER TABLE "fulfillment" DROP COLUMN "customFieldsMeetingurls"`, undefined);
-        await queryRunner.query(`ALTER TABLE "fulfillment" DROP COLUMN "customFieldsCourseaccessurls"`, undefined);
-        await queryRunner.query(`ALTER TABLE "fulfillment" DROP COLUMN "customFieldsDownloadurls"`, undefined);
-        await queryRunner.query(`ALTER TABLE "shipping_method" DROP COLUMN "customFieldsServicefulfillmentonly"`, undefined);
-        await queryRunner.query(`ALTER TABLE "product_variant" DROP COLUMN "customFieldsIsdigital"`, undefined);
-        await queryRunner.query(`ALTER TABLE "product_variant" DROP COLUMN "customFieldsFulfillmenttype"`, undefined);
         await queryRunner.query(`ALTER TABLE "product" ADD "customFieldsServiceclassification" character varying(255) DEFAULT 'PREPAID_SERVICE'`, undefined);
         await queryRunner.query(`ALTER TABLE "product" ADD "customFieldsDeliverymode" character varying(255) DEFAULT 'LIVE_SESSION'`, undefined);
         await queryRunner.query(`ALTER TABLE "product" ADD "customFieldsPricingdisplaymode" character varying(255) DEFAULT 'FIXED'`, undefined);
@@ -35,8 +29,6 @@ export class SellerMarketplace1796274334716 implements MigrationInterface {
         await queryRunner.query(`ALTER TABLE "product" ADD "customFieldsPostpaidnotice" text DEFAULT 'Payment is agreed and settled directly between buyer and seller outside Saa9vi. Saa9vi does not collect or verify external postpaid payments.'`, undefined);
         await queryRunner.query(`ALTER TABLE "product" ADD "customFieldsOwnerchannelid" integer`, undefined);
         await queryRunner.query(`ALTER TABLE "fulfillment" ADD "customFieldsDigitaldeliveryreferences" text`, undefined);
-        await queryRunner.query(`ALTER TABLE "product_variant" ADD "customFieldsServiceclassification" character varying(255) DEFAULT 'PREPAID_SERVICE'`, undefined);
-        await queryRunner.query(`ALTER TABLE "product_variant" ADD "customFieldsDeliverymode" character varying(255) DEFAULT 'LIVE_SESSION'`, undefined);
         await queryRunner.query(`ALTER TABLE "product_variant" ADD "customFieldsIsdigitaldownload" boolean DEFAULT false`, undefined);
         await queryRunner.query(`ALTER TABLE "product_variant" ADD "customFieldsDigitalassetreference" character varying(255)`, undefined);
         await queryRunner.query(`ALTER TABLE "seller" ADD "customFieldsStatus" character varying(255) DEFAULT 'PENDING_CONTACT_VERIFICATION'`, undefined);
@@ -76,8 +68,6 @@ export class SellerMarketplace1796274334716 implements MigrationInterface {
         await queryRunner.query(`ALTER TABLE "seller" DROP COLUMN "customFieldsStatus"`, undefined);
         await queryRunner.query(`ALTER TABLE "product_variant" DROP COLUMN "customFieldsDigitalassetreference"`, undefined);
         await queryRunner.query(`ALTER TABLE "product_variant" DROP COLUMN "customFieldsIsdigitaldownload"`, undefined);
-        await queryRunner.query(`ALTER TABLE "product_variant" DROP COLUMN "customFieldsDeliverymode"`, undefined);
-        await queryRunner.query(`ALTER TABLE "product_variant" DROP COLUMN "customFieldsServiceclassification"`, undefined);
         await queryRunner.query(`ALTER TABLE "fulfillment" DROP COLUMN "customFieldsDigitaldeliveryreferences"`, undefined);
         await queryRunner.query(`ALTER TABLE "product" DROP COLUMN "customFieldsOwnerchannelid"`, undefined);
         await queryRunner.query(`ALTER TABLE "product" DROP COLUMN "customFieldsPostpaidnotice"`, undefined);
@@ -85,12 +75,6 @@ export class SellerMarketplace1796274334716 implements MigrationInterface {
         await queryRunner.query(`ALTER TABLE "product" DROP COLUMN "customFieldsPricingdisplaymode"`, undefined);
         await queryRunner.query(`ALTER TABLE "product" DROP COLUMN "customFieldsDeliverymode"`, undefined);
         await queryRunner.query(`ALTER TABLE "product" DROP COLUMN "customFieldsServiceclassification"`, undefined);
-        await queryRunner.query(`ALTER TABLE "product_variant" ADD "customFieldsFulfillmenttype" character varying(255) DEFAULT 'physical'`, undefined);
-        await queryRunner.query(`ALTER TABLE "product_variant" ADD "customFieldsIsdigital" boolean DEFAULT false`, undefined);
-        await queryRunner.query(`ALTER TABLE "shipping_method" ADD "customFieldsServicefulfillmentonly" boolean DEFAULT false`, undefined);
-        await queryRunner.query(`ALTER TABLE "fulfillment" ADD "customFieldsDownloadurls" text`, undefined);
-        await queryRunner.query(`ALTER TABLE "fulfillment" ADD "customFieldsCourseaccessurls" text`, undefined);
-        await queryRunner.query(`ALTER TABLE "fulfillment" ADD "customFieldsMeetingurls" text`, undefined);
         await queryRunner.query(`DROP INDEX "public"."IDX_4856b4f378d518ad3046326532"`, undefined);
         await queryRunner.query(`DROP INDEX "public"."IDX_fcaa826d904051e597c33ea06a"`, undefined);
         await queryRunner.query(`DROP TABLE "service_enquiry_channels_channel"`, undefined);

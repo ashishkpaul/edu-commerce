@@ -76,7 +76,7 @@ export function resolveSellerMarketplaceOptions(
     return {
         enableSelfRegistration: options?.enableSelfRegistration ?? true,
         requireManualReviewBeforeActive: options?.requireManualReviewBeforeActive ?? true,
-        enablePostpaidCompletionWorkflow: options?.enablePostpaidCompletionWorkflow ?? true,
+        enablePostpaidCompletionWorkflow: options?.enablePostpaidCompletionWorkflow ?? false,
         emailVerificationTtlMinutes: options?.emailVerificationTtlMinutes ?? 60 * 24,
         phoneOtpTtlMinutes: options?.phoneOtpTtlMinutes ?? 10,
         phoneOtpMaxAttempts: options?.phoneOtpMaxAttempts ?? 5,

@@ -111,21 +111,24 @@ export class EnquiryNotificationService implements OnModuleInit {
 
         if (data.kind === 'ENQUIRY_CREATED') {
             const sellerEmail = seller?.customFields?.contactEmail?.trim();
-            if (sellerEmail && this.options.notificationDispatcher) {
-                await this.options.notificationDispatcher({
+            const dispatched =
+                Boolean(sellerEmail) && Boolean(this.options.notificationDispatcher);
+            if (dispatched) {
+                await this.options.notificationDispatcher!({
                     type: 'ENQUIRY_CREATED',
-                    recipient: sellerEmail,
+                    recipient: sellerEmail!,
                     enquiryCode: enquiry.code,
                     sellerName: seller?.name,
                     subject: `New service enquiry ${enquiry.code}`,
                 });
+                // Only mark the notification sent once it has actually been dispatched.
+                await this.connection.rawConnection
+                    .getRepository(ServiceEnquiry)
+                    .update({ id: enquiry.id }, { notificationSentAt: new Date() });
             }
-            await this.connection.rawConnection
-                .getRepository(ServiceEnquiry)
-                .update({ id: enquiry.id }, { notificationSentAt: new Date() });
 
             Logger.verbose(
-                `Dispatched seller notification for enquiryId=${String(enquiry.id)} channelId=${String(enquiry.channelId)}`,
+                `Dispatched seller notification for enquiryId=${String(enquiry.id)} channelId=${String(enquiry.channelId)} dispatched=${dispatched}`,
                 loggerCtx,
             );
             return;

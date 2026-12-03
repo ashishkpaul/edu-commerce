@@ -64,10 +64,6 @@ export const shopApiSchema = gql`
     type RegisterMarketplaceSellerResult {
         sellerId: ID!
         sellerName: String!
-        channelId: ID!
-        channelCode: String!
-        channelToken: String!
-        administratorEmail: String!
         readiness: SellerMarketplaceReadiness!
     }
 

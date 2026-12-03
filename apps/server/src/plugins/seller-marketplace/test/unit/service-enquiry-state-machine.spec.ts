@@ -19,15 +19,10 @@ describe('ServiceEnquiryStateMachine', () => {
                 ServiceEnquiryStatus.COMPLETION_REPORTED,
             ),
         ).not.toThrow();
+        // Buyer confirmation is persisted directly: COMPLETION_REPORTED -> REVIEW_ELIGIBLE.
         expect(() =>
             stateMachine.assertTransition(
                 ServiceEnquiryStatus.COMPLETION_REPORTED,
-                ServiceEnquiryStatus.BUYER_CONFIRMED,
-            ),
-        ).not.toThrow();
-        expect(() =>
-            stateMachine.assertTransition(
-                ServiceEnquiryStatus.BUYER_CONFIRMED,
                 ServiceEnquiryStatus.REVIEW_ELIGIBLE,
             ),
         ).not.toThrow();
@@ -52,10 +47,11 @@ describe('ServiceEnquiryStateMachine', () => {
                 ServiceEnquiryStatus.COMPLETION_REPORTED,
             ),
         ).toThrow();
+        // BUYER_CONFIRMED is no longer a persisted intermediate state.
         expect(() =>
             stateMachine.assertTransition(
                 ServiceEnquiryStatus.COMPLETION_REPORTED,
-                ServiceEnquiryStatus.REVIEW_ELIGIBLE,
+                ServiceEnquiryStatus.BUYER_CONFIRMED,
             ),
         ).toThrow();
         expect(() =>

@@ -41,6 +41,8 @@ describe('ContactTokenService & MarketplaceRateLimitGuard', () => {
 
         const connection = {
             getRepository: vi.fn(() => repo),
+            withTransaction: async (_ctx: any, fn: (txCtx: any) => Promise<any>) =>
+                fn(_ctx),
         } as any;
 
         const tokenService = new ContactTokenService(connection);
@@ -81,7 +83,12 @@ describe('ContactTokenService & MarketplaceRateLimitGuard', () => {
             findOne: vi.fn(async () => storedToken),
         };
 
-        const tokenService = new ContactTokenService({ getRepository: () => repo } as any);
+        const connection = {
+            getRepository: () => repo,
+            withTransaction: async (_ctx: any, fn: (txCtx: any) => Promise<any>) =>
+                fn(_ctx),
+        } as any;
+        const tokenService = new ContactTokenService(connection);
         const ctx = RequestContext.empty();
 
         await tokenService.issueToken(ctx, {

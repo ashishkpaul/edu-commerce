@@ -152,8 +152,8 @@ export class SingleSellerOrderInterceptor implements OrderInterceptor {
     }
 
     private resolveClassification(variant: ProductVariant): ServiceClassification {
+        // Service classification is canonical on the Product.
         return (
-            variant.customFields?.serviceClassification ??
             variant.product?.customFields?.serviceClassification ??
             ServiceClassification.PREPAID_SERVICE
         );

@@ -26,9 +26,9 @@ const ALLOWED_TRANSITIONS: Record<ServiceEnquiryStatus, ReadonlySet<ServiceEnqui
     ]),
     [ServiceEnquiryStatus.CLOSED]: new Set(),
     [ServiceEnquiryStatus.COMPLETION_REPORTED]: new Set([
-        ServiceEnquiryStatus.BUYER_CONFIRMED,
         ServiceEnquiryStatus.BUYER_DISPUTED,
         ServiceEnquiryStatus.CLOSED,
+        ServiceEnquiryStatus.REVIEW_ELIGIBLE,
     ]),
     [ServiceEnquiryStatus.BUYER_CONFIRMED]: new Set([ServiceEnquiryStatus.REVIEW_ELIGIBLE]),
     [ServiceEnquiryStatus.BUYER_DISPUTED]: new Set([

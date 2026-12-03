@@ -130,9 +130,8 @@ export class SellerProvisioningService {
     async registerSeller(
         ctx: RequestContext,
         input: RegisterMarketplaceSellerInput,
-        options?: { allowWhenSelfRegistrationDisabled?: boolean; actorType?: 'SELLER' | 'PORTAL_ADMIN' },
     ): Promise<ProvisionedSellerResult> {
-        if (!options?.allowWhenSelfRegistrationDisabled && !this.options.enableSelfRegistration) {
+        if (!this.options.enableSelfRegistration) {
             throw new ForbiddenError();
         }
 
@@ -276,16 +275,12 @@ export class SellerProvisioningService {
                 roleIds: [role.id],
             });
 
-            const actorAdministrator = options?.actorType === 'PORTAL_ADMIN'
-                ? await this.administratorService.resolveActorAdministrator(ctx)
-                : undefined;
-
             await this.connection.getRepository(txCtx, SellerLifecycleAudit).save(
                 new SellerLifecycleAudit({
                     sellerId: seller.id,
                     channelId: channel.id,
-                    actorAdministratorId: actorAdministrator?.id ?? administrator.id,
-                    actorType: options?.actorType ?? 'SELLER',
+                    actorAdministratorId: administrator.id,
+                    actorType: 'SELLER',
                     previousStatus: null,
                     newStatus: SellerStatus.PENDING_CONTACT_VERIFICATION,
                     reason: 'Seller registered and Channel provisioned',
@@ -332,7 +327,7 @@ export class SellerProvisioningService {
         });
     }
 
-    async createSuperAdminContext(sourceCtx?: RequestContext): Promise<RequestContext> {
+    private async createSuperAdminContext(sourceCtx?: RequestContext): Promise<RequestContext> {
         const { superadminCredentials } = this.configService.authOptions;
         const userRepo = this.connection.rawConnection.getRepository(User);
 

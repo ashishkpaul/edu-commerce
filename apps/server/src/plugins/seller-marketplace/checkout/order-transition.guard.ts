@@ -52,7 +52,6 @@ export const singleSellerOrderProcess: OrderProcess<'AddingItems'> = {
         for (const line of order.lines) {
             const variant = line.productVariant;
             const classification =
-                variant.customFields?.serviceClassification ??
                 variant.product?.customFields?.serviceClassification ??
                 ServiceClassification.PREPAID_SERVICE;
 

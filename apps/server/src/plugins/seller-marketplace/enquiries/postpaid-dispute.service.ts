@@ -150,21 +150,43 @@ export class PostpaidDisputeService {
     }
 
     async expireStaleConfirmationTokens(olderThan = new Date()): Promise<number> {
-        const result = await this.connection.rawConnection
+        const expired = await this.connection.rawConnection
             .getRepository(ServiceEnquiry)
-            .update(
-                {
+            .find({
+                where: {
                     status: ServiceEnquiryStatus.COMPLETION_REPORTED,
                     buyerConfirmationTokenHash: Not(IsNull()),
                     buyerConfirmationExpiresAt: LessThanOrEqual(olderThan),
                 },
-                {
-                    buyerConfirmationTokenHash: null,
-                    status: ServiceEnquiryStatus.CLOSED,
-                    closedAt: olderThan,
-                },
-            );
+            });
 
-        return result.affected ?? 0;
+        let count = 0;
+        for (const enquiry of expired) {
+            await this.connection.rawConnection
+                .getRepository(ServiceEnquiry)
+                .update(
+                    { id: enquiry.id },
+                    {
+                        buyerConfirmationTokenHash: null,
+                        status: ServiceEnquiryStatus.CLOSED,
+                        closedAt: olderThan,
+                    },
+                );
+            await this.connection.rawConnection
+                .getRepository(ServiceEnquiryAudit)
+                .save(
+                    new ServiceEnquiryAudit({
+                        enquiryId: enquiry.id,
+                        channelId: enquiry.channelId,
+                        actorType: 'SYSTEM',
+                        actorId: null,
+                        previousStatus: ServiceEnquiryStatus.COMPLETION_REPORTED,
+                        newStatus: ServiceEnquiryStatus.CLOSED,
+                        note: 'Buyer confirmation token expired; enquiry closed automatically',
+                    }),
+                );
+            count += 1;
+        }
+        return count;
     }
 }

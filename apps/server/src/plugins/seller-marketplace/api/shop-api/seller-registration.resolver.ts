@@ -40,10 +40,6 @@ export class SellerRegistrationResolver {
         return {
             sellerId: provisioned.seller.id,
             sellerName: provisioned.seller.name,
-            channelId: provisioned.channel.id,
-            channelCode: provisioned.channel.code,
-            channelToken: provisioned.channel.token,
-            administratorEmail: provisioned.administrator.emailAddress,
             readiness: this.readinessPolicy.evaluate(provisioned.seller),
         };
     }
