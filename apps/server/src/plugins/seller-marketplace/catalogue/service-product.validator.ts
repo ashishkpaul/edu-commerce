@@ -49,7 +49,14 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
                 return;
             }
             try {
-                this.validateProductListingSync(event.ctx, event.entity);
+                const defaultChannel = await this.channelService.getDefaultChannel(
+                    event.ctx,
+                );
+                this.validateProductListingSync(
+                    event.ctx,
+                    event.entity,
+                    defaultChannel.id,
+                );
             } catch (err) {
                 // Async detection/reconciliation only: log and continue.
                 // The sync write boundary is the primary enforcement.
@@ -66,7 +73,14 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
             }
             for (const variant of event.entity) {
                 try {
-                    this.validateVariantListingSync(event.ctx, variant);
+                    const defaultChannel = await this.channelService.getDefaultChannel(
+                        event.ctx,
+                    );
+                    this.validateVariantListingSync(
+                        event.ctx,
+                        variant,
+                        defaultChannel.id,
+                    );
                 } catch (err) {
                     // Async detection/reconciliation only: log and continue.
                     Logger.error(
@@ -212,8 +226,8 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
     validateProductListingSync(
         ctx: RequestContext,
         product: Product,
+        defaultChannelId: string | number,
     ): void {
-        const defaultChannelId = this.getDefaultChannelId(ctx);
         const cf = product.customFields ?? {};
 
         const sellerChannels = (product.channels ?? []).filter(
@@ -256,12 +270,12 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
     validateVariantListingSync(
         ctx: RequestContext,
         variant: ProductVariant,
+        defaultChannelId: string | number,
     ): void {
         const product = variant.product;
         if (!product) {
             return;
         }
-        const defaultChannelId = this.getDefaultChannelId(ctx);
 
         const sellerChannel = (product.channels ?? []).find(
             ch => String(ch.id) !== String(defaultChannelId) && ch.seller != null,
@@ -290,14 +304,6 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
             postpaidNotice: productCf.postpaidNotice,
             digitalAssetReference: variantCf.digitalAssetReference,
         });
-    }
-
-    private getDefaultChannelId(ctx: RequestContext): string | number {
-        // Synchronous fallback: the default channel id is not available without
-        // an async query, so we use a well-known default of 1 used by Vendure.
-        // For full correctness, callers should pass the default channel id from
-        // an already-loaded context.
-        return 1;
     }
 
     async resolveAuthoritativeListing(

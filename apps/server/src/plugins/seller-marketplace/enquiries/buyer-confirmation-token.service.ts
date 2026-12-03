@@ -164,7 +164,7 @@ export class BuyerConfirmationTokenService {
 
             this.stateMachine.assertTransition(
                 enquiry.status,
-                ServiceEnquiryStatus.BUYER_DISPUTED,
+                ServiceEnquiryStatus.UNDER_REVIEW,
             );
 
             const tokenHash = this.contactTokenService.hashToken(rawToken.trim());

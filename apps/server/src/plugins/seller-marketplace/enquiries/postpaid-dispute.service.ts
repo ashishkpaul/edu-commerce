@@ -156,45 +156,46 @@ export class PostpaidDisputeService {
 
         let count = 0;
         for (const enquiry of expired) {
-            // Conditional update: only close if still COMPLETION_REPORTED with an
-            // unexpired confirmation token. This prevents overwriting a buyer
-            // confirmation that completed between the read and the update.
-            const result = await this.connection.rawConnection
-                .getRepository(ServiceEnquiry)
-                .update(
-                    {
-                        id: enquiry.id,
-                        status: ServiceEnquiryStatus.COMPLETION_REPORTED,
-                        buyerConfirmationTokenHash: Not(IsNull()),
-                        buyerConfirmationExpiresAt: LessThanOrEqual(olderThan),
-                    },
-                    {
-                        buyerConfirmationTokenHash: null,
-                        status: ServiceEnquiryStatus.CLOSED,
-                        closedAt: olderThan,
-                    },
-                );
+            await this.connection.withTransaction(async txCtx => {
+                // Conditional update: only close if still COMPLETION_REPORTED with an
+                // unexpired confirmation token. Prevents overwriting a buyer
+                // confirmation that completed between the read and the update.
+                const result = await this.connection
+                    .getRepository(txCtx, ServiceEnquiry)
+                    .update(
+                        {
+                            id: enquiry.id,
+                            status: ServiceEnquiryStatus.COMPLETION_REPORTED,
+                            buyerConfirmationTokenHash: Not(IsNull()),
+                            buyerConfirmationExpiresAt: LessThanOrEqual(olderThan),
+                        },
+                        {
+                            buyerConfirmationTokenHash: null,
+                            status: ServiceEnquiryStatus.CLOSED,
+                            closedAt: olderThan,
+                        },
+                    );
 
-            if (!result.affected) {
-                // Another transaction already changed this enquiry (e.g. buyer
-                // confirmed). Skip audit and do not count it.
-                continue;
-            }
+                if (!result.affected) {
+                    // Another transaction already changed this enquiry.
+                    return;
+                }
 
-            await this.connection.rawConnection
-                .getRepository(ServiceEnquiryAudit)
-                .save(
-                    new ServiceEnquiryAudit({
-                        enquiryId: enquiry.id,
-                        channelId: enquiry.channelId,
-                        actorType: 'SYSTEM',
-                        actorId: null,
-                        previousStatus: ServiceEnquiryStatus.COMPLETION_REPORTED,
-                        newStatus: ServiceEnquiryStatus.CLOSED,
-                        note: 'Buyer confirmation token expired; enquiry closed automatically',
-                    }),
-                );
-            count += 1;
+                await this.connection
+                    .getRepository(txCtx, ServiceEnquiryAudit)
+                    .save(
+                        new ServiceEnquiryAudit({
+                            enquiryId: enquiry.id,
+                            channelId: enquiry.channelId,
+                            actorType: 'SYSTEM',
+                            actorId: null,
+                            previousStatus: ServiceEnquiryStatus.COMPLETION_REPORTED,
+                            newStatus: ServiceEnquiryStatus.CLOSED,
+                            note: 'Buyer confirmation token expired; enquiry closed automatically',
+                        }),
+                    );
+                count += 1;
+            });
         }
         return count;
     }

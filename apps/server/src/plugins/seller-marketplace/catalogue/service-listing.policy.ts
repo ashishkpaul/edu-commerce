@@ -57,31 +57,12 @@ export class ServiceListingPolicy {
         }
 
         if (input.serviceClassification === ServiceClassification.DIGITAL_DOWNLOAD) {
-            if (input.deliveryMode !== DeliveryMode.DIGITAL_DOWNLOAD) {
-                throw new UserInputError(
-                    'DIGITAL_DOWNLOAD listings must use DIGITAL_DOWNLOAD delivery mode.',
-                );
-            }
-            if (input.pricingDisplayMode !== PricingDisplayMode.FIXED) {
-                throw new UserInputError(
-                    'DIGITAL_DOWNLOAD listings must use FIXED pricing display mode.',
-                );
-            }
-            if (input.enabled) {
-                if (!input.digitalAssetReference?.trim()) {
-                    throw new UserInputError(
-                        'Enabled DIGITAL_DOWNLOAD variants require a digitalAssetReference.',
-                    );
-                }
-                this.assertSafeAssetReference(input.digitalAssetReference);
-            }
-            if (input.enabled && !readiness.canAcceptPrepaidPayments) {
-                throw new UserInputError(
-                    'Seller must complete payment integration readiness before publishing prepaid digital downloads.',
-                );
-            }
-
-            return { normalizedPostpaidNotice: null };
+            // Release 1.0 does not support buyer-facing digital download delivery.
+            // Reject DIGITAL_DOWNLOAD listings until secure delivery (private asset
+            // access, short-lived URLs, access auditing) is implemented.
+            throw new UserInputError(
+                'DIGITAL_DOWNLOAD listings are not supported in Release 1.0.',
+            );
         }
 
         // PREPAID_SERVICE

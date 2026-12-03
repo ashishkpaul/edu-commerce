@@ -64,18 +64,7 @@ describe('ServiceListingPolicy', () => {
         ).toThrow();
     });
 
-    it('enforces DIGITAL_DOWNLOAD asset reference safety and prepaid readiness', () => {
-        expect(() =>
-            policy.validate({
-                seller: makeActiveSeller(false),
-                enabled: true,
-                serviceClassification: ServiceClassification.DIGITAL_DOWNLOAD,
-                deliveryMode: DeliveryMode.DIGITAL_DOWNLOAD,
-                pricingDisplayMode: PricingDisplayMode.FIXED,
-                digitalAssetReference: 's3://bucket/guide.pdf',
-            }),
-        ).toThrow(/payment integration readiness/i);
-
+    it('rejects DIGITAL_DOWNLOAD listings in Release 1.0', () => {
         expect(() =>
             policy.validate({
                 seller: makeActiveSeller(true),
@@ -83,9 +72,9 @@ describe('ServiceListingPolicy', () => {
                 serviceClassification: ServiceClassification.DIGITAL_DOWNLOAD,
                 deliveryMode: DeliveryMode.DIGITAL_DOWNLOAD,
                 pricingDisplayMode: PricingDisplayMode.FIXED,
-                digitalAssetReference: 'javascript:alert(1)',
+                digitalAssetReference: 's3://bucket/guide.pdf',
             }),
-        ).toThrow(/scheme/i);
+        ).toThrow(/not supported in Release 1.0/i);
 
         expect(() =>
             policy.validate({
@@ -96,6 +85,6 @@ describe('ServiceListingPolicy', () => {
                 pricingDisplayMode: PricingDisplayMode.FIXED,
                 digitalAssetReference: 'asset:workbook-v1.pdf',
             }),
-        ).not.toThrow();
+        ).toThrow(/not supported in Release 1.0/i);
     });
 });

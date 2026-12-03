@@ -12,7 +12,6 @@ import { SellerRegistrationResolver } from './api/shop-api/seller-registration.r
 import { ServiceEnquiryShopResolver } from './api/shop-api/service-enquiry-shop.resolver';
 import { ServiceListingPolicy } from './catalogue/service-listing.policy';
 import { ServiceProductValidator } from './catalogue/service-product.validator';
-import { digitalDownloadFulfillmentHandler } from './checkout/digital-download-fulfillment.handler';
 import { singleSellerOrderProcess } from './checkout/order-transition.guard';
 import { SingleSellerOrderInterceptor } from './checkout/single-seller-order.interceptor';
 import { SELLER_MARKETPLACE_PLUGIN_OPTIONS } from './constants';
@@ -120,8 +119,6 @@ import { ServiceEnquiryEventsPublisher } from './subscribers/service-enquiry-eve
 
         config.orderOptions.orderInterceptors.push(new SingleSellerOrderInterceptor());
         config.orderOptions.process.push(singleSellerOrderProcess);
-
-        config.shippingOptions.fulfillmentHandlers.push(digitalDownloadFulfillmentHandler);
 
         config.schedulerOptions.tasks = [
             ...(config.schedulerOptions.tasks ?? []),
