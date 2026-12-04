@@ -25,11 +25,13 @@ export default defineConfig({
     },
     server: {
         allowedHosts,
+        origin: publicHost ? `https://${publicHost}` : undefined,
         hmr: publicHost
             ? {
                   protocol: 'wss',
                   host: publicHost,
-                  clientPort: 443,
+                  port: 443,
+                  path: '/dashboard/__vite_hmr',
               }
             : undefined,
     },
