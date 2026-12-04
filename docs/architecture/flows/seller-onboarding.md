@@ -4,7 +4,7 @@
 
 Reference patterns from Vendure docs:
 - Customer verification: hashed `verificationToken`, raw value only in email payload, verified via `verifyCustomerEmail` — see <https://docs.vendure.io/current/framework/core-concepts/customers/>
-- Multi-vendor provisioning: Seller → Channel → Role → Administrator (+ ShippingMethod, StockLocation) — see <https://docs.vendure.io/current/how-to/multi-vendor-marketplaces/>
+- Multi-vendor provisioning: Seller → Channel → Role → Administrator (+ ShippingMethod, StockLocation) — see <https://docs.vendure.io/current/framework/how-to/multi-vendor-marketplaces/>
 
 ---
 
@@ -60,6 +60,7 @@ Post-provision lifecycle (superadmin dashboard): `ACTIVE / SUSPENDED / REJECTED`
 | Attempts | Limited wrong-code attempts per application |
 | Resend | Cooldown; new OTP invalidates the old one |
 | Rate limit | Per-IP and per-email on `startSellerApplication` and `verifySellerApplicationOtp` |
+| Disposable domains | Applications from known disposable/temporary email domains are rejected at `startSellerApplication` (maintained blocklist; custom domains allowed) |
 | Cleanup | Scheduled job purges EXPIRED applications — they never create Vendure entities |
 
 ---

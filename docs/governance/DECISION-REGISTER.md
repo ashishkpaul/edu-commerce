@@ -31,6 +31,8 @@
 | DEC-021 | ShippingMethod + StockLocation created at provisioning (retained per multi-vendor pattern) | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
 | DEC-022 | Seller-provisioned notification replaces review email; `SELLER_NOTIFICATION_RECIPIENTS` replaces `SELLER_REVIEW_RECIPIENTS` | [ADR-009](adr/ADR-009-seller-lifecycle-notifications.md) | 1.0+ |
 | DEC-023 | Suspend/reactivate lifecycle emails to seller Administrator; delete = audit only | [ADR-009](adr/ADR-009-seller-lifecycle-notifications.md) | 1.0+ |
+| DEC-024 | Disposable-email-domain blocklist at application start; no consumer-provider allowlist (custom business domains allowed) | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
+| DEC-025 | No SSO for seller dashboard login in 1.0 — native Admin API auth; OAuth/ExternalAuthenticationService patterns target Shop API customer flows | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | Deferred |
 
 ---
 
@@ -70,6 +72,7 @@
 | 2026-12-04 | ShippingMethod + StockLocation retained at provisioning | ADR-008 §5, DEC-021 |
 | 2026-12-04 | ADR set renumbered from 001; old DRAFT set and external ADR-058 references removed | Governance |
 | 2026-12-04 | Review email repurposed as seller-provisioned ops notification; env var renamed to `SELLER_NOTIFICATION_RECIPIENTS` | ADR-009, DEC-022/023 |
+| 2026-12-04 | Email-provider allowlist and seller SSO rejected; disposable-domain blocklist adopted instead | ADR-008, DEC-024/025 |
 
 ---
 
