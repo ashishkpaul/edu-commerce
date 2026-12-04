@@ -34,7 +34,7 @@ export const config: VendureConfig = {
         port: serverPort,
         adminApiPath: 'admin-api',
         shopApiPath: 'shop-api',
-        trustProxy: IS_DEV ? false : 1,
+        trustProxy: 1,
         // Which browser origins may make credentialed requests to the Shop and Admin APIs.
         // In dev any origin is reflected, so a storefront on any port works. In production set
         // CORS_ORIGINS to a comma-separated list of the origins you serve, for example
