@@ -1,0 +1,107 @@
+import { ID } from '@vendure/core';
+
+import { RequestContext, VendureEvent } from '@vendure/core';
+
+/**
+ * Base payload for all seller email events.
+ * Never include raw verification tokens, OTPs, or passwords in plaintext.
+ * Tokens are encrypted before inclusion to protect them when persisted in email job queues.
+ */
+export interface SellerEmailEventPayload {
+    readonly eventId: string;
+    readonly occurredAt: string;
+    readonly sellerId: ID;
+    readonly recipientEmail: string;
+    readonly sellerName: string;
+    readonly channelId?: ID | null;
+    /** Channel code for template resolution (optional) */
+    readonly channelCode?: string | null;
+    /** Storefront URL for links in email templates */
+    readonly storefrontUrl?: string;
+    /** Dashboard URL for admin links in email templates */
+    readonly dashboardUrl?: string;
+}
+
+/**
+ * Published when a new seller registers through the Shop API.
+ * Triggers the seller registration / email verification email flow.
+ */
+export class SellerRegistrationEvent extends VendureEvent {
+    constructor(
+        public readonly ctx: RequestContext,
+        public readonly payload: SellerEmailEventPayload & {
+            readonly verificationUrl: string;
+            /** Encrypted verification token - safe for persisted job payloads */
+            readonly encryptedVerificationToken: string;
+            readonly expiresAt: Date;
+        },
+    ) {
+        super();
+    }
+}
+
+/**
+ * Published when a seller requests email verification (resend).
+ * Triggers the seller email verification email flow.
+ */
+export class SellerEmailVerificationEvent extends VendureEvent {
+    constructor(
+        public readonly ctx: RequestContext,
+        public readonly payload: SellerEmailEventPayload & {
+            readonly verificationUrl: string;
+            /** Encrypted verification token - safe for persisted job payloads */
+            readonly encryptedVerificationToken: string;
+            readonly expiresAt: Date;
+        },
+    ) {
+        super();
+    }
+}
+
+/**
+ * Published when a portal administrator approves a seller.
+ * Triggers the seller approval email flow.
+ */
+export class SellerApprovedEvent extends VendureEvent {
+    constructor(
+        public readonly ctx: RequestContext,
+        public readonly payload: SellerEmailEventPayload & {
+            readonly approvedBy?: string | null;
+            readonly reason?: string | null;
+        },
+    ) {
+        super();
+    }
+}
+
+/**
+ * Published when a portal administrator rejects a seller.
+ * Triggers the seller rejection email flow.
+ */
+export class SellerRejectedEvent extends VendureEvent {
+    constructor(
+        public readonly ctx: RequestContext,
+        public readonly payload: SellerEmailEventPayload & {
+            readonly rejectedBy?: string | null;
+            readonly reason: string;
+        },
+    ) {
+        super();
+    }
+}
+
+/**
+ * Published when a seller enters PENDING_REVIEW status and requires
+ * portal administrator review. Notifies portal administrators.
+ */
+export class SellerReviewRequiredEvent extends VendureEvent {
+    constructor(
+        public readonly ctx: RequestContext,
+        public readonly payload: SellerEmailEventPayload & {
+            readonly reviewedBy?: string | null;
+            readonly reason?: string | null;
+        },
+    ) {
+        super();
+    }
+}

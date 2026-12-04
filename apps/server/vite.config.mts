@@ -13,7 +13,10 @@ const defaultAllowedHosts = ['localhost', '127.0.0.1', '::1'];
 const corsOrigins = process.env.CORS_ORIGINS
     ? process.env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean)
     : [];
-const allowedHosts = [...defaultAllowedHosts, ...corsOrigins];
+const publicHost = process.env.DASHBOARD_PUBLIC_HOST;
+const allowedHosts = publicHost
+    ? [...defaultAllowedHosts, ...corsOrigins, publicHost]
+    : [...defaultAllowedHosts, ...corsOrigins];
 
 export default defineConfig({
     base: '/dashboard',
@@ -22,6 +25,15 @@ export default defineConfig({
     },
     server: {
         allowedHosts,
+        origin: publicHost ? `https://${publicHost}` : undefined,
+        hmr: publicHost
+            ? {
+                  protocol: 'wss',
+                  host: publicHost,
+                  port: 443,
+                  path: '/dashboard/__vite_hmr',
+              }
+            : undefined,
     },
     plugins: [
         vendureDashboardPlugin({
@@ -32,9 +44,10 @@ export default defineConfig({
             vendureConfigPath: pathToFileURL('./src/vendure-config.ts'),
             // Points to the location of your Vendure server.
             // In production, 'auto' lets the dashboard derive the API URL from the
-            // server that serves it. In development, we use explicit defaults so that
-            // the Vite dev server can reach the Vendure backend.
-            api: process.env.NODE_ENV === 'production'
+            // server that serves it. When DASHBOARD_PUBLIC_HOST is set (e.g. behind
+            // a Cloudflare tunnel), 'auto' lets the dashboard reach the backend via
+            // the public hostname. In local development, we use explicit defaults.
+            api: publicHost || process.env.NODE_ENV === 'production'
                 ? { host: 'auto', port: 'auto' }
                 : { host: 'http://localhost', port: 3000 },
             // When you start the Vite server, your Admin API schema will

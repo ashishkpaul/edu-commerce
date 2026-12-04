@@ -6,6 +6,8 @@ import {
 } from '@vendure/core';
 import { In } from 'typeorm';
 
+import './types';
+
 let connection: TransactionalConnection;
 
 /**

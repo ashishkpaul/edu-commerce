@@ -1,0 +1,27 @@
+{{> header title="Seller Account Approved" }}
+
+<mj-section background-color="#fafafa" padding="30px 0">
+    <mj-column>
+        <mj-text color="#525252" font-size="16px">
+            Hello {{ sellerName }},
+        </mj-text>
+        <mj-text color="#525252" font-size="16px">
+            Great news! Your Saa9vi Marketplace seller account has been <strong>approved</strong>.
+        </mj-text>
+        <mj-text color="#525252" font-size="16px">
+            You can now log in to the seller dashboard and start accepting service enquiries.
+        </mj-text>
+
+        {{#if reason}}
+        <mj-text color="#888888" font-size="14px">
+            Review note: {{ reason }}
+        </mj-text>
+        {{/if}}
+
+        <mj-text color="#888888" font-size="14px">
+            Storefront: {{ storefrontUrl }}
+        </mj-text>
+    </mj-column>
+</mj-section>
+
+{{> footer }}

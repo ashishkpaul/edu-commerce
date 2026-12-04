@@ -1,17 +1,28 @@
-# lcos
+# lcos — Vendure Server (Saa9vi marketplace)
 
-This project was generated with [`@vendure/create`](https://github.com/vendurehq/vendure/tree/master/packages/create).
+This project was generated with [`@vendure/create`](https://github.com/vendurehq/vendure/tree/master/packages/create) and hosts the **Saa9vi** multi-seller education services marketplace backend (Vendure 3.8.2).
+
+Architecture and decisions live in [`/docs`](../../docs/README.md) — see especially:
+
+- [ADR-008: seller onboarding (verify-then-provision, email OTP, auto-provision)](../../docs/adr/ADR-008-seller-onboarding-auto-provision.md)
+- [ADR-009: seller lifecycle notifications](../../docs/adr/ADR-009-seller-lifecycle-notifications.md)
+- [Ops runbook (env vars, dashboard proxy)](../../docs/ops/RUNBOOK.md)
 
 Useful links:
 
-- [Vendure docs](https://www.vendure.io/docs)
+- [Vendure docs](https://www.vendure.io/docs) · [LLM-friendly docs index](https://docs.vendure.io/llms.txt)
 - [Vendure Discord community](https://www.vendure.io/community)
 - [Vendure on GitHub](https://github.com/vendurehq/vendure)
 - [Vendure plugin template](https://github.com/vendurehq/plugin-template)
+- [Multi-vendor marketplace example](https://github.com/vendurehq/vendure/tree/master/packages/dev-server/example-plugins/multivendor-plugin)
 
 ## Directory structure
 
 * `/src` contains the source code of your Vendure server. All your custom code and plugins should reside here.
+* `/src/plugins/seller-marketplace` — SellerMarketplacePlugin: seller onboarding, provisioning, verification, ServiceEnquiry.
+* `/src/email/handlers/marketplace` — email handlers (seller verification, registration, review, approved/rejected, buyer enquiry). Handlers decrypt verification tokens in the worker; links carry the raw token.
+* `/src/email/templates` (under `/static/email/templates`) — Handlebars templates for each handler.
+* `/src/notifications` — phone OTP dispatcher (Twilio / dev terminal). **Phone OTP is deferred (ADR-008) — dispatcher code present but currently disabled.**
 * `/static` contains static (non-code) files such as assets (e.g. uploaded images) and email templates.
 
 ## Development
@@ -21,6 +32,17 @@ npm run dev
 ```
 
 will start the Vendure server, [worker](https://www.vendure.io/docs/developer-guide/vendure-worker/) and Dashboard.
+
+Local access points:
+
+| Surface | Dev URL | Public URL (Cloudflare tunnel) |
+|---|---|---|
+| Server + APIs | http://localhost:3000 | https://core.saa9vi.com |
+| Dashboard | http://localhost:3000/dashboard | https://core.saa9vi.com/dashboard (tunnel-routed to Vite :5173 in dev) |
+| Shop API | http://localhost:3000/shop-api | https://core.saa9vi.com/shop-api |
+| Admin API | http://localhost:3000/admin-api | https://core.saa9vi.com/admin-api |
+
+The email worker decrypts one-time tokens; `SELLER_NOTIFICATION_RECIPIENTS` and `STOREFRONT_URL` must be set in `.env` (see the [runbook](../../docs/ops/RUNBOOK.md) for the full inventory).
 
 ## Build
 
@@ -142,6 +164,15 @@ npx vendure add
 
 and select `[Plugin] Create a new Vendure plugin`.
 
+Planned plugin architecture (see [ADR-001](../../docs/adr/ADR-001-seller-channel-tenancy.md)):
+
+| Plugin | Status | Owns |
+|---|---|---|
+| SellerMarketplacePlugin | partially implemented | SellerApplication + onboarding, provisioning, lifecycle (suspend/delete), listings, ServiceEnquiry |
+| RazorpayCommercePlugin | planned (1.1) | Payment handlers, secrets, webhooks, platform Orders |
+| BuyerEngagementPlugin | planned | Favorites, reviews, moderation |
+| BigBlueButtonPlugin | planned (1.1+) | Rooms, grants, meetings, servers, recordings |
+
 ## Migrations
 
 [Migrations](https://www.vendure.io/docs/developer-guide/migrations/) allow safe updates to the database schema. Migrations
@@ -167,6 +198,12 @@ data that you cannot lose.
 You can also run any pending migrations manually, without starting the server via the "vendure migrate" command.
 
 ---
+
+## Current implementation state (2026-12-04)
+
+- Seller onboarding currently provisions first and verifies after; restructuring to **verify-then-provision** (email OTP, auto-provision) is planned as Phase 2 — see [ADR-008](../../docs/adr/ADR-008-seller-onboarding-auto-provision.md) and the [AI implementation guide](../../docs/implementation/AI-GUIDE.md).
+- Phone OTP is deferred (dispatcher disabled).
+- The admin "review required" email and `SELLER_REVIEW_RECIPIENTS` will be replaced by the seller-provisioned notification (`SELLER_NOTIFICATION_RECIPIENTS`) per [ADR-009](../../docs/adr/ADR-009-seller-lifecycle-notifications.md).
 
 ## Troubleshooting
 

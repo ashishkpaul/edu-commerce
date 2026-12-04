@@ -5,16 +5,20 @@ import {
     DefaultSearchPlugin,
     VendureConfig,
 } from '@vendure/core';
-import { defaultEmailHandlers, EmailPlugin, FileBasedTemplateLoader } from '@vendure/email-plugin';
 import { AssetServerPlugin } from '@vendure/asset-server-plugin';
 import { DashboardPlugin } from '@vendure/dashboard/plugin';
+import { EmailPlugin } from '@vendure/email-plugin';
 import { GraphiqlPlugin } from '@vendure/graphiql-plugin';
 import { McpPlugin } from '@vendure/mcp-plugin';
 import 'dotenv/config';
 import path from 'path';
 import { CustomerAvatarPlugin } from './plugins/customer-avatar/customer-avatar.plugin';
-import { MixedFulfillmentPlugin } from './plugins/mixed-fulfillment/src/mixed-fulfillment.plugin';
-import { MarketplaceChannelAssignmentStrategy } from './plugins/customer-avatar/customer-channel-assignment-strategy';
+import {
+    MarketplaceChannelAssignmentStrategy,
+    SellerMarketplacePlugin,
+} from './plugins/seller-marketplace';
+import { createEmailPluginConfig } from './email/configuration/email.config';
+import { marketplaceNotificationDispatcher } from './notifications/marketplace-notification.dispatcher';
 
 const IS_DEV = process.env.APP_ENV === 'dev';
 // PORT wins because hosting platforms inject it into the environment at runtime, and that
@@ -31,7 +35,7 @@ export const config: VendureConfig = {
         port: serverPort,
         adminApiPath: 'admin-api',
         shopApiPath: 'shop-api',
-        trustProxy: IS_DEV ? false : 1,
+        trustProxy: 1,
         // Which browser origins may make credentialed requests to the Shop and Admin APIs.
         // In dev any origin is reflected, so a storefront on any port works. In production set
         // CORS_ORIGINS to a comma-separated list of the origins you serve, for example
@@ -86,37 +90,7 @@ export const config: VendureConfig = {
         DefaultSchedulerPlugin.init(),
         DefaultJobQueuePlugin.init({ useDatabaseForBuffer: true }),
         DefaultSearchPlugin.init({ bufferUpdates: false, indexStockStatus: true }),
-        EmailPlugin.init({
-            // In dev mode, emails are written to disk instead of being sent, and the dev mailbox
-            // at /mailbox lists and serves all of them without authentication.
-            ...(IS_DEV ? {
-                devMode: true,
-                outputPath: path.join(__dirname, '../static/email/test-emails'),
-                route: 'mailbox',
-            } : {
-                // No email transport is configured yet, so emails are written to this directory
-                // and not sent. Replace this with an SMTP, SES or other transport before you go
-                // live: https://docs.vendure.io/reference/core-plugins/email-plugin/
-                // This is the same directory that dev mode uses. Nothing serves it over HTTP.
-                transport: {
-                    type: 'file',
-                    outputPath: path.join(__dirname, '../static/email/test-emails'),
-                },
-            }),
-            handlers: defaultEmailHandlers,
-            templateLoader: new FileBasedTemplateLoader(path.join(__dirname, '../static/email/templates')),
-            globalTemplateVars: {
-                // The following variables will change depending on your storefront implementation.
-                // These point at the storefront created alongside this server, on the port it
-                // was assigned. Change them if you move the storefront elsewhere.
-                fromAddress: '"example" <noreply@example.com>',
-                verifyEmailAddressUrl: 'http://localhost:3001/verify',
-                passwordResetUrl: 'http://localhost:3001/reset-password',
-                changeEmailAddressUrl: 'http://localhost:3001/account/verify-email',
-                // The URL of the password reset page of the Vendure Dashboard.
-                adminPasswordResetUrl: `http://localhost:${serverPort}/dashboard/reset-password`
-            },
-        }),
+        EmailPlugin.init(createEmailPluginConfig()),
         DashboardPlugin.init({
             route: 'dashboard',
             appDir: IS_DEV
@@ -130,6 +104,10 @@ export const config: VendureConfig = {
             },
         }),
         CustomerAvatarPlugin.init({}),
-        MixedFulfillmentPlugin.init(),
+        SellerMarketplacePlugin.init({
+            // Without a notificationDispatcher the "Send OTP" mutation succeeds
+            // silently and no OTP ever reaches the seller.
+            notificationDispatcher: marketplaceNotificationDispatcher,
+        }),
     ],
 };

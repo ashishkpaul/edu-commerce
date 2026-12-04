@@ -1,0 +1,172 @@
+# AI-Assisted Implementation Guide
+
+Step-by-step instructions for completing the seller-onboarding tasks (Phases 1–3) with AI coding agents (Kiro, Claude Code, Copilot Workspace, Cursor, etc.).
+
+Grounded in [Vendure's AI-assisted development guide](https://docs.vendure.io/current/framework/developer-guide/ai-assisted-development.md): agents read `AGENTS.md` first, use non-interactive `npx vendure add` scaffolding, never read env vars in plugin code, and always pass `RequestContext` to services.
+
+---
+
+## 0. Rules for every AI session
+
+1. **Feed context.** Before starting a task, give the agent:
+   - `AGENTS.md` (auto-read in this repo)
+   - The relevant ADR: `docs/adr/ADR-008-seller-onboarding-auto-provision.md`, `ADR-009-seller-lifecycle-notifications.md`
+   - The flow: `docs/architecture/flows/seller-onboarding.md`
+2. **One task per session.** Small, reviewable diffs. Do not ask for multiple features at once.
+3. **Plan first.** Instruct: "Do not change code until I approve your plan" for anything touching provisioning or auth.
+4. **Scaffold, don't hand-write boilerplate.** Use:
+   ```bash
+   npx vendure add -s <ServiceName> --selected-plugin SellerMarketplacePlugin
+   npx vendure add -j SellerMarketplacePlugin --name send-seller-otp --selected-service <ServiceName>
+   ```
+5. **Validate after every task:**
+   ```bash
+   npm run build          # backend + storefront build
+   npx vitest run --project server   # targeted tests, if present
+   curl http://localhost:3000/health
+   ```
+6. **Reference docs by URL**, not by memory: pass `https://docs.vendure.io/llms.txt` links for the exact 3.8.2 behavior (the agent should pin to the lockfile version).
+7. **Env vars:** read in `vendure-config.ts`, pass into plugins via `.init()` options. Never `process.env` inside plugin code.
+8. **No secrets in prompts.** Never paste real channel tokens, Twilio/Razorpay keys, or passwords into the chat. Use placeholders.
+
+---
+
+## Phase 1 — Stabilize what exists
+
+### Task 1.1: Verify the email-verification fixes on a clean DB
+
+**Prompt template:**
+
+> Read `docs/adr/ADR-008-seller-onboarding-auto-provision.md` §2 (email OTP rules). The current implementation (provision-then-verify) is being replaced in Phase 2, but its email/token fixes must still be validated. Write a step-by-step manual test script I can run: fresh dev DB (`npx vendure dev --reset` style or documented DB reset), register a seller through the storefront, receive the verification email via the dev mailbox, click the link, confirm status transition. Include curl commands for each Shop API mutation and the expected JSON at each step. Do not modify any code.
+
+**Acceptance:** script exists in `docs/testing/`; run passes end-to-end once.
+
+### Task 1.2: Close public /mailbox access and set env
+
+**Prompt template:**
+
+> The dev email viewer (EmailPlugin dev mailbox at /mailbox) must not be publicly reachable in production. Review `apps/server/src/vendure-config.ts` and the EmailPlugin init. Propose the minimal change: mailbox enabled only when `process.env.NODE_ENV !== 'production'`, or route blocked at the Cloudflare tunnel. Also verify `STOREFRONT_URL` and `SELLER_NOTIFICATION_RECIPIENTS` are read in config and documented in `docs/ops/RUNBOOK.md`. Show me the diff before applying.
+
+**Acceptance:** `/mailbox` returns 404/403 in production mode; runbook updated.
+
+### Task 1.3: Retire the review email path (dead code)
+
+**Prompt template:**
+
+> Per `docs/adr/ADR-009-seller-lifecycle-notifications.md`: the `seller-review-required` handler, its template, and `SELLER_REVIEW_RECIPIENTS` are retired. But do NOT delete yet — Phase 2 will replace them. Instead: (a) list every reference to the review handler/template/env var with file:line, (b) confirm nothing else depends on them. Output a removal checklist to `docs/ops/RUNBOOK.md` (already drafted) and a migration note. No code changes this task.
+
+**Acceptance:** dependency inventory produced; no broken references.
+
+---
+
+## Phase 2 — Verify-then-provision restructure
+
+Work through these tasks **in order**; each builds on the previous.
+
+### Task 2.1: `SellerApplication` entity + repository
+
+**Prompt template:**
+
+> Scaffold a new entity `SellerApplication` in the SellerMarketplacePlugin (`apps/server/src/plugins/seller-marketplace/`). Fields: businessName, email (unique per active application), phone (nullable, not verified), passwordHash, otpHash, otpExpiresAt, otpAttempts, otpSentAt, status enum (PENDING_OTP, EMAIL_VERIFIED, PROVISIONED, EXPIRED, REJECTED), provisionedChannelId (nullable), timestamps, audit fields. Use `npx vendure add` where possible. Migration via TypeORM (no synchronize). Register the entity in the plugin. Do not add GraphQL resolvers yet. Follow the AGENTS.md rules: RequestContext usage, no env reads in plugin code. Build must pass.
+
+**Acceptance:** entity + migration compile; `npm run build` green.
+
+### Task 2.2: Shop API mutations with rate limiting
+
+**Prompt template:**
+
+> Extend the SellerMarketplacePlugin shop API (per `docs/architecture/flows/seller-onboarding.md`): mutations `startSellerApplication(input: {businessName, email, phone, password})`, `verifySellerApplicationOtp(code)`, `resendSellerApplicationOtp()`, and query `sellerApplicationStatus`. Rules from ADR-008 §2: OTP 6-digit, hashed (never stored plaintext), 10-minute expiry, max 5 wrong attempts, 60-second resend cooldown, new OTP invalidates old. Rate limit per IP and per email — reuse the existing MarketplaceRateLimitGuard. `verifySellerApplicationOtp` must ONLY transition status to EMAIL_VERIFIED in this task; provisioning comes in task 2.4. Pass RequestContext to services. Add unit tests for state transitions and rate limits.
+
+**Acceptance:** mutations work via curl; tests cover expiry/attempt/cooldown paths.
+
+### Task 2.3: OTP email handler (worker)
+
+**Prompt template:**
+
+> Create `seller-otp.handler.ts` in `apps/server/src/email/handlers/marketplace/seller/`, following the existing `seller-email-verification.handler.ts` pattern: token decrypted in the email worker; raw OTP only in the email payload; template in `apps/server/static/email/templates/seller-otp/`. Wire it to a `SendSellerOtpEvent` dispatched from task 2.2 via the Job Queue (ctx.serialize() for the job data — never a raw RequestContext). Include the delivery logger (ofType(EmailSendEvent)) in success/error output. Provide the Handlebars template with the existing header/footer partials, using `recipientEmail` and `currentYear` footer vars.
+
+**Acceptance:** OTP email arrives in the dev mailbox; logger shows success events.
+
+### Task 2.4: Auto-provision transaction
+
+**Prompt template:**
+
+> Implement the provisioning transaction per ADR-008 §5. When `verifySellerApplicationOtp` succeeds, run ONE transaction that creates: Seller, Channel (token, currency INR, defaultLanguage), Channel-scoped seller-owner Role (least privilege), Administrator with the application's passwordHash, ShippingMethod, StockLocation. Reuse the existing `SellerProvisioningService` (it already creates these — re-order so it is called only after verification, and remove its provision-first flow from `registerSeller`). On success: application → PROVISIONED, store provisionedChannelId, emit `SellerProvisionedEvent` (public event contract, per ADR-009). On any failure: full rollback, status stays EMAIL_VERIFIED, error logged. Handle the duplicate-email race (two applications verifying concurrently). Tests: transaction rollback path, all six entities exist after success.
+
+**Acceptance:** E2E — application → OTP → all six entities in one transaction; rollback test.
+
+### Task 2.5: Storefront application pages
+
+**Prompt template:**
+
+> Build `apps/storefront/src/features/seller-application/` per `docs/storefront/ROUTES.md`: graphql.ts (mutations from task 2.2), actions/ (start-application.ts, verify-otp.ts, resend-otp.ts), routes/ (apply, verify, status pages). Wire `src/app/[locale]/sell/apply|verify|status/page.tsx` re-exports. The verify page is an OTP entry form (6-digit input, resend with countdown). Follow the existing `seller-verification` feature's structure exactly. After the code: run codegen if the project uses graphql codegen, then `npm run build`.
+
+**Acceptance:** a new seller can register and receive/enter OTP in the storefront; build green.
+
+### Task 2.6: Retire the old flow + ADR-009 handler
+
+**Prompt template:**
+
+> Now execute the removal checklist from task 1.3: delete `seller-review-required` handler + template + `SELLER_REVIEW_RECIPIENTS`; delete the old provision-first `registerSeller` path and `/[locale]/verify-email` seller pages. Then create `seller-provisioned.handler.ts` per ADR-009: triggered by `SellerProvisionedEvent`, sends "New seller provisioned: {businessName}, {email}, Channel: {code}" to `SELLER_NOTIFICATION_RECIPIENTS` (read in vendure-config.ts, passed via plugin init). Add suspend/reactivate lifecycle emails driven by admin actions; delete = audit record only. Update `docs/ops/RUNBOOK.md` env table if the variable list changed. Build + tests must pass.
+
+**Acceptance:** no references to the old flow; provisioning email arrives.
+
+### Task 2.7: Admin suspend/delete (superadmin dashboard)
+
+**Prompt template:**
+
+> Add seller lifecycle admin operations per ADR-008 §4: suspend (set seller/Channel SUSPENDED, blocks listings/payments/BBB), reactivate, delete (with confirmation, removes or soft-deletes Channel, Administrator, Role, ShippingMethod, StockLocation and dependent data, audit trail of actor/timestamp/reason/previous state). Extend the Admin API in SellerMarketplacePlugin with explicit permissions (new PermissionDefinition, e.g. SuspendSeller / DeleteSeller), and a React Dashboard extension (defineDashboardExtension) with actionBarItems on the seller/channel detail page. Enforce permission + Channel ownership in every resolver, not just UI visibility. Per ADR-001: test isolation from Default Channel and across two seller channels.
+
+**Acceptance:** suspend blocks the seller's Shop API operations; delete removes all six entities; audit rows written.
+
+### Task 2.8: Expired-application purge job
+
+**Prompt template:**
+
+> Add a Scheduler job (Vendure Scheduler module) purging SellerApplications in EXPIRED status older than N days (env-configured via vendure-config, e.g. PURGE_AFTER_DAYS=30 default), plus an expiry check that transitions PENDING_OTP → EXPIRED when otpExpiresAt passes. Job must be idempotent and log counts. Never touch PROVISIONED applications.
+
+**Acceptance:** expired applications purged; provisioned untouched; rerun is a no-op.
+
+---
+
+## Phase 3 — Hardening
+
+### Task 3.1: Resolve boot-log warnings
+
+**Prompt template:**
+
+> The Vendure boot log shows hardening warnings: CORS reflects any origin, CSRF disabled, default superadmin credentials. Review `apps/server/src/vendure-config.ts` and apply: CORS allow-list (storefront + dashboard origins only), CSRF protection appropriate for the Next.js storefront, and document superadmin password rotation (do not put the new password in code or chat). Cite the exact 3.8.2 config options from docs.vendure.io. Show diff before applying.
+
+### Task 3.2: Production email transport
+
+**Prompt template:**
+
+> Email currently uses the dev transport. Configure production SMTP (or provider) via EmailPlugin transport in vendure-config.ts, env-driven, with the dev mailbox still available in non-production. Add a health-check curl for send capability and a runbook entry.
+
+---
+
+## Reviewing AI output (checklist for you, per task)
+
+- [ ] Did it read `AGENTS.md` and the cited ADR before writing code?
+- [ ] Env vars read in `vendure-config.ts` only, passed via plugin `.init()`?
+- [ ] `RequestContext` passed to all service/TransactionalConnection calls?
+- [ ] Job data uses `ctx.serialize()` or plain fields, not raw ctx?
+- [ ] No secret values pasted into the conversation or committed?
+- [ ] `npm run build` green; targeted tests pass?
+- [ ] GraphQL additions covered by tests (happy path + failure)?
+- [ ] Permission checks on resolvers, not just dashboard UI?
+- [ ] Docs updated (runbook/routes/ADR status) when the task says so?
+
+## Task → doc traceability
+
+| Task | Governing doc |
+|---|---|
+| 1.1–1.3 | ADR-008 (context), RUNBOOK |
+| 2.1–2.2 | ADR-008 §1–2, flow doc |
+| 2.3 | ADR-008 §2, email handler patterns |
+| 2.4 | ADR-008 §5, multi-vendor doc |
+| 2.5 | ROUTES.md, flow doc |
+| 2.6 | ADR-009 |
+| 2.7 | ADR-008 §4, ADR-001 (isolation) |
+| 2.8 | ADR-008 (cleanup), Scheduler docs |
+| 3.x | RUNBOOK pre-launch checklist |

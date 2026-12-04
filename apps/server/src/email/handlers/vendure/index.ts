@@ -1,0 +1,1 @@
+export { defaultEmailHandlers } from '@vendure/email-plugin';

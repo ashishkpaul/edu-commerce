@@ -1,0 +1,26 @@
+{{> header title="New Service Enquiry" }}
+
+<mj-section background-color="#fafafa" padding="30px 0">
+    <mj-column>
+        <mj-text color="#525252" font-size="16px">
+            Hello {{ sellerName }},
+        </mj-text>
+        <mj-text color="#525252" font-size="16px">
+            You have received a new service enquiry on the Saa9vi Marketplace.
+        </mj-text>
+
+        <mj-text color="#1a1a1a" font-size="18px" font-weight="bold">
+            Enquiry: {{ enquiryCode }}
+        </mj-text>
+
+        <mj-text color="#525252" font-size="16px">
+            Please log in to the seller dashboard to view and respond to this enquiry.
+        </mj-text>
+
+        <mj-text color="#888888" font-size="14px">
+            Storefront: {{ storefrontUrl }}
+        </mj-text>
+    </mj-column>
+</mj-section>
+
+{{> footer }}
