@@ -1,0 +1,54 @@
+# ADR-002 — Free Marketplace, Zero Commission, No Mandatory Subscription
+
+**Status:** Accepted  
+**Date:** 2 December 2026 (updated 4 December 2026)  
+**Owners:** Product / Finance / Architecture  
+**Releases:** 1.0–1.2
+
+---
+
+## Context
+
+Mandatory recurring Channel fees would create a registration barrier for tutors, trainers, and small academies. Saa9vi intends to grow marketplace participation first and monetize optional infrastructure separately.
+
+---
+
+## Decision
+
+1. Seller registration is free — **no payment is involved in onboarding** (see ADR-008 for the onboarding flow itself)
+2. Marketplace listing and participation are free
+3. Zero commission on seller-to-buyer transactions
+4. Prepaid payments go directly to seller's Razorpay account
+5. Postpaid payments agreed/settled outside Saa9vi
+6. Trainer preview and 180-min monthly free 1:1 are free entry capabilities
+7. Optional group-room capacity sold as prepaid, fixed-term, non-auto-renewing grants
+8. No mandatory recurring Channel subscription or TenantSubscriptionPlugin
+9. **Phone OTP verification is deferred** — phone is collected for contact only; email OTP is the sole onboarding verification gate in Release 1.0
+10. **Onboarding auto-provisions** the seller after email verification; no manual review step; abuse is handled post-provision via admin suspend/delete (ADR-008)
+
+---
+
+## Alternatives considered
+
+- **Fixed monthly seller fee:** rejected — barrier before seller has demand
+- **Commission on sales:** rejected — violates zero-commission model
+- **Attendee-hour billing from launch:** rejected — usage measured first
+- **Auto-renew room subscriptions:** rejected — grants are explicit purchases
+- **Manual review before activation:** rejected — friction; replaced by post-provision suspend/reject
+
+---
+
+## Consequences
+
+- Release plans must not add mandatory Channel subscription
+- Optional room grants need platform Order/payment path
+- Infrastructure cost controls needed for free preview/1:1
+- Admin dashboard must support seller suspend/delete as the abuse control (ADR-008)
+
+---
+
+## Open gates
+
+- Room grant price, term, tax/SAC, refund policy
+- Complimentary/promotional grant policy
+- Phone OTP reintroduction (later release, optional)
