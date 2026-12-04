@@ -20,6 +20,7 @@ export const NewServiceEnquiryHandler = new EmailEventListener('service-enquiry'
     .setSubject('New Service Enquiry - Saa9vi Marketplace')
     .setTemplateVars(event => ({
         sellerName: event.payload.sellerName,
+        recipientEmail: event.payload.sellerContactEmail || '',
         enquiryCode: event.payload.enquiryCode,
         storefrontUrl: event.payload.storefrontUrl,
         channelCode: event.payload.channelCode,

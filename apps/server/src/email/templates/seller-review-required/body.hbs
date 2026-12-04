@@ -1,0 +1,29 @@
+{{> header title="Seller Review Required" }}
+
+<mj-section background-color="#fafafa" padding="30px 0">
+    <mj-column>
+        <mj-text color="#525252" font-size="16px">
+            A seller has completed contact verification and requires manual review before activation.
+        </mj-text>
+
+        <mj-text color="#525252" font-size="16px">
+            <strong>Seller:</strong> {{ sellerName }}
+        </mj-text>
+
+        {{#if reason}}
+        <mj-text color="#888888" font-size="14px">
+            <strong>Reason:</strong> {{ reason }}
+        </mj-text>
+        {{/if}}
+
+        <mj-button href="{{ dashboardUrl }}/marketplace/verification" background-color="#f45e43" color="white" font-family="Helvetica" font-size="16px" padding="20px 0">
+            Review Seller
+        </mj-button>
+
+        <mj-text color="#888888" font-size="14px">
+            Open the seller verification queue in the dashboard to approve or reject this application.
+        </mj-text>
+    </mj-column>
+</mj-section>
+
+{{> footer }}

@@ -109,6 +109,7 @@ export function createEmailPluginConfig(): EmailPluginOptions {
                 fromAddress: options.fromAddress,
                 storefrontUrl: options.storefrontUrl,
                 dashboardUrl: options.dashboardUrl,
+                currentYear: new Date().getFullYear(),
             },
         } as unknown as EmailPluginOptions;
     }
@@ -150,6 +151,7 @@ export function createEmailPluginConfig(): EmailPluginOptions {
             fromAddress: options.fromAddress,
             storefrontUrl: options.storefrontUrl,
             dashboardUrl: options.dashboardUrl,
+            currentYear: new Date().getFullYear(),
         },
     } as unknown as EmailPluginOptions;
 }

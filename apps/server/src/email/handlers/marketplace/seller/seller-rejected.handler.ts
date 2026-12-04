@@ -16,6 +16,7 @@ export const SellerRejectedHandler = new EmailEventListener('seller-rejected')
     .setTemplateVars(event => ({
         sellerName: event.payload.sellerName,
         businessName: event.payload.sellerName,
+        recipientEmail: event.payload.recipientEmail,
         reason: event.payload.reason,
         storefrontUrl: event.payload.storefrontUrl,
         channelCode: event.payload.channelCode ? String(event.payload.channelCode) : undefined,

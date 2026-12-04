@@ -1,59 +1,63 @@
 import { EmailEventListener } from '@vendure/email-plugin';
-import { Administrator } from '@vendure/core';
+import { Logger } from '@vendure/core';
 
 import { SellerReviewRequiredEvent } from '../../../../contracts/events/seller-events';
 
+const loggerCtx = 'SellerReviewRequiredHandler';
+
 /**
- * Handles SellerReviewRequiredEvent - notifies portal administrators
+ * Resolves the reviewer notification addresses from the
+ * SELLER_REVIEW_RECIPIENTS environment variable (comma-separated).
+ *
+ * AdministratorsService.findAll is deliberately NOT used: in Vendure the
+ * admin list query is permission-scoped, capped by list-query limits, and
+ * not all administrators are reviewers. A static configured list is
+ * explicit and safe.
+ */
+export function resolveReviewerRecipients(): string[] {
+    return (process.env.SELLER_REVIEW_RECIPIENTS ?? '')
+        .split(',')
+        .map(address => address.trim())
+        .filter(Boolean);
+}
+
+/**
+ * Handles SellerReviewRequiredEvent - notifies configured portal reviewers
  * that a seller requires manual review before activation.
  *
- * Uses loadData to fetch portal administrator email addresses so the
- * notification goes to genuine review recipients, not the seller.
+ * Recipients come from SELLER_REVIEW_RECIPIENTS (comma-separated). If the
+ * variable is empty, the email is skipped and an error is logged so the
+ * misconfiguration is visible.
  *
  * Template: email/templates/seller-review-required/body.hbs
  */
 export const SellerReviewRequiredHandler = new EmailEventListener('seller-review-required')
     .on(SellerReviewRequiredEvent)
-    .loadData(async ({ event, injector }) => {
-        // Load portal administrators who can review sellers
-        const { AdministratorService } = await import('@vendure/core');
-        const adminService = injector.get(AdministratorService);
-        const admins = await adminService.findAll(event.ctx, {
-            take: 999,
-            skip: 0,
-        });
-        const adminEmails = admins.items
-            .map(a => a.emailAddress)
-            .filter(Boolean);
-        return {
-            adminEmails,
-        };
-    })
-    .setRecipient(event => {
-        const adminEmails = (event as any).data?.adminEmails;
-        if (adminEmails && adminEmails.length > 0) {
-            return adminEmails.join(', ');
+    .filter(() => {
+        const recipients = resolveReviewerRecipients();
+        if (recipients.length === 0) {
+            Logger.error(
+                'SELLER_REVIEW_RECIPIENTS is not configured; seller review notification will not be sent.',
+                loggerCtx,
+            );
+            return false;
         }
-        // Fallback to the recipientEmail from payload (should not happen in practice)
-        return event.payload.recipientEmail;
+        return true;
     })
+    .setRecipient(() => resolveReviewerRecipients().join(', '))
     .setFrom('{{ fromAddress }}')
     .setSubject('Seller Review Required - Saa9vi Marketplace')
-    .setTemplateVars(event => {
-        const adminEmails = (event as any).data?.adminEmails;
-        return {
-            sellerName: event.payload.sellerName,
-            businessName: event.payload.sellerName,
-            reason: event.payload.reason,
-            reviewedBy: event.payload.reviewedBy,
-            dashboardUrl: event.payload.dashboardUrl,
-            channelCode: event.payload.channelCode,
-            recipientEmails: adminEmails ? adminEmails.join(', ') : '',
-        };
-    })
-    .setPlainTextBody(event => {
-        const adminEmails = (event as any).data?.adminEmails;
-        return `
+    .setTemplateVars(event => ({
+        sellerName: event.payload.sellerName,
+        businessName: event.payload.sellerName,
+        recipientEmail: resolveReviewerRecipients().join(', '),
+        reason: event.payload.reason,
+        reviewedBy: event.payload.reviewedBy,
+        dashboardUrl: process.env.DASHBOARD_URL || 'http://localhost:3000/dashboard',
+        channelCode: event.payload.channelCode ? String(event.payload.channelCode) : undefined,
+        recipientEmails: resolveReviewerRecipients().join(', '),
+    }))
+    .setPlainTextBody(event => `
 A seller requires manual review on the Saa9vi Marketplace portal.
 
 Seller: ${event.payload.sellerName}
@@ -61,8 +65,7 @@ ${event.payload.reason ? `Reason: ${event.payload.reason}` : ''}
 
 Please review this seller in the dashboard to approve or reject their account.
 
-Dashboard: ${event.payload.dashboardUrl}
+Dashboard: ${process.env.DASHBOARD_URL || 'http://localhost:3000/dashboard'}
 
-Notified administrators: ${adminEmails ? adminEmails.join(', ') : 'none configured'}
-`.trim();
-    });
+Notified reviewers: ${resolveReviewerRecipients().join(', ')}
+`.trim());

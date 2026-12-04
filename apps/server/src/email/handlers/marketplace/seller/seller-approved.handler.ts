@@ -16,6 +16,7 @@ export const SellerApprovedHandler = new EmailEventListener('seller-approved')
     .setTemplateVars(event => ({
         sellerName: event.payload.sellerName,
         businessName: event.payload.sellerName,
+        recipientEmail: event.payload.recipientEmail,
         approvedBy: event.payload.approvedBy,
         reason: event.payload.reason,
         storefrontUrl: event.payload.storefrontUrl,

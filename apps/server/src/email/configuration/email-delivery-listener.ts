@@ -1,5 +1,6 @@
 import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { EventBus, Logger } from '@vendure/core';
+import { EmailSendEvent } from '@vendure/email-plugin';
 import { Subscription } from 'rxjs';
 
 import { EmailDeliveryState, EmailDeliveryResult } from './email.options';
@@ -25,7 +26,7 @@ export class EmailDeliveryListener implements OnModuleInit, OnModuleDestroy {
 
     onModuleInit(): void {
         this.subscription = this.eventBus
-            .ofType('EmailSendEvent' as any)
+            .ofType(EmailSendEvent)
             .subscribe(event => this.handleEmailSendEvent(event));
     }
 
@@ -33,31 +34,29 @@ export class EmailDeliveryListener implements OnModuleInit, OnModuleDestroy {
         this.subscription?.unsubscribe();
     }
 
-    private handleEmailSendEvent(event: any): void {
-        const { error, metadata, type, recipient } = event;
+    private handleEmailSendEvent(event: EmailSendEvent): void {
+        const { error, success, details } = event;
+        const recipient = details.recipient;
+        const subject = details.subject;
 
-        const state: EmailDeliveryState = error
-            ? 'DELIVERY_FAILED'
-            : 'QUEUED';
+        const state: EmailDeliveryState = success ? 'ACCEPTED_BY_SMTP' : 'DELIVERY_FAILED';
 
         const result: EmailDeliveryResult = {
             state,
-            template: type,
+            template: subject,
             recipientCategory: this.categorizeRecipient(recipient),
             error: error?.message,
             retryable: error ? this.isRetryableError(error) : false,
         };
 
-        const logMessage = error
-            ? `Email delivery failed: type=${type} recipientCategory=${result.recipientCategory} error=${error.message}`
-            : `Email queued for delivery: type=${type} recipientCategory=${result.recipientCategory}`;
+        const logMessage = success
+            ? `Email accepted for delivery: subject="${subject}" recipientCategory=${result.recipientCategory}`
+            : `Email delivery failed: subject="${subject}" recipientCategory=${result.recipientCategory} error=${error?.message ?? 'unknown'}`;
 
-        const context = JSON.stringify({ metadata, result });
-
-        if (error) {
-            Logger.error(`${logMessage} ${context}`, loggerCtx);
+        if (success) {
+            Logger.verbose(`${logMessage}`, loggerCtx);
         } else {
-            Logger.verbose(`${logMessage} ${context}`, loggerCtx);
+            Logger.error(`${logMessage}`, loggerCtx);
         }
     }
 

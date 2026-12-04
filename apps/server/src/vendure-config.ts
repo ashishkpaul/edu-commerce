@@ -18,6 +18,7 @@ import {
     SellerMarketplacePlugin,
 } from './plugins/seller-marketplace';
 import { createEmailPluginConfig } from './email/configuration/email.config';
+import { marketplaceNotificationDispatcher } from './notifications/marketplace-notification.dispatcher';
 
 const IS_DEV = process.env.APP_ENV === 'dev';
 // PORT wins because hosting platforms inject it into the environment at runtime, and that
@@ -103,6 +104,10 @@ export const config: VendureConfig = {
             },
         }),
         CustomerAvatarPlugin.init({}),
-        SellerMarketplacePlugin.init({}),
+        SellerMarketplacePlugin.init({
+            // Without a notificationDispatcher the "Send OTP" mutation succeeds
+            // silently and no OTP ever reaches the seller.
+            notificationDispatcher: marketplaceNotificationDispatcher,
+        }),
     ],
 };
