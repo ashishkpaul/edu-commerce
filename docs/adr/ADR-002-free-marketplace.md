@@ -20,7 +20,7 @@ Mandatory recurring Channel fees would create a registration barrier for tutors,
 3. Zero commission on seller-to-buyer transactions
 4. Prepaid payments go directly to seller's Razorpay account
 5. Postpaid payments agreed/settled outside Saa9vi
-6. Trainer preview and the free trial room (45 min/day default, recording-disabled, created at provisioning; caps dashboard-configurable) are free entry capabilities
+6. One free room per seller account (45 min/day default, moderator-only, recording disabled, created at provisioning; caps dashboard-configurable) is the free entry capability
 7. Optional group-room capacity sold as prepaid, fixed-term, non-auto-renewing grants
 8. No mandatory recurring Channel subscription or TenantSubscriptionPlugin
 9. **Phone OTP verification is deferred** — phone is collected for contact only; email OTP is the sole onboarding verification gate in Release 1.0

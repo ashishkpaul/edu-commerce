@@ -17,7 +17,7 @@
 | DEC-007 | Single-seller checkout per Order | [ADR-003](adr/ADR-003-service-commerce.md) | 1.0+ |
 | DEC-008 | Favorites private; reviews require completion evidence | [ADR-004](adr/ADR-004-buyer-engagement.md) | 1.0+ |
 | DEC-009 | Moderator and Attendee are distinct roles | [ADR-005](adr/ADR-005-bbb-free-access.md) | All BBB |
-| DEC-010 | Trainer preview + one free trial room per Channel, created at provisioning (45 min/day default, recording disabled); all quota numbers are superadmin-configurable dashboard settings | [ADR-005](adr/ADR-005-bbb-free-access.md) | 1.0+ |
+| DEC-010 | One free room per Channel, created at provisioning (45 min/day default, moderator-only, recording disabled); all quota numbers are superadmin-configurable dashboard settings set at launch | [ADR-005](adr/ADR-005-bbb-free-access.md) | 1.0+ |
 | DEC-011 | Usage recorded before any billing decision | [ADR-005](adr/ADR-005-bbb-free-access.md) | All BBB |
 | DEC-012 | Persistent rooms use prepaid grants, not subscriptions | [ADR-006](adr/ADR-006-bbb-rooms-grants.md) | 1.1+ |
 | DEC-013 | Meeting-to-server affinity immutable | [ADR-006](adr/ADR-006-bbb-rooms-grants.md) | 1.1+ |
@@ -54,8 +54,8 @@
 | Gate | Release | Owner |
 |---|---|---|
 | ~~Seller verification and manual review policy~~ | 1.0 | **Closed 2026-12-04** — DEC-017/018/019 |
-| Preview daily caps and global free-tier budgets | 1.0 | Operations |
-| Trial room polling, join grace, end buffer | 1.0 | Engineering |
+| ~~Preview daily caps and global free-tier budgets~~ | 1.0 | **Closed 2026-12-05** — preview merged into the single free room; caps are superadmin dashboard settings set at launch (ADR-005) |
+| Free room polling, join grace, end buffer | 1.0 | Engineering |
 | Child/guardian consent, DPDP roles | 1.0 | Legal |
 | Room grant price, tax, refund | 1.1 | Finance/Legal |
 | Five-room and 100+5 capacity | 1.1 | Engineering |
@@ -79,6 +79,7 @@
 | 2026-12-05 | DEC-025 superseded: Google social login accepted as login-only for provisioned/ACTIVE sellers (email-match, no account creation, native login kept) | ADR-010, DEC-026 |
 | 2026-12-05 | Layered abuse controls: Cloudflare WAF + edge rate limiting; reCAPTCHA v3 verified server-side inside startSellerApplication | ADR-008, DEC-027/028 |
 | 2026-12-05 | Free 1:1 (180 min/month) superseded by one recording-disabled trial room per Channel (45 min/day), created at provisioning; all quota caps are superadmin dashboard settings, not hardcoded | ADR-005, DEC-010 |
+| 2026-12-05 | Trainer preview merged into the single free room (45 min/day, moderator-only, no recording); preview-cap gate closed; quota launch values set via superadmin UI | ADR-005, DEC-010 |
 | 2026-12-05 | ADR-008 SSO bullet updated to implemented (ADR-010); rationale includes missing admin forgot-password recovery | ADR-010 |
 
 ---
@@ -91,7 +92,7 @@
 | [ADR-002](adr/ADR-002-free-marketplace.md) | Free marketplace, zero commission, no mandatory subscription | Accepted | Aligned (no onboarding payment) |
 | [ADR-003](adr/ADR-003-service-commerce.md) | Prepaid/postpaid service commerce | Accepted | Planned |
 | [ADR-004](adr/ADR-004-buyer-engagement.md) | ServiceEnquiry, favorites, reviews | Accepted | Planned |
-| [ADR-005](adr/ADR-005-bbb-free-access.md) | Preview, free trial room, usage accounting | Accepted | Planned |
+| [ADR-005](adr/ADR-005-bbb-free-access.md) | Free room and usage accounting | Accepted | Planned |
 | [ADR-006](adr/ADR-006-bbb-rooms-grants.md) | Rooms, grants, pools, recordings | Accepted | Planned |
 | [ADR-007](adr/ADR-007-dashboard-operations.md) | Dashboard operations and PILOS reference | Accepted | Planned |
 | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | Seller onboarding: verify-then-provision, email OTP, auto-provision | Accepted | Restructuring pending (Phase 2) |
