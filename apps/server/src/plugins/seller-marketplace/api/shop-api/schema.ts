@@ -149,6 +149,7 @@ export const shopApiSchema = gql`
         sellerMarketplaceSummary(channelCode: String!): SellerMarketplaceSummary
         myServiceEnquiries(skip: Int, take: Int): ServiceEnquiryList!
         inspectPostpaidCompletionToken(token: String!): PostpaidConfirmationPreview!
+        sellerApplicationStatus(applicationId: ID!): SellerApplicationResult
     }
 
     extend type Mutation {
@@ -163,5 +164,38 @@ export const shopApiSchema = gql`
             category: String!
             reason: String!
         ): ServiceEnquiry!
+
+        """Start a seller application and send an email OTP. Replaces registerMarketplaceSeller in Phase 2."""
+        startSellerApplication(input: StartSellerApplicationInput!): SellerApplicationResult!
+        """Verify the email OTP. On success, auto-provisions Seller/Channel/Role/Admin."""
+        verifySellerApplicationOtp(code: String!, applicationId: ID!): SellerApplicationResult!
+        """Resend the OTP (subject to resend cooldown)."""
+        resendSellerApplicationOtp(applicationId: ID!): SellerApplicationResult!
+    }
+
+    enum SellerApplicationStatus {
+        PENDING_OTP
+        EMAIL_VERIFIED
+        PROVISIONED
+        EXPIRED
+        REJECTED
+    }
+
+    type SellerApplicationResult {
+        applicationId: ID!
+        status: SellerApplicationStatus!
+        """Null until PROVISIONED."""
+        provisionedChannelCode: String
+        """ISO timestamp — present while PENDING_OTP."""
+        otpExpiresAt: DateTime
+    }
+
+    input StartSellerApplicationInput {
+        businessName: String!
+        emailAddress: String!
+        phone: String
+        password: String!
+        """Google reCAPTCHA v3 token (required). Verified server-side; never logged."""
+        captchaToken: String!
     }
 `;
