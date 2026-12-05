@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+    EventBus,
     ID,
     RequestContext,
     TransactionalConnection,
@@ -7,7 +8,6 @@ import {
     Logger,
 } from '@vendure/core';
 import bcrypt from 'bcryptjs';
-import { MoreThan, IsNull } from 'typeorm';
 
 import { SellerApplicationStatus } from '../catalogue/service-classification';
 import { SELLER_MARKETPLACE_PLUGIN_OPTIONS } from '../constants';
@@ -15,6 +15,7 @@ import { SellerApplication } from '../entities/seller-application.entity';
 import { MarketplaceRateLimitGuard } from '../guards/marketplace-rate-limit.guard';
 import { ResolvedSellerMarketplacePluginOptions } from '../seller-marketplace.options';
 import { ContactTokenService } from './contact-token.service';
+import { SellerApplicationOtpEvent } from '../../../contracts/events/seller-events';
 
 const loggerCtx = 'SellerApplicationService';
 
@@ -45,6 +46,7 @@ export class SellerApplicationService {
         private readonly connection: TransactionalConnection,
         private readonly tokenService: ContactTokenService,
         private readonly rateLimitGuard: MarketplaceRateLimitGuard,
+        private readonly eventBus: EventBus,
         @Inject(SELLER_MARKETPLACE_PLUGIN_OPTIONS)
         private readonly options: ResolvedSellerMarketplacePluginOptions,
     ) {}
@@ -282,9 +284,27 @@ export class SellerApplicationService {
             loggerCtx,
         );
 
-        // TODO (task 2.3): emit SellerApplicationOtpEvent(ctx, saved, rawOtp)
-        // so the email handler picks it up via the EventBus/JobQueue.
-        // For now log the OTP to the terminal in dev (never in production).
+        // Emit the OTP event — the email handler picks it up via EventBus → JobQueue → worker.
+        // The raw OTP only lives in this event payload; it is never stored in plaintext.
+        const storefrontUrl = process.env.STOREFRONT_URL ?? 'https://storefront.saa9vi.com';
+        this.eventBus.publish(
+            new SellerApplicationOtpEvent(ctx, {
+                applicationId: String(saved.id),
+                businessName: saved.businessName,
+                recipientEmail: saved.email,
+                rawOtp,
+                expiresAt: otpExpiresAt,
+                storefrontUrl,
+            }),
+        );
+
+        Logger.verbose(
+            `OTP issued for application ${String(saved.id)} (expires ${otpExpiresAt.toISOString()})`,
+            loggerCtx,
+        );
+
+        // Dev-only safety net: also log to terminal so the flow can be tested
+        // without an email transport. Never printed in production.
         if (process.env.APP_ENV === 'dev') {
             Logger.warn(
                 `[DEV ONLY] Application ${String(saved.id)} OTP: ${rawOtp}`,

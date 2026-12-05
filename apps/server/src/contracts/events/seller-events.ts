@@ -59,6 +59,29 @@ export class SellerEmailVerificationEvent extends VendureEvent {
 }
 
 /**
+ * Published when a seller application OTP is issued or resent (Phase 2, ADR-008).
+ * The raw OTP is included directly in the payload — it is short-lived (10 min),
+ * already hashed in the DB, and only needs to survive the email job queue briefly.
+ * No encryption wrapper needed (unlike link tokens which persist indefinitely).
+ */
+export class SellerApplicationOtpEvent extends VendureEvent {
+    constructor(
+        public readonly ctx: RequestContext,
+        public readonly payload: {
+            readonly applicationId: string;
+            readonly businessName: string;
+            readonly recipientEmail: string;
+            /** Raw 6-digit OTP — present only in the email job payload, never logged in production. */
+            readonly rawOtp: string;
+            readonly expiresAt: Date;
+            readonly storefrontUrl?: string;
+        },
+    ) {
+        super();
+    }
+}
+
+/**
  * Published when a portal administrator approves a seller.
  * Triggers the seller approval email flow.
  */
