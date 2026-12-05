@@ -98,15 +98,24 @@ Extract the raw token from the link, then:
 curl -s -X POST http://localhost:3000/shop-api \
   -H 'Content-Type: application/json' \
   -H "vendure-token: $TOKEN" \
-  -d '{"query":"mutation { verifySellerEmailToken(token: \"<RAW_TOKEN>\") { status emailVerified canPublishListings } }"}'
+  -d '{"query":"mutation { verifySellerEmailToken(token: \"<RAW_TOKEN>\") { status emailVerified phoneVerified canPublishListings } }"}'
 ```
 
 **Expected:**
 ```json
-{ "status": "CONTACT_VERIFIED", "emailVerified": true, "canPublishListings": false }
+{ "status": "CONTACT_VERIFIED", "emailVerified": true, "phoneVerified": false, "canPublishListings": false }
 ```
 
-✅ **PASS**
+✅ **PASS** — verified against token from live SES email to `geetu.kpaul@gmail.com`
+
+Admin verification queue after email verification (`sellerVerificationQueue`):
+```json
+{ "status": "CONTACT_VERIFIED", "emailVerified": true, "phoneVerified": false,
+  "canPublishListings": false, "canUseBbb": false,
+  "canAcceptPrepaidPayments": false, "canAcceptPostpaidEnquiries": false }
+```
+
+Dashboard `/marketplace/verification` reflects "Email Verified" for the seller.
 
 ---
 
@@ -164,6 +173,7 @@ This is expected — Phase 2 replaces the whole provision-first flow with `Selle
 | `verifySellerEmailToken` → `CONTACT_VERIFIED` | ✅ |
 | Token reuse rejected | ✅ |
 | Bogus token rejected | ✅ |
+| Dashboard queue reflects `emailVerified: true` after verification | ✅ |
 | `CONTACT_VERIFIED` → `ACTIVE` | ❌ BLOCKED (phone gate, expected) |
 | Admin `approveSeller` override | ❌ BLOCKED (same gate) |
 
