@@ -49,6 +49,7 @@ curl -H "vendure-token: l0p9ufcq83id3qhfy5w" \
 | `RAZORPAY_WEBHOOK_SECRET` | Webhook signature verification | planned (1.1) |
 | `RAZORPAY_PAYMENTS_WEBHOOK_SECRET` | One-time checkout webhook (falls back to the above) | planned (1.1) |
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` | Phone OTP dispatcher | **commented out — phone OTP deferred (ADR-008)** |
+| `GOOGLE_OAUTH_CLIENT_ID` | Google Identity Services client ID for Admin social login (ADR-010); read in vendure-config, plugin enabled only when set | planned (after Phase 2) |
 
 ### Storefront (`apps/storefront/.env.local`)
 

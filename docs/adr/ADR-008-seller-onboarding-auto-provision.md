@@ -45,7 +45,7 @@ PENDING_OTP → EMAIL_VERIFIED → PROVISIONED
 ### 3. Auto-provision (no manual review)
 
 - On email verification, provisioning happens automatically. No `PENDING_REVIEW` state in the onboarding flow.
-- Trust comes from: verified email + rate limits + (later) abuse signals.
+- Trust comes from: verified email + disposable-domain blocklist + rate limits + (later) abuse signals. No consumer-provider email allowlist — sellers are businesses whose custom-domain addresses are the most legitimate registrations; disposable addresses (mailinator, tempmail, etc.) are rejected at `startSellerApplication` via a maintained blocklist.
 
 ### 4. Post-provision lifecycle and admin controls
 
@@ -78,6 +78,8 @@ ShippingMethod and StockLocation are retained — the multi-vendor reference imp
 - **Manual admin review before provisioning:** rejected — adds friction; review happens post-provision via suspend/reject if abuse appears.
 - **Phone OTP as second factor at onboarding:** deferred — delivery not yet reliable; revisit later.
 - **Keycloak/OIDC for seller verification:** rejected — external IdP solves staff SSO, not open public onboarding; native email OTP is sufficient.
+- **Allowlist of consumer email providers (Google/Microsoft/Yahoo) for registration:** rejected — blocks legitimate business custom-domain emails (the primary seller persona) while disposable consumer accounts are trivially created; abuse is addressed by a disposable-domain blocklist instead.
+- **SSO login (Google/Microsoft) for the seller dashboard:** deferred — Vendure's `ExternalAuthenticationService`/OAuth patterns target Shop API customer flows; Administrator login is native, and an Admin API SSO strategy adds identity-mapping complexity at provisioning time for marginal benefit. Revisit if sellers request it.
 
 ---
 

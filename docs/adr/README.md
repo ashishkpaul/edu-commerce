@@ -15,6 +15,7 @@
 | [ADR-007](ADR-007-dashboard-operations.md) | Dashboard operations and PILOS reference | Accepted | 1.2 |
 | [ADR-008](ADR-008-seller-onboarding-auto-provision.md) | Seller onboarding: verify-then-provision, email OTP, auto-provision | Accepted | 1.0+ |
 | [ADR-009](ADR-009-seller-lifecycle-notifications.md) | Seller lifecycle notifications (post-auto-provision ops visibility) | Accepted | 1.0+ |
+| [ADR-010](ADR-010-admin-social-login.md) | Admin social login for sellers (post-provision only) | Accepted | 1.0+ |
 
 ---
 
@@ -32,7 +33,7 @@ Each ADR contains:
 
 ## Numbering
 
-ADRs are numbered sequentially from 001. The temporary `ADR-DRAFT-*` set was retired on 2026-12-04 when this repository's numbering was finalized. Next available number: 010.
+ADRs are numbered sequentially from 001. The temporary `ADR-DRAFT-*` set was retired on 2026-12-04 when this repository's numbering was finalized. Next available number: 011.
 
 ---
 
