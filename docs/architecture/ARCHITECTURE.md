@@ -35,7 +35,7 @@ Saa9vi is a multi-seller education services marketplace with live-learning capab
 | ARCH-009 | Checkout is single-seller per Order |
 | ARCH-010 | ServiceEnquiry is the canonical postpaid enquiry entity |
 | ARCH-011 | Moderator/Trainer and Attendee are distinct roles in all records |
-| ARCH-012 | One free room per Channel, created at provisioning (45 min/day default, moderator-only, recording disabled); daily reset at Asia/Kolkata boundary, timestamps UTC |
+| ARCH-012 | One free room per Channel, created at provisioning (45 min/day default, 1:1 session, recording disabled); daily reset at Asia/Kolkata boundary, timestamps UTC |
 | ARCH-013 | All free-tier and room quota numbers are superadmin-configurable dashboard settings (audited); ADRs record semantics, not permanent values |
 | ARCH-014 | Usage facts are append-only; corrections are separate audited adjustments |
 | ARCH-015 | Persistent rooms use prepaid fixed-term grants, not subscriptions |
@@ -110,7 +110,7 @@ Vendure Core
        │     postpaid buyer-confirmed reviews and moderation
        │
        └── BigBlueButtonPlugin
-             free room (moderator-only)
+             free room (1:1)
              persistent rooms, grants, room types
              sessions, meetings, moderators, attendees
              servers/pools, attendance, recordings, room assets
@@ -206,7 +206,7 @@ Conditional on technical spike:
 **Free room (ADR-005, amended 2026-12-05 — single free mechanic)**
 - One free room per Channel, created at provisioning
 - 45 minutes per day (dashboard-configurable), `record=false`
-- Moderator-only — no attendee admission credential issued
+- 1:1 session — one moderator (the seller) + one attendee; the attendee admission credential is issued to exactly one person
 - Daily reset at Asia/Kolkata boundary; timestamps UTC; no rollover
 - Monthly budget and max-rooms-per-account are superadmin dashboard settings (audited changes, launch values set in the UI)
 - Exhaustion → deny (fail closed), never silent conversion to paid
@@ -278,7 +278,7 @@ Verify API signatures against installed Vendure version.
 
 | Release | Scope | Exclusions |
 |---|---|---|
-| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel (ADR-008); admin suspend/delete; listings; single-seller prepaid; ServiceEnquiry; favorites; prepaid reviews; one moderator-only free room (45 min/day default, dashboard-configurable caps); single BBB server; usage ledger | Persistent rooms, grants, pools, recordings, postpaid reviews, phone OTP verification (deferred), onboarding payment (none) |
+| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel (ADR-008); admin suspend/delete; listings; single-seller prepaid; ServiceEnquiry; favorites; prepaid reviews; one free room (45 min/day default, 1:1, dashboard-configurable caps); single BBB server; usage ledger | Persistent rooms, grants, pools, recordings, postpaid reviews, phone OTP verification (deferred), onboarding payment (none) |
 | **1.1** | Persistent rooms; prepaid grants; room types; group meetings; server pools; consent-controlled recordings; buyer-confirmed postpaid reviews | Mandatory subscription, auto-renewal, LMS, commission, live migration |
 | **1.2** | Dashboard operations UX; server/pool admin; seller room UX; trainer workspace; history/attendance; alerts; operational SLOs | Streaming/RTMP, mobile apps, public directory, calendar sync, LMS |
 

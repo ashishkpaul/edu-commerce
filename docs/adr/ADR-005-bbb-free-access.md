@@ -1,4 +1,4 @@
-# ADR-005 — BBB Free Room (45 min/day, moderator-only) and Usage Accounting
+# ADR-005 — BBB Free Room (45 min/day, 1:1) and Usage Accounting
 
 **Status:** Accepted  
 **Date:** 2 December 2026 (amended 5 December 2026: preview and 1:1 merged into one free room; caps moved to superadmin dashboard)  
@@ -20,12 +20,12 @@ Saa9vi offers a free BBB experience to help trainers try before buying infrastru
 - **One free room per seller Channel**, created automatically upon successful account verification (provisioning) — the seller starts with a usable room, not a blank slate
 - **45 minutes per day**, wall-clock cap
 - `record=false` — recording is never available in the free room
-- **Moderator-only** — the seller uses the room to preview the BBB experience; no attendee admission credential is issued
+- **1:1 session: one moderator (the seller) + one attendee** — the seller can invite one person (e.g. a colleague or student) to test the full moderator/attendee experience
 - The daily allowance resets at the `Asia/Kolkata` day boundary; timestamps stored UTC
 - Unused time does not roll over within the day, and days do not accumulate
 - If the daily allowance is exhausted, deny a new free-room meeting (fail closed). Do not silently convert to paid.
 - The free room is a preview of the persistent-room experience; it does not allocate a persistent room
-- The former separate trainer preview (30 min, moderator-only) and 1:1 trial (moderator + attendee) are merged into this single room
+- The former separate trainer preview (30 min, moderator-only) and 1:1 trial are merged into this single room
 
 ### Admin-controlled caps (superadmin dashboard)
 
@@ -60,7 +60,7 @@ All quota numbers are **runtime settings managed from the superadmin dashboard**
 ## Alternatives considered
 
 - **180-minute monthly 1:1 allowance (original decision):** superseded — harder for a seller to reason about than "one room, 45 minutes a day"; the daily model also spreads infrastructure load and gives recurring free touchpoints
-- **Separate trainer preview + trial room (two free mechanics):** superseded 2026-12-05 — overlapping concepts; one moderator-only free room serves both purposes
+- **Separate trainer preview + trial room (two free mechanics):** superseded 2026-12-05 — overlapping concepts; one free room (1:1) serves both purposes
 - **Fixed numeric limits in code/ADR (original approach):** superseded — cap requirements are expected to change; all limits are superadmin-configurable dashboard settings with audited changes, so an ADR records semantics, not permanent values
 - **Unlimited free rooms:** rejected — abuse and infrastructure cost
 - **Recording allowed in the free room:** rejected — the free room must minimize privacy/legal surface (minors, consent) and recording retention costs
@@ -72,7 +72,7 @@ All quota numbers are **runtime settings managed from the superadmin dashboard**
 
 ## Consequences
 
-- The Channel starts with a ready-to-use, recording-free, moderator-only free room (45 min/day default), capped by admin-configured budgets
+- The Channel starts with a ready-to-use, recording-free free room (45 min/day default, 1:1), capped by admin-configured budgets
 - Quota reservation, duration safety, and end confirmation remain critical paths
 - Cap values are launch-time defaults, set and tuned from the superadmin dashboard without code changes
 - The free room is created by the provisioning transaction (ADR-008 §5 step 7)
@@ -83,4 +83,4 @@ All quota numbers are **runtime settings managed from the superadmin dashboard**
 
 - Free room poll interval, join grace, end buffer, tolerated overrun
 - Global free-room caps
-- Whether to later admit one attendee to the free room (so a seller can test with a colleague) — currently moderator-only
+- One attendee admitted in the free room (1:1) — confirmed; no open gate

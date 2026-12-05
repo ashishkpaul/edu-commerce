@@ -17,7 +17,7 @@
 | DEC-007 | Single-seller checkout per Order | [ADR-003](adr/ADR-003-service-commerce.md) | 1.0+ |
 | DEC-008 | Favorites private; reviews require completion evidence | [ADR-004](adr/ADR-004-buyer-engagement.md) | 1.0+ |
 | DEC-009 | Moderator and Attendee are distinct roles | [ADR-005](adr/ADR-005-bbb-free-access.md) | All BBB |
-| DEC-010 | One free room per Channel, created at provisioning (45 min/day default, moderator-only, recording disabled); all quota numbers are superadmin-configurable dashboard settings set at launch | [ADR-005](adr/ADR-005-bbb-free-access.md) | 1.0+ |
+| DEC-010 | One free room per Channel, created at provisioning (45 min/day default, 1:1, recording disabled); all quota numbers are superadmin-configurable dashboard settings set at launch | [ADR-005](adr/ADR-005-bbb-free-access.md) | 1.0+ |
 | DEC-011 | Usage recorded before any billing decision | [ADR-005](adr/ADR-005-bbb-free-access.md) | All BBB |
 | DEC-012 | Persistent rooms use prepaid grants, not subscriptions | [ADR-006](adr/ADR-006-bbb-rooms-grants.md) | 1.1+ |
 | DEC-013 | Meeting-to-server affinity immutable | [ADR-006](adr/ADR-006-bbb-rooms-grants.md) | 1.1+ |
@@ -79,7 +79,7 @@
 | 2026-12-05 | DEC-025 superseded: Google social login accepted as login-only for provisioned/ACTIVE sellers (email-match, no account creation, native login kept) | ADR-010, DEC-026 |
 | 2026-12-05 | Layered abuse controls: Cloudflare WAF + edge rate limiting; reCAPTCHA v3 verified server-side inside startSellerApplication | ADR-008, DEC-027/028 |
 | 2026-12-05 | Free 1:1 (180 min/month) superseded by one recording-disabled trial room per Channel (45 min/day), created at provisioning; all quota caps are superadmin dashboard settings, not hardcoded | ADR-005, DEC-010 |
-| 2026-12-05 | Trainer preview merged into the single free room (45 min/day, moderator-only, no recording); preview-cap gate closed; quota launch values set via superadmin UI | ADR-005, DEC-010 |
+| 2026-12-05 | Trainer preview merged into the single free room (45 min/day, 1:1, no recording); preview-cap gate closed; quota launch values set via superadmin UI | ADR-005, DEC-010 |
 | 2026-12-05 | ADR-008 SSO bullet updated to implemented (ADR-010); rationale includes missing admin forgot-password recovery | ADR-010 |
 
 ---
