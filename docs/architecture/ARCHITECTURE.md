@@ -35,7 +35,7 @@ Saa9vi is a multi-seller education services marketplace with live-learning capab
 | ARCH-009 | Checkout is single-seller per Order |
 | ARCH-010 | ServiceEnquiry is the canonical postpaid enquiry entity |
 | ARCH-011 | Moderator/Trainer and Attendee are distinct roles in all records |
-| ARCH-012 | A free trial room (45 min/day default, recording disabled) is created for each Channel at provisioning; daily reset at Asia/Kolkata boundary, timestamps UTC |
+| ARCH-012 | One free room per Channel, created at provisioning (45 min/day default, 1:1 session, recording disabled); daily reset at Asia/Kolkata boundary, timestamps UTC |
 | ARCH-013 | All free-tier and room quota numbers are superadmin-configurable dashboard settings (audited); ADRs record semantics, not permanent values |
 | ARCH-014 | Usage facts are append-only; corrections are separate audited adjustments |
 | ARCH-015 | Persistent rooms use prepaid fixed-term grants, not subscriptions |
@@ -110,7 +110,7 @@ Vendure Core
        │     postpaid buyer-confirmed reviews and moderation
        │
        └── BigBlueButtonPlugin
-             preview and free trial room
+             free room (1:1)
              persistent rooms, grants, room types
              sessions, meetings, moderators, attendees
              servers/pools, attendance, recordings, room assets
@@ -203,23 +203,17 @@ Conditional on technical spike:
 
 ### Release 1.0
 
-**Trainer Preview**
-- Free, moderator-only, no attendees
-- Cap from dashboard settings (initial default 30 min)
-- `record=false`
-- Does not consume the trial room allowance
-
-**Free trial room (ADR-005, amended 2026-12-05)**
-- One trial room per Channel, created at provisioning
-- 45 minutes per day (dashboard-configurable), `record=false` — recording never available
-- One moderator + one attendee
+**Free room (ADR-005, amended 2026-12-05 — single free mechanic)**
+- One free room per Channel, created at provisioning
+- 45 minutes per day (dashboard-configurable), `record=false`
+- 1:1 session — one moderator (the seller) + one attendee; the attendee admission credential is issued to exactly one person
 - Daily reset at Asia/Kolkata boundary; timestamps UTC; no rollover
-- Monthly budget and max-rooms-per-account are superadmin dashboard settings (audited changes)
+- Monthly budget and max-rooms-per-account are superadmin dashboard settings (audited changes, launch values set in the UI)
 - Exhaustion → deny (fail closed), never silent conversion to paid
 
 **Reservation/metering**
 - Short DB transaction for reservation
-- Poll `getMeetingInfo` for attendee presence
+- Poll `getMeetingInfo` for room state
 - Document polling granularity and tolerance
 - Global caps from load/cost testing; fail closed
 
@@ -284,7 +278,7 @@ Verify API signatures against installed Vendure version.
 
 | Release | Scope | Exclusions |
 |---|---|---|
-| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel (ADR-008); admin suspend/delete; listings; single-seller prepaid; ServiceEnquiry; favorites; prepaid reviews; preview; free trial room (45 min/day, dashboard-configurable caps); single BBB server; usage ledger | Persistent rooms, grants, pools, recordings, postpaid reviews, phone OTP verification (deferred), onboarding payment (none) |
+| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel (ADR-008); admin suspend/delete; listings; single-seller prepaid; ServiceEnquiry; favorites; prepaid reviews; one free room (45 min/day default, 1:1, dashboard-configurable caps); single BBB server; usage ledger | Persistent rooms, grants, pools, recordings, postpaid reviews, phone OTP verification (deferred), onboarding payment (none) |
 | **1.1** | Persistent rooms; prepaid grants; room types; group meetings; server pools; consent-controlled recordings; buyer-confirmed postpaid reviews | Mandatory subscription, auto-renewal, LMS, commission, live migration |
 | **1.2** | Dashboard operations UX; server/pool admin; seller room UX; trainer workspace; history/attendance; alerts; operational SLOs | Streaming/RTMP, mobile apps, public directory, calendar sync, LMS |
 
@@ -297,8 +291,8 @@ Status: `Planned → Implemented → Tested → Production`
 | Gate | Release | Owner |
 |---|---|---|
 | ~~Seller verification and manual review policy~~ | 1.0 | **Closed 2026-12-04** — email OTP only, auto-provision, admin suspend/delete as abuse control (ADR-008) |
-| Preview duration and daily start caps | 1.0 | Operations |
-| Trial room polling, join grace, end buffer | 1.0 | Engineering/Operations |
+| ~~Preview duration and daily start caps~~ | 1.0 | **Closed 2026-12-05** — merged into the single free room (ADR-005) |
+| Free room polling, join grace, end buffer | 1.0 | Engineering/Operations |
 | Minor/guardian consent and DPDP responsibilities | 1.0 | Legal |
 | Option B platform purchase identity spike | 1.1 | Engineering |
 | Room grant term, price, tax, refund policy | 1.1 | Finance/Legal |
