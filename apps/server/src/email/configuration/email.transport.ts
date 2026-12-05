@@ -1,4 +1,5 @@
 import { Logger } from '@vendure/core';
+import { SESv2 as SES } from '@aws-sdk/client-sesv2';
 
 import { EmailTransportOptions } from './email.options';
 
@@ -10,13 +11,18 @@ const loggerCtx = 'EmailTransport';
  * Modes:
  *   - file: Vendure dev mailbox (files written to disk, served at /mailbox)
  *   - smtp: Nodemailer SMTP transport options (Vendure creates the transporter internally)
+ *   - ses: AWS SES via @aws-sdk/client-ses (Nodemailer SES transport)
  *
- * In production (APP_ENV !== 'dev'), SMTP is required. Missing SMTP settings
+ * In production (APP_ENV !== 'dev'), SMTP or SES is required. Missing settings
  * cause a startup error rather than a silent fallback to file transport.
  *
  * Verbose SMTP diagnostics are enabled only in development.
  */
 export function createEmailTransport(options: EmailTransportOptions) {
+    if (options.transport === 'ses') {
+        return createSesTransport();
+    }
+
     if (options.transport === 'file') {
         return {
             type: 'file',
@@ -73,6 +79,51 @@ export function createEmailTransport(options: EmailTransportOptions) {
     return {
         type: 'smtp',
         ...smtpOptions,
+    };
+}
+
+/**
+ * Builds the AWS SES transport (Nodemailer SES transport via @aws-sdk/client-ses,
+ * per the Vendure EmailPlugin SESTransportOptions).
+ *
+ * Required environment variables:
+ *   AWS_ACCESS_KEY_ID (or AWS_ACCESS_KEY)  — IAM access key with ses:SendRawEmail
+ *   AWS_SECRET_ACCESS_KEY (or AWS_SECRET_ACCESS_KEY via AWS_SECRET_ACCESS_KEY)
+ *   AWS_REGION                            — e.g. ap-south-1
+ *
+ * The SES account must be out of sandbox (or all recipients verified) and
+ * the From identity (e.g. saa9vi.com domain) verified.
+ */
+function createSesTransport() {
+    const accessKeyId =
+        process.env.AWS_ACCESS_KEY_ID || process.env.AWS_ACCESS_KEY;
+    const secretAccessKey = process.env.AWS_SECRET_ACCESS_KEY;
+    const region = process.env.AWS_REGION || 'ap-south-1';
+    const sendingRate = process.env.SES_SENDING_RATE
+        ? +process.env.SES_SENDING_RATE
+        : 10;
+
+    if (!accessKeyId || !secretAccessKey) {
+        throw new Error(
+            'EMAIL_TRANSPORT=ses requires AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY to be set.',
+        );
+    }
+
+    const ses = new SES({
+        region,
+        credentials: { accessKeyId, secretAccessKey },
+    });
+
+    Logger.info(
+        `AWS SES transport configured (region=${region}, sendingRate=${sendingRate}/s)`,
+        loggerCtx,
+    );
+
+    // nodemailer 9.x: pass SESv2 client directly as options.SES (no { ses, aws } wrapper).
+    return {
+        type: 'ses' as const,
+        SES: ses,
+        sendingRate,
     };
 }
 
