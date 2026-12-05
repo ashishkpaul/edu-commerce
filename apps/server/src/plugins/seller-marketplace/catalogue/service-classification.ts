@@ -7,6 +7,19 @@ export enum SellerStatus {
     REJECTED = 'REJECTED',
 }
 
+/**
+ * Pre-provisioning seller application lifecycle (ADR-008).
+ * No Vendure entities (Seller/Channel/Role/Administrator) are created
+ * until the application reaches PROVISIONED.
+ */
+export enum SellerApplicationStatus {
+    PENDING_OTP = 'PENDING_OTP',
+    EMAIL_VERIFIED = 'EMAIL_VERIFIED',
+    PROVISIONED = 'PROVISIONED',
+    EXPIRED = 'EXPIRED',
+    REJECTED = 'REJECTED',
+}
+
 export enum VerificationTokenPurpose {
     EMAIL_VERIFICATION = 'EMAIL_VERIFICATION',
     PHONE_OTP = 'PHONE_OTP',

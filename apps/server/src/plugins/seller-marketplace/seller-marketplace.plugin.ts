@@ -23,6 +23,7 @@ import { ServiceEnquiryStateMachine } from './enquiries/service-enquiry-state-ma
 import { ServiceEnquiryService } from './enquiries/service-enquiry.service';
 import { SellerLifecycleAudit } from './entities/seller-lifecycle-audit.entity';
 import { SellerVerificationToken } from './entities/seller-verification-token.entity';
+import { SellerApplication } from './entities/seller-application.entity';
 import { ServiceEnquiryAudit } from './entities/service-enquiry-audit.entity';
 import { ServiceEnquiry } from './entities/service-enquiry.entity';
 import { fulfillmentCustomFields } from './fields/fulfillment-custom-fields';
@@ -50,6 +51,7 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
     imports: [PluginCommonModule],
     entities: [
         SellerVerificationToken,
+        SellerApplication,
         SellerLifecycleAudit,
         ServiceEnquiry,
         ServiceEnquiryAudit,
