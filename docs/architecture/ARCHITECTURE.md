@@ -35,8 +35,8 @@ Saa9vi is a multi-seller education services marketplace with live-learning capab
 | ARCH-009 | Checkout is single-seller per Order |
 | ARCH-010 | ServiceEnquiry is the canonical postpaid enquiry entity |
 | ARCH-011 | Moderator/Trainer and Attendee are distinct roles in all records |
-| ARCH-012 | One free trial room per Channel per day, 30-minute cap, recording disabled (Asia/Kolkata day boundary; timestamps UTC) |
-| ARCH-013 | Trial usage is bounded by a monthly budget per Channel; denial is fail-closed (polling-based accounting, documented tolerance) |
+| ARCH-012 | A free trial room (45 min/day default, recording disabled) is created for each Channel at provisioning; daily reset at Asia/Kolkata boundary, timestamps UTC |
+| ARCH-013 | All free-tier and room quota numbers are superadmin-configurable dashboard settings (audited); ADRs record semantics, not permanent values |
 | ARCH-014 | Usage facts are append-only; corrections are separate audited adjustments |
 | ARCH-015 | Persistent rooms use prepaid fixed-term grants, not subscriptions |
 | ARCH-016 | BBB meetings are pinned to one server; no live migration |
@@ -205,16 +205,16 @@ Conditional on technical spike:
 
 **Trainer Preview**
 - Free, moderator-only, no attendees
-- Proposed 30-minute wall-clock cap
+- Cap from dashboard settings (initial default 30 min)
 - `record=false`
 - Does not consume the trial room allowance
 
 **Free trial room (ADR-005, amended 2026-12-05)**
-- One trial room per Channel per day, 30-minute wall-clock cap
-- `record=false` — recording never available in a trial room
+- One trial room per Channel, created at provisioning
+- 45 minutes per day (dashboard-configurable), `record=false` — recording never available
 - One moderator + one attendee
 - Daily reset at Asia/Kolkata boundary; timestamps UTC; no rollover
-- Monthly trial budget per Channel (proposed 20 rooms/month) — open gate
+- Monthly budget and max-rooms-per-account are superadmin dashboard settings (audited changes)
 - Exhaustion → deny (fail closed), never silent conversion to paid
 
 **Reservation/metering**
@@ -284,7 +284,7 @@ Verify API signatures against installed Vendure version.
 
 | Release | Scope | Exclusions |
 |---|---|---|
-| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel (ADR-008); admin suspend/delete; listings; single-seller prepaid; ServiceEnquiry; favorites; prepaid reviews; preview; daily free trial room (30 min, no recording); single BBB server; usage ledger | Persistent rooms, grants, pools, recordings, postpaid reviews, phone OTP verification (deferred), onboarding payment (none) |
+| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel (ADR-008); admin suspend/delete; listings; single-seller prepaid; ServiceEnquiry; favorites; prepaid reviews; preview; free trial room (45 min/day, dashboard-configurable caps); single BBB server; usage ledger | Persistent rooms, grants, pools, recordings, postpaid reviews, phone OTP verification (deferred), onboarding payment (none) |
 | **1.1** | Persistent rooms; prepaid grants; room types; group meetings; server pools; consent-controlled recordings; buyer-confirmed postpaid reviews | Mandatory subscription, auto-renewal, LMS, commission, live migration |
 | **1.2** | Dashboard operations UX; server/pool admin; seller room UX; trainer workspace; history/attendance; alerts; operational SLOs | Streaming/RTMP, mobile apps, public directory, calendar sync, LMS |
 

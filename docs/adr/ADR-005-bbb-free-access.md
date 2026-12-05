@@ -25,14 +25,30 @@ Saa9vi offers a free BBB experience to help trainers try before buying infrastru
 
 ### Free trial room (replaces the former 180-minute monthly free 1:1)
 
-- **One free trial room per seller Channel per day**, 30-minute wall-clock cap
+- **One free trial room is created per seller Channel automatically upon successful account verification (provisioning)** — the seller starts with a usable room, not a blank slate
+- **45 minutes per day**, wall-clock cap
 - `record=false` — recording is never available in a trial room
 - One moderator + one attendee (the trial is a 1:1 session)
 - The daily allowance resets at the `Asia/Kolkata` day boundary; timestamps stored UTC
 - Unused time does not roll over within the day, and days do not accumulate
-- A monthly trial budget (proposed default: 20 trial rooms / 600 minutes per Channel per calendar month) bounds total free usage; the exact figure is an open gate
-- If the daily room or monthly budget is exhausted, deny a new trial (fail closed). Do not silently convert to paid.
+- If the daily allowance is exhausted, deny a new trial-room meeting (fail closed). Do not silently convert to paid.
+- **All numeric limits are superadmin-configurable via the admin dashboard, not hardcoded** (see below) — requirements may change over time
 - The trial room is a preview of the persistent-room experience; it does not allocate a persistent room
+
+### Admin-controlled caps (superadmin dashboard)
+
+Because free-tier and room limits are expected to change as the marketplace grows, all quota numbers are **runtime settings managed from the superadmin dashboard**, persisted via the Vendure settings store, and enforced server-side:
+
+| Setting | Default (initial) | Scope |
+|---|---|---|
+| Trial room daily duration | 45 minutes | per Channel |
+| Monthly trial budget | configured at launch | per Channel (cap on trial meetings per calendar month) |
+| Max BBB rooms per seller account | configured at launch | per Channel |
+| Preview cap | 30 minutes | per Channel |
+
+- Defaults are set at launch and **expected to be tuned from the dashboard without a code change**
+- ADRs record only the *existence* and *semantics* of a cap, never its permanent numeric value; any default stated here is the initial launch value only
+- Changing a cap is an audited admin action
 
 ### Reservation and metering
 
@@ -53,7 +69,8 @@ Saa9vi offers a free BBB experience to help trainers try before buying infrastru
 
 ## Alternatives considered
 
-- **180-minute monthly 1:1 allowance (original decision):** superseded — harder for a seller to reason about ("how many minutes do I have left?") than "one trial room per day"; the daily model also spreads infrastructure load and gives recurring free touchpoints
+- **180-minute monthly 1:1 allowance (original decision):** superseded — harder for a seller to reason about than "one trial room, 45 minutes a day"; the daily model also spreads infrastructure load and gives recurring free touchpoints
+- **Fixed numeric limits in code/ADR (original approach):** superseded — cap requirements are expected to change; all limits are superadmin-configurable dashboard settings with audited changes, so an ADR records semantics, not permanent values
 - **Unlimited free trial rooms:** rejected — abuse and infrastructure cost
 - **Recording allowed in trial rooms:** rejected — trial rooms must minimize privacy/legal surface (minors, consent) and recording retention costs
 - **Charge every attendee-minute:** rejected — usage recorded first
@@ -64,15 +81,16 @@ Saa9vi offers a free BBB experience to help trainers try before buying infrastru
 
 ## Consequences
 
-- The Channel receives one clearly-bounded, recording-free trial per day
+- The Channel starts with a ready-to-use, recording-free trial room at 45 minutes/day, capped by admin-configured budgets
 - Quota reservation, duration safety, and end confirmation remain critical paths
-- The monthly trial budget must be configured before public launch
+- Cap values are launch-time defaults, tunable from the superadmin dashboard without code changes
+- The trial room is created by the provisioning transaction (ADR-008 §5 gains a seventh step)
 
 ---
 
 ## Open gates
 
-- Monthly trial-room budget per Channel (proposed 20/month)
+- Initial values for the monthly trial budget and max-rooms-per-account settings (set at launch, then dashboard-controlled)
 - Trial poll interval, join grace, end buffer, tolerated overrun
 - Global daily/monthly trial caps
 - Whether trial rooms allow a small group (2–3 attendees) instead of strict 1:1 — currently 1:1

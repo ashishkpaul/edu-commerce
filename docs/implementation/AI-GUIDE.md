@@ -91,9 +91,9 @@ Work through these tasks **in order**; each builds on the previous.
 
 **Prompt template:**
 
-> Implement the provisioning transaction per ADR-008 §5. When `verifySellerApplicationOtp` succeeds, run ONE transaction that creates: Seller, Channel (token, currency INR, defaultLanguage), Channel-scoped seller-owner Role (least privilege), Administrator with the application's passwordHash, ShippingMethod, StockLocation. Reuse the existing `SellerProvisioningService` (it already creates these — re-order so it is called only after verification, and remove its provision-first flow from `registerSeller`). On success: application → PROVISIONED, store provisionedChannelId, emit `SellerProvisionedEvent` (public event contract, per ADR-009). On any failure: full rollback, status stays EMAIL_VERIFIED, error logged. Handle the duplicate-email race (two applications verifying concurrently). Tests: transaction rollback path, all six entities exist after success.
+> Implement the provisioning transaction per ADR-008 §5. When `verifySellerApplicationOtp` succeeds, run ONE transaction that creates: Seller, Channel (token, currency INR, defaultLanguage), Channel-scoped seller-owner Role (least privilege), Administrator with the application's passwordHash (enforce unique admin email — see ADR-010 note), ShippingMethod, StockLocation, and the free trial room (45 min/day, record=false, per ADR-005; its quotas are read from the admin settings store, not hardcoded). Reuse the existing `SellerProvisioningService` (it already creates these — re-order so it is called only after verification, and remove its provision-first flow from `registerSeller`). On success: application → PROVISIONED, store provisionedChannelId, emit `SellerProvisionedEvent` (public event contract, per ADR-009). On any failure: full rollback, status stays EMAIL_VERIFIED, error logged. Handle the duplicate-email race (two applications verifying concurrently). Tests: transaction rollback path, all seven entities exist after success, admin emails unique.
 
-**Acceptance:** E2E — application → OTP → all six entities in one transaction; rollback test.
+**Acceptance:** E2E — application → OTP → all seven entities in one transaction; rollback test.
 
 ### Task 2.5: Storefront application pages
 
@@ -115,9 +115,9 @@ Work through these tasks **in order**; each builds on the previous.
 
 **Prompt template:**
 
-> Add seller lifecycle admin operations per ADR-008 §4: suspend (set seller/Channel SUSPENDED, blocks listings/payments/BBB), reactivate, delete (with confirmation, removes or soft-deletes Channel, Administrator, Role, ShippingMethod, StockLocation and dependent data, audit trail of actor/timestamp/reason/previous state). Extend the Admin API in SellerMarketplacePlugin with explicit permissions (new PermissionDefinition, e.g. SuspendSeller / DeleteSeller), and a React Dashboard extension (defineDashboardExtension) with actionBarItems on the seller/channel detail page. Enforce permission + Channel ownership in every resolver, not just UI visibility. Per ADR-001: test isolation from Default Channel and across two seller channels.
+> Add seller lifecycle admin operations per ADR-008 §4: suspend (set seller/Channel SUSPENDED, blocks listings/payments/BBB), reactivate, delete (with confirmation, removes or soft-deletes Channel, Administrator, Role, ShippingMethod, StockLocation and dependent data, audit trail of actor/timestamp/reason/previous state). Also add the superadmin quota-settings surface per ADR-005: trial-room daily duration, monthly trial budget, max BBB rooms per seller account, preview cap — persisted via the Vendure settings store, changed through the Admin API with an explicit permission (new PermissionDefinition), every change audited, and enforced server-side wherever quotas apply. Extend the Admin API in SellerMarketplacePlugin with explicit permissions (e.g. SuspendSeller / DeleteSeller / ManageQuotaSettings), and a React Dashboard extension (defineDashboardExtension) with actionBarItems on the seller/channel detail page and a settings page for the quotas. Enforce permission + Channel ownership in every resolver, not just UI visibility. Per ADR-001: test isolation from Default Channel and across two seller channels.
 
-**Acceptance:** suspend blocks the seller's Shop API operations; delete removes all six entities; audit rows written.
+**Acceptance:** suspend blocks the seller's Shop API operations; delete removes all entities; audit rows written; quota changes take effect without redeploy and are audited.
 
 ### Task 2.8: Expired-application purge job
 

@@ -71,7 +71,8 @@ On `EMAIL_VERIFIED`, in one transaction:
 4. `Administrator` + credentials for the seller
 5. `ShippingMethod` for the seller Channel (kept: required for order fulfillment flows)
 6. `StockLocation` for the seller Channel (kept: required for stock/availability queries)
-7. Update `SellerApplication` → `PROVISIONED`, link to the created entities
+7. Free trial room for the seller Channel (45 min/day, `record=false`, per ADR-005)
+8. Update `SellerApplication` → `PROVISIONED`, link to the created entities
 
 ShippingMethod and StockLocation are retained — the multi-vendor reference implementation creates both, and Vendure's fulfillment/inventory paths expect them.
 
@@ -102,7 +103,7 @@ ShippingMethod and StockLocation are retained — the multi-vendor reference imp
 
 ## Validation
 
-- E2E: application → OTP email → verify → all six entities exist in one transaction.
+- E2E: application → OTP email → verify → all seven entities (Seller, Channel, Role, Administrator, ShippingMethod, StockLocation, trial room) exist in one transaction.
 - E2E: expired OTP attempts, wrong-code attempts, resend cooldown, rate limits.
 - E2E: admin suspend/delete actions and their effects on seller Channel APIs.
 - Test that no Seller/Channel/Administrator exists while status is `PENDING_OTP`.

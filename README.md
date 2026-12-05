@@ -85,7 +85,7 @@ Pre-launch checklist (CORS, CSRF, mailbox closure, secrets): [`docs/ops/RUNBOOK.
 
 | Release | Scope |
 |---|---|
-| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel; admin suspend/delete; listings; single-seller prepaid checkout; ServiceEnquiry; favorites; reviews; BBB preview + daily free trial room (30 min, no recording) |
+| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel; admin suspend/delete; listings; single-seller prepaid checkout; ServiceEnquiry; favorites; reviews; BBB preview + free trial room (45 min/day, no recording, dashboard-configurable caps) |
 | **1.1** | Persistent rooms, prepaid grants, server pools, recordings, buyer-confirmed postpaid reviews |
 | **1.2** | Dashboard operations UX, trainer workspace, history/attendance, alerts, SLOs |
 
