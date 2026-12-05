@@ -17,7 +17,7 @@
 | DEC-007 | Single-seller checkout per Order | [ADR-003](adr/ADR-003-service-commerce.md) | 1.0+ |
 | DEC-008 | Favorites private; reviews require completion evidence | [ADR-004](adr/ADR-004-buyer-engagement.md) | 1.0+ |
 | DEC-009 | Moderator and Attendee are distinct roles | [ADR-005](adr/ADR-005-bbb-free-access.md) | All BBB |
-| DEC-010 | Trainer preview + 180-min monthly free 1:1 per Channel | [ADR-005](adr/ADR-005-bbb-free-access.md) | 1.0+ |
+| DEC-010 | Trainer preview + one free trial room per Channel, created at provisioning (45 min/day default, recording disabled); all quota numbers are superadmin-configurable dashboard settings | [ADR-005](adr/ADR-005-bbb-free-access.md) | 1.0+ |
 | DEC-011 | Usage recorded before any billing decision | [ADR-005](adr/ADR-005-bbb-free-access.md) | All BBB |
 | DEC-012 | Persistent rooms use prepaid grants, not subscriptions | [ADR-006](adr/ADR-006-bbb-rooms-grants.md) | 1.1+ |
 | DEC-013 | Meeting-to-server affinity immutable | [ADR-006](adr/ADR-006-bbb-rooms-grants.md) | 1.1+ |
@@ -34,6 +34,8 @@
 | DEC-024 | Disposable-email-domain blocklist at application start; no consumer-provider allowlist (custom business domains allowed) | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
 | DEC-025 | ~~No SSO for seller dashboard login~~ — **superseded 2026-12-05 by DEC-026**: social login accepted as a login method for already-provisioned sellers | [ADR-010](adr/ADR-010-admin-social-login.md) | Superseded |
 | DEC-026 | Google social login on the Admin API for provisioned/ACTIVE sellers; email must match exactly one Administrator; never creates accounts; native password retained | [ADR-010](adr/ADR-010-admin-social-login.md) | 1.0+ |
+| DEC-027 | Google reCAPTCHA v3 required on `startSellerApplication`; verified server-side inside the mutation (token as input field, minimum-score threshold); no standalone public verify mutation | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
+| DEC-028 | Cloudflare WAF + edge rate limiting in front of `core.saa9vi.com` (OWASP ruleset, tight limits on onboarding routes); Oracle Cloud WAF only if Cloudflare is dropped | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0 |
 
 ---
 
@@ -53,7 +55,7 @@
 |---|---|---|
 | ~~Seller verification and manual review policy~~ | 1.0 | **Closed 2026-12-04** — DEC-017/018/019 |
 | Preview daily caps and global free-tier budgets | 1.0 | Operations |
-| 1:1 polling, join grace, end buffer | 1.0 | Engineering |
+| Trial room polling, join grace, end buffer | 1.0 | Engineering |
 | Child/guardian consent, DPDP roles | 1.0 | Legal |
 | Room grant price, tax, refund | 1.1 | Finance/Legal |
 | Five-room and 100+5 capacity | 1.1 | Engineering |
@@ -75,6 +77,9 @@
 | 2026-12-04 | Review email repurposed as seller-provisioned ops notification; env var renamed to `SELLER_NOTIFICATION_RECIPIENTS` | ADR-009, DEC-022/023 |
 | 2026-12-04 | Email-provider allowlist and seller SSO rejected; disposable-domain blocklist adopted instead | ADR-008, DEC-024/025 |
 | 2026-12-05 | DEC-025 superseded: Google social login accepted as login-only for provisioned/ACTIVE sellers (email-match, no account creation, native login kept) | ADR-010, DEC-026 |
+| 2026-12-05 | Layered abuse controls: Cloudflare WAF + edge rate limiting; reCAPTCHA v3 verified server-side inside startSellerApplication | ADR-008, DEC-027/028 |
+| 2026-12-05 | Free 1:1 (180 min/month) superseded by one recording-disabled trial room per Channel (45 min/day), created at provisioning; all quota caps are superadmin dashboard settings, not hardcoded | ADR-005, DEC-010 |
+| 2026-12-05 | ADR-008 SSO bullet updated to implemented (ADR-010); rationale includes missing admin forgot-password recovery | ADR-010 |
 
 ---
 
@@ -86,7 +91,7 @@
 | [ADR-002](adr/ADR-002-free-marketplace.md) | Free marketplace, zero commission, no mandatory subscription | Accepted | Aligned (no onboarding payment) |
 | [ADR-003](adr/ADR-003-service-commerce.md) | Prepaid/postpaid service commerce | Accepted | Planned |
 | [ADR-004](adr/ADR-004-buyer-engagement.md) | ServiceEnquiry, favorites, reviews | Accepted | Planned |
-| [ADR-005](adr/ADR-005-bbb-free-access.md) | Preview, free 1:1, usage accounting | Accepted | Planned |
+| [ADR-005](adr/ADR-005-bbb-free-access.md) | Preview, free trial room, usage accounting | Accepted | Planned |
 | [ADR-006](adr/ADR-006-bbb-rooms-grants.md) | Rooms, grants, pools, recordings | Accepted | Planned |
 | [ADR-007](adr/ADR-007-dashboard-operations.md) | Dashboard operations and PILOS reference | Accepted | Planned |
 | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | Seller onboarding: verify-then-provision, email OTP, auto-provision | Accepted | Restructuring pending (Phase 2) |

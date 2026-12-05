@@ -54,6 +54,8 @@ Post-provision lifecycle (superadmin dashboard): `ACTIVE / SUSPENDED / REJECTED`
 
 | Control | Rule |
 |---|---|
+| Edge WAF | Cloudflare WAF (OWASP managed ruleset) + rate limiting on Shop API routes; tightest limits on onboarding mutations |
+| reCAPTCHA v3 | Token required on `startSellerApplication`; verified server-side against `siteverify` with minimum-score threshold (configurable, default ~0.5) — never a standalone public verify mutation |
 | Storage | OTP stored hashed (never plaintext) |
 | Email payload | Raw OTP only inside the email job, decrypted in the worker |
 | Expiry | Short window (e.g. 10 minutes) |

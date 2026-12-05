@@ -75,7 +75,7 @@ Work through these tasks **in order**; each builds on the previous.
 
 **Prompt template:**
 
-> Extend the SellerMarketplacePlugin shop API (per `docs/architecture/flows/seller-onboarding.md`): mutations `startSellerApplication(input: {businessName, email, phone, password})`, `verifySellerApplicationOtp(code)`, `resendSellerApplicationOtp()`, and query `sellerApplicationStatus`. Rules from ADR-008 §2: OTP 6-digit, hashed (never stored plaintext), 10-minute expiry, max 5 wrong attempts, 60-second resend cooldown, new OTP invalidates old. Reject applications from disposable email domains (maintained blocklist constant, e.g. mailinator/tempmail/10minutemail; custom domains allowed — no provider allowlist, per DEC-024). Rate limit per IP and per email — reuse the existing MarketplaceRateLimitGuard. `verifySellerApplicationOtp` must ONLY transition status to EMAIL_VERIFIED in this task; provisioning comes in task 2.4. Pass RequestContext to services. Add unit tests for state transitions, disposable-domain rejection, and rate limits.
+> Extend the SellerMarketplacePlugin shop API (per `docs/architecture/flows/seller-onboarding.md`): mutations `startSellerApplication(input: {businessName, email, phone, password, captchaToken})`, `verifySellerApplicationOtp(code)`, `resendSellerApplicationOtp()`, and query `sellerApplicationStatus`. Rules from ADR-008 §2–3, in this order: (1) verify the reCAPTCHA v3 token server-side against Google siteverify using RECAPTCHA_SECRET_KEY (read in vendure-config, passed via plugin init) — reject below the minimum score (configurable, default 0.5); the token is an input field of this mutation, NEVER a standalone public verify mutation; (2) reject applications from disposable email domains (maintained blocklist constant, e.g. mailinator/tempmail/10minutemail; custom domains allowed — no provider allowlist, per DEC-024); (3) OTP 6-digit, hashed (never stored plaintext), 10-minute expiry, max 5 wrong attempts, 60-second resend cooldown, new OTP invalidates old. Rate limit per IP and per email — reuse the existing MarketplaceRateLimitGuard (edge rate limiting via Cloudflare is separate, DEC-028). `verifySellerApplicationOtp` must ONLY transition status to EMAIL_VERIFIED in this task; provisioning comes in task 2.4. Pass RequestContext to services. Add unit tests for state transitions, captcha rejection (invalid/low-score), disposable-domain rejection, and rate limits.
 
 **Acceptance:** mutations work via curl; tests cover expiry/attempt/cooldown paths.
 
@@ -91,15 +91,15 @@ Work through these tasks **in order**; each builds on the previous.
 
 **Prompt template:**
 
-> Implement the provisioning transaction per ADR-008 §5. When `verifySellerApplicationOtp` succeeds, run ONE transaction that creates: Seller, Channel (token, currency INR, defaultLanguage), Channel-scoped seller-owner Role (least privilege), Administrator with the application's passwordHash, ShippingMethod, StockLocation. Reuse the existing `SellerProvisioningService` (it already creates these — re-order so it is called only after verification, and remove its provision-first flow from `registerSeller`). On success: application → PROVISIONED, store provisionedChannelId, emit `SellerProvisionedEvent` (public event contract, per ADR-009). On any failure: full rollback, status stays EMAIL_VERIFIED, error logged. Handle the duplicate-email race (two applications verifying concurrently). Tests: transaction rollback path, all six entities exist after success.
+> Implement the provisioning transaction per ADR-008 §5. When `verifySellerApplicationOtp` succeeds, run ONE transaction that creates: Seller, Channel (token, currency INR, defaultLanguage), Channel-scoped seller-owner Role (least privilege), Administrator with the application's passwordHash (enforce unique admin email — see ADR-010 note), ShippingMethod, StockLocation, and the free trial room (45 min/day, record=false, per ADR-005; its quotas are read from the admin settings store, not hardcoded). Reuse the existing `SellerProvisioningService` (it already creates these — re-order so it is called only after verification, and remove its provision-first flow from `registerSeller`). On success: application → PROVISIONED, store provisionedChannelId, emit `SellerProvisionedEvent` (public event contract, per ADR-009). On any failure: full rollback, status stays EMAIL_VERIFIED, error logged. Handle the duplicate-email race (two applications verifying concurrently). Tests: transaction rollback path, all seven entities exist after success, admin emails unique.
 
-**Acceptance:** E2E — application → OTP → all six entities in one transaction; rollback test.
+**Acceptance:** E2E — application → OTP → all seven entities in one transaction; rollback test.
 
 ### Task 2.5: Storefront application pages
 
 **Prompt template:**
 
-> Build `apps/storefront/src/features/seller-application/` per `docs/storefront/ROUTES.md`: graphql.ts (mutations from task 2.2), actions/ (start-application.ts, verify-otp.ts, resend-otp.ts), routes/ (apply, verify, status pages). Wire `src/app/[locale]/sell/apply|verify|status/page.tsx` re-exports. The verify page is an OTP entry form (6-digit input, resend with countdown). Follow the existing `seller-verification` feature's structure exactly. After the code: run codegen if the project uses graphql codegen, then `npm run build`.
+> Build `apps/storefront/src/features/seller-application/` per `docs/storefront/ROUTES.md`: graphql.ts (mutations from task 2.2), actions/ (start-application.ts, verify-otp.ts, resend-otp.ts), routes/ (apply, verify, status pages). Wire `src/app/[locale]/sell/apply|verify|status/page.tsx` re-exports. The apply page loads the reCAPTCHA v3 script with the site key (NEXT_PUBLIC_RECAPTCHA_SITE_KEY) and obtains a token for the `start_seller_application` action, sending it as `captchaToken`. The verify page is an OTP entry form (6-digit input, resend with countdown). Follow the existing `seller-verification` feature's structure exactly. After the code: run codegen if the project uses graphql codegen, then `npm run build`.
 
 **Acceptance:** a new seller can register and receive/enter OTP in the storefront; build green.
 
@@ -115,9 +115,9 @@ Work through these tasks **in order**; each builds on the previous.
 
 **Prompt template:**
 
-> Add seller lifecycle admin operations per ADR-008 §4: suspend (set seller/Channel SUSPENDED, blocks listings/payments/BBB), reactivate, delete (with confirmation, removes or soft-deletes Channel, Administrator, Role, ShippingMethod, StockLocation and dependent data, audit trail of actor/timestamp/reason/previous state). Extend the Admin API in SellerMarketplacePlugin with explicit permissions (new PermissionDefinition, e.g. SuspendSeller / DeleteSeller), and a React Dashboard extension (defineDashboardExtension) with actionBarItems on the seller/channel detail page. Enforce permission + Channel ownership in every resolver, not just UI visibility. Per ADR-001: test isolation from Default Channel and across two seller channels.
+> Add seller lifecycle admin operations per ADR-008 §4: suspend (set seller/Channel SUSPENDED, blocks listings/payments/BBB), reactivate, delete (with confirmation, removes or soft-deletes Channel, Administrator, Role, ShippingMethod, StockLocation and dependent data, audit trail of actor/timestamp/reason/previous state). Also add the superadmin quota-settings surface per ADR-005: trial-room daily duration, monthly trial budget, max BBB rooms per seller account, preview cap — persisted via the Vendure settings store, changed through the Admin API with an explicit permission (new PermissionDefinition), every change audited, and enforced server-side wherever quotas apply. Extend the Admin API in SellerMarketplacePlugin with explicit permissions (e.g. SuspendSeller / DeleteSeller / ManageQuotaSettings), and a React Dashboard extension (defineDashboardExtension) with actionBarItems on the seller/channel detail page and a settings page for the quotas. Enforce permission + Channel ownership in every resolver, not just UI visibility. Per ADR-001: test isolation from Default Channel and across two seller channels.
 
-**Acceptance:** suspend blocks the seller's Shop API operations; delete removes all six entities; audit rows written.
+**Acceptance:** suspend blocks the seller's Shop API operations; delete removes all entities; audit rows written; quota changes take effect without redeploy and are audited.
 
 ### Task 2.8: Expired-application purge job
 
@@ -151,6 +151,14 @@ Work through these tasks **in order**; each builds on the previous.
 
 > Email currently uses the dev transport. Configure production SMTP (or provider) via EmailPlugin transport in vendure-config.ts, env-driven, with the dev mailbox still available in non-production. Add a health-check curl for send capability and a runbook entry.
 
+### Task 3.3: Cloudflare WAF + edge rate limiting (DEC-028)
+
+**Prompt template:**
+
+> This is a Cloudflare dashboard/configuration task, not code. Produce a step-by-step runbook section for `docs/ops/RUNBOOK.md`: enable the WAF (OWASP managed ruleset) on the `core.saa9vi.com` zone, then define per-route rate-limiting rules — tightest on `POST /shop-api` onboarding mutations (startSellerApplication/verifySellerApplicationOtp/resendSellerApplicationOtp), tight on auth mutations (login/authenticate), looser on general Shop API reads and the storefront. Include thresholds (start conservative, e.g. 5/min onboarding per IP), action (managed challenge vs block), logging/analytics to review weekly, and a rollback note. Also document tuning the reCAPTCHA min-score based on observed scores after launch. No code changes.
+
+**Acceptance:** runbook section complete; WAF enabled in staging-equivalent first; onboarding still passes its E2E test through the tunnel.
+
 ---
 
 ## Reviewing AI output (checklist for you, per task)
@@ -178,4 +186,5 @@ Work through these tasks **in order**; each builds on the previous.
 | 2.7 | ADR-008 §4, ADR-001 (isolation) |
 | 2.8 | ADR-008 (cleanup), Scheduler docs |
 | 2.9 | ADR-010, Vendure Auth core concept |
+| 3.3 | ADR-008 §3 (edge layer), DEC-028 |
 | 3.x | RUNBOOK pre-launch checklist |

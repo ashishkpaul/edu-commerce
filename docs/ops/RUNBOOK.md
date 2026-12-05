@@ -50,6 +50,8 @@ curl -H "vendure-token: l0p9ufcq83id3qhfy5w" \
 | `RAZORPAY_PAYMENTS_WEBHOOK_SECRET` | One-time checkout webhook (falls back to the above) | planned (1.1) |
 | `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` | Phone OTP dispatcher | **commented out — phone OTP deferred (ADR-008)** |
 | `GOOGLE_OAUTH_CLIENT_ID` | Google Identity Services client ID for Admin social login (ADR-010); read in vendure-config, plugin enabled only when set | planned (after Phase 2) |
+| `RECAPTCHA_SITE_KEY` | Google reCAPTCHA v3 site key (public, storefront) | planned (with Phase 2) |
+| `RECAPTCHA_SECRET_KEY` | Google reCAPTCHA v3 secret (server-side siteverify) | planned (with Phase 2) |
 
 ### Storefront (`apps/storefront/.env.local`)
 
@@ -69,6 +71,7 @@ Each provisioned seller Channel has its own token (generated at provisioning). K
 
 ## Pre-launch checklist
 
+- [ ] Configure Cloudflare WAF (OWASP managed ruleset) on `core.saa9vi.com`, with per-route rate limits: onboarding mutations tightest, then auth, then general Shop API reads
 - [ ] Close public `/mailbox` access (dev email viewer)
 - [ ] Resolve boot-log HardenPlugin warnings: CORS reflect-any-origin, CSRF off, default superadmin credentials
 - [ ] Remove the old `SELLER_REVIEW_RECIPIENTS` variable and review-email handler after Phase 2 migration (replaced by ADR-009 provisioning notification)

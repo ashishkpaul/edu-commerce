@@ -35,8 +35,8 @@ Saa9vi is a multi-seller education services marketplace with live-learning capab
 | ARCH-009 | Checkout is single-seller per Order |
 | ARCH-010 | ServiceEnquiry is the canonical postpaid enquiry entity |
 | ARCH-011 | Moderator/Trainer and Attendee are distinct roles in all records |
-| ARCH-012 | 180 attendee-connected minutes free 1:1 per Channel per calendar month (Asia/Kolkata) |
-| ARCH-013 | Free 1:1 consumed only while attendee connected (polling-based, documented tolerance) |
+| ARCH-012 | A free trial room (45 min/day default, recording disabled) is created for each Channel at provisioning; daily reset at Asia/Kolkata boundary, timestamps UTC |
+| ARCH-013 | All free-tier and room quota numbers are superadmin-configurable dashboard settings (audited); ADRs record semantics, not permanent values |
 | ARCH-014 | Usage facts are append-only; corrections are separate audited adjustments |
 | ARCH-015 | Persistent rooms use prepaid fixed-term grants, not subscriptions |
 | ARCH-016 | BBB meetings are pinned to one server; no live migration |
@@ -110,7 +110,7 @@ Vendure Core
        │     postpaid buyer-confirmed reviews and moderation
        │
        └── BigBlueButtonPlugin
-             preview and free 1:1
+             preview and free trial room
              persistent rooms, grants, room types
              sessions, meetings, moderators, attendees
              servers/pools, attendance, recordings, room assets
@@ -205,17 +205,17 @@ Conditional on technical spike:
 
 **Trainer Preview**
 - Free, moderator-only, no attendees
-- Proposed 30-minute wall-clock cap
+- Cap from dashboard settings (initial default 30 min)
 - `record=false`
-- Does not consume free 1:1 allowance
+- Does not consume the trial room allowance
 
-**Free 1:1**
-- 180 attendee-connected minutes/month/Channel
-- Shared across all Channel moderators
-- One moderator + one attendee max
-- Consumption while attendee connected (polling-based)
-- Unused minutes don't roll over
-- Monthly boundary: Asia/Kolkata (timestamps UTC)
+**Free trial room (ADR-005, amended 2026-12-05)**
+- One trial room per Channel, created at provisioning
+- 45 minutes per day (dashboard-configurable), `record=false` — recording never available
+- One moderator + one attendee
+- Daily reset at Asia/Kolkata boundary; timestamps UTC; no rollover
+- Monthly budget and max-rooms-per-account are superadmin dashboard settings (audited changes)
+- Exhaustion → deny (fail closed), never silent conversion to paid
 
 **Reservation/metering**
 - Short DB transaction for reservation
@@ -284,7 +284,7 @@ Verify API signatures against installed Vendure version.
 
 | Release | Scope | Exclusions |
 |---|---|---|
-| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel (ADR-008); admin suspend/delete; listings; single-seller prepaid; ServiceEnquiry; favorites; prepaid reviews; preview; free 1:1; single BBB server; usage ledger | Persistent rooms, grants, pools, recordings, postpaid reviews, phone OTP verification (deferred), onboarding payment (none) |
+| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel (ADR-008); admin suspend/delete; listings; single-seller prepaid; ServiceEnquiry; favorites; prepaid reviews; preview; free trial room (45 min/day, dashboard-configurable caps); single BBB server; usage ledger | Persistent rooms, grants, pools, recordings, postpaid reviews, phone OTP verification (deferred), onboarding payment (none) |
 | **1.1** | Persistent rooms; prepaid grants; room types; group meetings; server pools; consent-controlled recordings; buyer-confirmed postpaid reviews | Mandatory subscription, auto-renewal, LMS, commission, live migration |
 | **1.2** | Dashboard operations UX; server/pool admin; seller room UX; trainer workspace; history/attendance; alerts; operational SLOs | Streaming/RTMP, mobile apps, public directory, calendar sync, LMS |
 
@@ -298,7 +298,7 @@ Status: `Planned → Implemented → Tested → Production`
 |---|---|---|
 | ~~Seller verification and manual review policy~~ | 1.0 | **Closed 2026-12-04** — email OTP only, auto-provision, admin suspend/delete as abuse control (ADR-008) |
 | Preview duration and daily start caps | 1.0 | Operations |
-| Free 1:1 polling, join grace, end buffer | 1.0 | Engineering/Operations |
+| Trial room polling, join grace, end buffer | 1.0 | Engineering/Operations |
 | Minor/guardian consent and DPDP responsibilities | 1.0 | Legal |
 | Option B platform purchase identity spike | 1.1 | Engineering |
 | Room grant term, price, tax, refund policy | 1.1 | Finance/Legal |
