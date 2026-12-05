@@ -1,5 +1,4 @@
 import { Logger } from '@vendure/core';
-import { SESv2 as SES } from '@aws-sdk/client-sesv2';
 
 import { EmailTransportOptions } from './email.options';
 
@@ -109,7 +108,9 @@ function createSesTransport() {
         );
     }
 
-    const ses = new SES({
+    const { SESv2: SESv2Client, SendEmailCommand } = require('@aws-sdk/client-sesv2') as typeof import('@aws-sdk/client-sesv2');
+
+    const sesClient = new SESv2Client({
         region,
         credentials: { accessKeyId, secretAccessKey },
     });
@@ -119,10 +120,12 @@ function createSesTransport() {
         loggerCtx,
     );
 
-    // nodemailer 9.x: pass SESv2 client directly as options.SES (no { ses, aws } wrapper).
+    // nodemailer 9.x SES transport expects:
+    //   options.SES = { sesClient: <SESv2Client>, SendEmailCommand }
+    // (sesClient.sesClient.config is what nodemailer's getRegion reads)
     return {
         type: 'ses' as const,
-        SES: ses,
+        SES: { sesClient, SendEmailCommand },
         sendingRate,
     };
 }
