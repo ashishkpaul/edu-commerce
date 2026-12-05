@@ -14,7 +14,9 @@ Reference patterns from Vendure docs:
 Seller (storefront)          Shop API / SellerMarketplacePlugin        Email worker (JobQueue)
       │                              │                                        │
       │  1. submit application        │                                        │
-      │     (name, email, phone,      │  create SellerApplication              │
+      │     (name, email, phone,      │  verify reCAPTCHA v3 token            │
+      │      password, captchaToken)  │  reject disposable email domain       │
+      │                              │  create SellerApplication              │
       │      password)                │  status=PENDING_OTP                    │
       │ ────────────────────────────► │  hash 6-digit OTP                      │
       │                              │  enqueue email job ──────────────────► │
@@ -30,6 +32,7 @@ Seller (storefront)          Shop API / SellerMarketplacePlugin        Email wor
       │                              │  │ 4. Administrator + credentials    │ │
       │                              │  │ 5. ShippingMethod                  │ │
       │                              │  │ 6. StockLocation                   │ │
+      │                              │  │ 7. Free trial room (45m/day)      │ │
       │                              │  └─ status=PROVISIONED ───────────────┘ │
       │  3. login at dashboard        │                                        │
       │ ── Admin API (native auth) ──► │                                        │
