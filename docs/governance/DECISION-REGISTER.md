@@ -32,7 +32,8 @@
 | DEC-022 | Seller-provisioned notification replaces review email; `SELLER_NOTIFICATION_RECIPIENTS` replaces `SELLER_REVIEW_RECIPIENTS` | [ADR-009](adr/ADR-009-seller-lifecycle-notifications.md) | 1.0+ |
 | DEC-023 | Suspend/reactivate lifecycle emails to seller Administrator; delete = audit only | [ADR-009](adr/ADR-009-seller-lifecycle-notifications.md) | 1.0+ |
 | DEC-024 | Disposable-email-domain blocklist at application start; no consumer-provider allowlist (custom business domains allowed) | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
-| DEC-025 | No SSO for seller dashboard login in 1.0 — native Admin API auth; OAuth/ExternalAuthenticationService patterns target Shop API customer flows | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | Deferred |
+| DEC-025 | ~~No SSO for seller dashboard login~~ — **superseded 2026-12-05 by DEC-026**: social login accepted as a login method for already-provisioned sellers | [ADR-010](adr/ADR-010-admin-social-login.md) | Superseded |
+| DEC-026 | Google social login on the Admin API for provisioned/ACTIVE sellers; email must match exactly one Administrator; never creates accounts; native password retained | [ADR-010](adr/ADR-010-admin-social-login.md) | 1.0+ |
 
 ---
 
@@ -73,6 +74,7 @@
 | 2026-12-04 | ADR set renumbered from 001; old DRAFT set and external ADR-058 references removed | Governance |
 | 2026-12-04 | Review email repurposed as seller-provisioned ops notification; env var renamed to `SELLER_NOTIFICATION_RECIPIENTS` | ADR-009, DEC-022/023 |
 | 2026-12-04 | Email-provider allowlist and seller SSO rejected; disposable-domain blocklist adopted instead | ADR-008, DEC-024/025 |
+| 2026-12-05 | DEC-025 superseded: Google social login accepted as login-only for provisioned/ACTIVE sellers (email-match, no account creation, native login kept) | ADR-010, DEC-026 |
 
 ---
 
@@ -89,6 +91,7 @@
 | [ADR-007](adr/ADR-007-dashboard-operations.md) | Dashboard operations and PILOS reference | Accepted | Planned |
 | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | Seller onboarding: verify-then-provision, email OTP, auto-provision | Accepted | Restructuring pending (Phase 2) |
 | [ADR-009](adr/ADR-009-seller-lifecycle-notifications.md) | Seller lifecycle notifications (ops visibility) | Accepted | Planned (replaces review email) |
+| [ADR-010](adr/ADR-010-admin-social-login.md) | Admin social login for sellers (post-provision only) | Accepted | Planned (after Phase 2) |
 
 ---
 

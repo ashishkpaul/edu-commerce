@@ -127,6 +127,14 @@ Work through these tasks **in order**; each builds on the previous.
 
 **Acceptance:** expired applications purged; provisioned untouched; rerun is a no-op.
 
+### Task 2.9: Admin social login for sellers (ADR-010 — after 2.4 is stable)
+
+**Prompt template:**
+
+> Read `docs/adr/ADR-010-admin-social-login.md` and the Vendure Auth core concept (https://docs.vendure.io/current/framework/core-concepts/auth/). Implement an `AdminSocialAuthPlugin` in `apps/server/src/plugins/admin-social-auth/` following the AuthenticationStrategy pattern: a `GoogleAuthStrategy` whose `defineInputType` adds a `GoogleAuthInput { credentialJWT }` to the Admin API `authenticate` mutation; `authenticate(ctx, data)` verifies the Google ID token server-side against the configured client ID (google-auth-library verifyIdToken with audience check), extracts the email, then enforces in order: (1) exactly one Administrator with that email — zero or multiple rejects; (2) that Administrator's seller application is PROVISIONED and the Channel is ACTIVE — SUSPENDED/REJECTED sellers rejected; (3) if no ExternalAuthenticationMethod for this strategy, link it (audited) and return the user; otherwise match it. Never create an Administrator. APPEND the strategy to authOptions.adminAuthenticationStrategy — do not clear the native strategy. Configure via AdminSocialAuthPlugin.init({ google: { oAuthClientId } }) with GOOGLE_OAUTH_CLIENT_ID read in vendure-config.ts, enabled only when the env var is set. Add the "Sign in with Google" button via the React Dashboard login-page customization extension point; if the extension point cannot host the Google Identity Services script, serve a login page from a plugin controller as fallback. Rate-limit the mutation per IP. Reference implementation exists at /mnt/256G/projects/vendure/dev/version-3.x/buylits-stagging-fresh/src/plugins/admin-social-auth — study its logic, do NOT copy code. Tests: happy path (provisioned ACTIVE seller), unknown email, duplicate admin email, suspended seller, invalid token, idempotent re-linking, native login still works.
+
+**Acceptance:** all ADR-010 validation scenarios pass; native login unaffected; no new Administrator ever created via social auth.
+
 ---
 
 ## Phase 3 — Hardening
@@ -169,4 +177,5 @@ Work through these tasks **in order**; each builds on the previous.
 | 2.6 | ADR-009 |
 | 2.7 | ADR-008 §4, ADR-001 (isolation) |
 | 2.8 | ADR-008 (cleanup), Scheduler docs |
+| 2.9 | ADR-010, Vendure Auth core concept |
 | 3.x | RUNBOOK pre-launch checklist |

@@ -73,7 +73,7 @@ Post-provision lifecycle (superadmin dashboard): `ACTIVE / SUSPENDED / REJECTED`
 | `verifySellerApplicationOtp(code)` | Verify, auto-provision, return seller Channel info |
 | `sellerApplicationStatus` | Poll application state |
 
-The seller logs into the dashboard via the standard Admin API `login` mutation using the credentials chosen in the application — no separate auth system, no Keycloak.
+The seller logs into the dashboard via the standard Admin API `login` mutation using the credentials chosen in the application — no separate auth system, no Keycloak. Once provisioned and ACTIVE, sellers may also use Google social login on the dashboard (ADR-010): email must match exactly one Administrator; never creates an account; native password login always remains available.
 
 ---
 
