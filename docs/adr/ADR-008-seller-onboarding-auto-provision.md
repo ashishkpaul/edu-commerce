@@ -45,7 +45,12 @@ PENDING_OTP → EMAIL_VERIFIED → PROVISIONED
 ### 3. Auto-provision (no manual review)
 
 - On email verification, provisioning happens automatically. No `PENDING_REVIEW` state in the onboarding flow.
-- Trust comes from: verified email + disposable-domain blocklist + rate limits + (later) abuse signals. No consumer-provider email allowlist — sellers are businesses whose custom-domain addresses are the most legitimate registrations; disposable addresses (mailinator, tempmail, etc.) are rejected at `startSellerApplication` via a maintained blocklist.
+- Trust model is layered (DEC-024/027/028):
+  - **Edge:** Cloudflare WAF + per-route rate limiting in front of `core.saa9vi.com` (OWASP managed ruleset on the Shop API path; tight limits on onboarding mutations). Oracle Cloud WAF is the alternative only if Cloudflare is dropped.
+  - **Application, registration:** Google reCAPTCHA v3 token required on `startSellerApplication` (and later abuse-prone public mutations); verified **server-side** against `siteverify` with a minimum-score threshold (configurable, default ~0.5, tuned by observed traffic). The token is an input field verified inside the mutation — never a standalone public "verify" mutation, which an attacker could satisfy themselves.
+  - **Application, email:** disposable-email-domain blocklist (custom domains allowed; no consumer-provider allowlist — business custom domains are the most legitimate registrations).
+  - **Application, OTP:** expiry, attempt limits, resend cooldown, per-IP and per-email rate limits.
+  - **Post-provision:** admin suspend/delete as the abuse backstop (ADR-008 §4), seller-provisioned ops notification (ADR-009).
 
 ### 4. Post-provision lifecycle and admin controls
 
@@ -80,6 +85,7 @@ ShippingMethod and StockLocation are retained — the multi-vendor reference imp
 - **Keycloak/OIDC for seller verification:** rejected — external IdP solves staff SSO, not open public onboarding; native email OTP is sufficient.
 - **Allowlist of consumer email providers (Google/Microsoft/Yahoo) for registration:** rejected — blocks legitimate business custom-domain emails (the primary seller persona) while disposable consumer accounts are trivially created; abuse is addressed by a disposable-domain blocklist instead.
 - **SSO login (Google/Microsoft) for the seller dashboard:** deferred — Vendure's `ExternalAuthenticationService`/OAuth patterns target Shop API customer flows; Administrator login is native, and an Admin API SSO strategy adds identity-mapping complexity at provisioning time for marginal benefit. Revisit if sellers request it.
+- **reCAPTCHA exposed as a standalone public verify mutation (reference pattern):** rejected — an attacker can obtain and verify their own token; the token must be a required input on `startSellerApplication` and verified server-side as a precondition of that mutation.
 
 ---
 
@@ -100,3 +106,4 @@ ShippingMethod and StockLocation are retained — the multi-vendor reference imp
 - E2E: expired OTP attempts, wrong-code attempts, resend cooldown, rate limits.
 - E2E: admin suspend/delete actions and their effects on seller Channel APIs.
 - Test that no Seller/Channel/Administrator exists while status is `PENDING_OTP`.
+- Test reCAPTCHA: missing/invalid/low-score token rejected at `startSellerApplication`; valid token passes; verification failure is logged.

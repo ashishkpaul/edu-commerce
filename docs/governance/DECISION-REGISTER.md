@@ -34,6 +34,8 @@
 | DEC-024 | Disposable-email-domain blocklist at application start; no consumer-provider allowlist (custom business domains allowed) | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
 | DEC-025 | ~~No SSO for seller dashboard login~~ — **superseded 2026-12-05 by DEC-026**: social login accepted as a login method for already-provisioned sellers | [ADR-010](adr/ADR-010-admin-social-login.md) | Superseded |
 | DEC-026 | Google social login on the Admin API for provisioned/ACTIVE sellers; email must match exactly one Administrator; never creates accounts; native password retained | [ADR-010](adr/ADR-010-admin-social-login.md) | 1.0+ |
+| DEC-027 | Google reCAPTCHA v3 required on `startSellerApplication`; verified server-side inside the mutation (token as input field, minimum-score threshold); no standalone public verify mutation | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
+| DEC-028 | Cloudflare WAF + edge rate limiting in front of `core.saa9vi.com` (OWASP ruleset, tight limits on onboarding routes); Oracle Cloud WAF only if Cloudflare is dropped | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0 |
 
 ---
 
@@ -75,6 +77,7 @@
 | 2026-12-04 | Review email repurposed as seller-provisioned ops notification; env var renamed to `SELLER_NOTIFICATION_RECIPIENTS` | ADR-009, DEC-022/023 |
 | 2026-12-04 | Email-provider allowlist and seller SSO rejected; disposable-domain blocklist adopted instead | ADR-008, DEC-024/025 |
 | 2026-12-05 | DEC-025 superseded: Google social login accepted as login-only for provisioned/ACTIVE sellers (email-match, no account creation, native login kept) | ADR-010, DEC-026 |
+| 2026-12-05 | Layered abuse controls: Cloudflare WAF + edge rate limiting; reCAPTCHA v3 verified server-side inside startSellerApplication | ADR-008, DEC-027/028 |
 
 ---
 
