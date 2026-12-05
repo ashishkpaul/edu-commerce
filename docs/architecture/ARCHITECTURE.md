@@ -69,7 +69,7 @@ SellerApplication:  PENDING_OTP → EMAIL_VERIFIED → PROVISIONED
 
 1. Storefront application form (Shop API, rate-limited) creates a `SellerApplication` — no Vendure entities yet.
 2. Email OTP is sent (hashed server-side, raw value only in the email payload — the same pattern as Vendure's `VerificationTokenStrategy`).
-3. On successful OTP entry, provisioning runs in one transaction: Seller, Channel, seller-owner Role, Administrator, ShippingMethod, StockLocation (both retained, per the multi-vendor reference implementation), and the application is marked `PROVISIONED`.
+3. On successful OTP entry, provisioning runs in one transaction: Seller, Channel, seller-owner Role, Administrator, ShippingMethod, StockLocation (both retained, per the multi-vendor reference implementation), the free trial room (45 min/day, `record=false`, ADR-005), and the application is marked `PROVISIONED`.
 4. No manual review; no payment. Abuse is controlled post-provision by admin **suspend/delete** actions.
 5. Phone number is collected but not verified — phone OTP is deferred.
 6. Post-provision lifecycle: `ACTIVE / SUSPENDED / REJECTED`, managed from the superadmin dashboard with audit trail.
