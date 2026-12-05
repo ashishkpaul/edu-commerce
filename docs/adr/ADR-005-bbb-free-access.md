@@ -1,7 +1,7 @@
-# ADR-005 — BBB Trainer Preview, Free 1:1, and Usage Accounting
+# ADR-005 — BBB Trainer Preview, Free Trial Room, and Usage Accounting
 
 **Status:** Accepted  
-**Date:** 2 December 2026  
+**Date:** 2 December 2026 (amended 5 December 2026: free 1:1 replaced by daily free trial room)  
 **Owners:** Product / Engineering / Operations  
 **Releases:** 1.0+
 
@@ -9,7 +9,7 @@
 
 ## Context
 
-Saa9vi offers free BBB experience to help trainers try before buying infrastructure. Moderator and attendee roles are different. Free allowance must not become unbounded cost exposure.
+Saa9vi offers a free BBB experience to help trainers try before buying infrastructure. Moderator and attendee roles are different. Free usage must not become an unbounded cost exposure.
 
 ---
 
@@ -20,27 +20,28 @@ Saa9vi offers free BBB experience to help trainers try before buying infrastruct
 - Free, moderator-only, no attendees
 - Proposed 30-minute wall-clock cap
 - `record=false`
-- Does not consume free 1:1 allowance
+- Does not consume the free trial room allowance
 - Daily/global starts capped via abuse/load-tested limits
 
-### Free 1:1
+### Free trial room (replaces the former 180-minute monthly free 1:1)
 
-- 180 attendee-connected minutes/month/Channel
-- Shared across all Channel moderators
-- One moderator + one attendee max
-- Consumption while attendee connected (polling-based)
-- Unused minutes don't roll over
-- Monthly boundary: Asia/Kolkata (timestamps UTC)
+- **One free trial room per seller Channel per day**, 30-minute wall-clock cap
+- `record=false` — recording is never available in a trial room
+- One moderator + one attendee (the trial is a 1:1 session)
+- The daily allowance resets at the `Asia/Kolkata` day boundary; timestamps stored UTC
+- Unused time does not roll over within the day, and days do not accumulate
+- A monthly trial budget (proposed default: 20 trial rooms / 600 minutes per Channel per calendar month) bounds total free usage; the exact figure is an open gate
+- If the daily room or monthly budget is exhausted, deny a new trial (fail closed). Do not silently convert to paid.
+- The trial room is a preview of the persistent-room experience; it does not allocate a persistent room
 
 ### Reservation and metering
 
-- Short DB transaction for reservation; never hold row lock for meeting duration
-- Durable `BbbAllowanceReservation` with release/reconcile after end
-- Poll `getMeetingInfo` for attendee presence (snapshot, not event stream)
-- Document polling granularity and tolerance
-- BBB `create.duration` starts at creation; safety duration = remaining allowance + join grace + poll interval + end buffer
+- Short DB transaction for reservation; never hold a row lock for the room's duration
+- Durable reservation with release/reconcile after end or failure
+- Poll `getMeetingInfo` for attendee presence (snapshot, not event stream); document polling granularity and tolerance
+- BBB `create.duration` must cover the 30-minute cap + join grace + poll interval + end buffer
 - Confirm end via `getMeetingInfo`/`isMeetingRunning`
-- Global caps from load/cost testing; fail closed when caps reached or BBB unhealthy
+- Global caps from load/cost testing; fail closed when caps are reached or BBB is unhealthy
 
 ### Identity and accounting
 
@@ -52,8 +53,9 @@ Saa9vi offers free BBB experience to help trainers try before buying infrastruct
 
 ## Alternatives considered
 
-- **Trainer-only as sole free experience:** rejected — can't test moderator-attendee interaction
-- **Unlimited free meetings:** rejected — abuse and cost
+- **180-minute monthly 1:1 allowance (original decision):** superseded — harder for a seller to reason about ("how many minutes do I have left?") than "one trial room per day"; the daily model also spreads infrastructure load and gives recurring free touchpoints
+- **Unlimited free trial rooms:** rejected — abuse and infrastructure cost
+- **Recording allowed in trial rooms:** rejected — trial rooms must minimize privacy/legal surface (minors, consent) and recording retention costs
 - **Charge every attendee-minute:** rejected — usage recorded first
 - **Long-lived DB row lock:** rejected — lock exhaustion
 - **Assume polling is exact:** rejected — snapshots miss short joins
@@ -62,16 +64,15 @@ Saa9vi offers free BBB experience to help trainers try before buying infrastruct
 
 ## Consequences
 
-- Simple, understandable free trial per Channel
-- Quota reservation, polling, duration safety, end confirmation are critical paths
-- System exposes measured precision/tolerance, not second-level promises
-- Global free-tier caps required before public launch
+- The Channel receives one clearly-bounded, recording-free trial per day
+- Quota reservation, duration safety, and end confirmation remain critical paths
+- The monthly trial budget must be configured before public launch
 
 ---
 
 ## Open gates
 
-- Preview daily start caps and maximum concurrency
-- 1:1 poll interval, join grace, end buffer, tolerated overrun
-- Global monthly minutes and concurrent meeting cap
-- Actual `maxParticipants=2` behavior on deployed BBB version
+- Monthly trial-room budget per Channel (proposed 20/month)
+- Trial poll interval, join grace, end buffer, tolerated overrun
+- Global daily/monthly trial caps
+- Whether trial rooms allow a small group (2–3 attendees) instead of strict 1:1 — currently 1:1

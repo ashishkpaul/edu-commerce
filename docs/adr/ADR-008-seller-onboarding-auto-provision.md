@@ -84,7 +84,7 @@ ShippingMethod and StockLocation are retained — the multi-vendor reference imp
 - **Phone OTP as second factor at onboarding:** deferred — delivery not yet reliable; revisit later.
 - **Keycloak/OIDC for seller verification:** rejected — external IdP solves staff SSO, not open public onboarding; native email OTP is sufficient.
 - **Allowlist of consumer email providers (Google/Microsoft/Yahoo) for registration:** rejected — blocks legitimate business custom-domain emails (the primary seller persona) while disposable consumer accounts are trivially created; abuse is addressed by a disposable-domain blocklist instead.
-- **SSO login (Google/Microsoft) for the seller dashboard:** deferred — Vendure's `ExternalAuthenticationService`/OAuth patterns target Shop API customer flows; Administrator login is native, and an Admin API SSO strategy adds identity-mapping complexity at provisioning time for marginal benefit. Revisit if sellers request it.
+- **SSO login (Google/Microsoft) for the seller dashboard:** implemented as a **login method only** (ADR-010), superseding the original deferral. Rationale: the seller dashboard has no "Forgot Password" flow for Administrators, so social login is also the seller's practical account-recovery path; once email-OTP verification and auto-provisioning complete, the seller can sign in via their reputable-provider account. SSO is never a registration or verification path (see ADR-008 §1–2).
 - **reCAPTCHA exposed as a standalone public verify mutation (reference pattern):** rejected — an attacker can obtain and verify their own token; the token must be a required input on `startSellerApplication` and verified server-side as a precondition of that mutation.
 
 ---
