@@ -156,6 +156,22 @@ export function MobileNav({collections}: MobileNavProps) {
                             </SheetClose>
                         </nav>
                     </div>
+
+                    {/* Seller CTA */}
+                    <div className="border-t pt-4">
+                        <SheetClose
+                            render={
+                                <Link
+                                    href="/become-a-seller"
+                                    className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-md hover:bg-accent transition-colors text-primary"
+                                />
+                            }
+                            nativeButton={false}
+                            onClick={handleLinkClick}
+                        >
+                            Sell on {process.env.NEXT_PUBLIC_SITE_NAME ?? 'the marketplace'}
+                        </SheetClose>
+                    </div>
                 </div>
             </SheetContent>
         </Sheet>

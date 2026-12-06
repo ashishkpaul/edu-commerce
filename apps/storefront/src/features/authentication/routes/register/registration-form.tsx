@@ -220,6 +220,12 @@ export function RegistrationForm({ redirectTo }: RegistrationFormProps) {
                                 {t('signInLink')}
                             </Link>
                         </div>
+                        <div className="text-sm text-center text-muted-foreground">
+                            Want to sell?{' '}
+                            <Link href="/become-a-seller" className="hover:text-primary underline">
+                                Create a seller account
+                            </Link>
+                        </div>
                     </CardFooter>
                 </form>
             </Form>
