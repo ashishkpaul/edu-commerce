@@ -17,3 +17,7 @@ coverage/
 
 # Local tooling
 .DS_Store
+
+# AI assistant paste files
+Paste_*
+walkthrough.md
