@@ -29,19 +29,22 @@ async function getFeaturedCollectionProducts(currencyCode: string) {
     cacheTag(`featured-${locale}-${currencyCode}`);
     cacheTag('products');
 
-    // Fetch featured products from a specific collection
-    // Replace 'featured' with your actual collection slug
-    const result = await query(GetCollectionProductsQuery, {
-        slug: "electronics",
-        input: {
-            collectionSlug: "electronics",
-            take: 12,
-            skip: 0,
-            groupByProduct: true
-        }
-    }, {languageCode: locale, currencyCode});
-
-    return result.data.search.items;
+    try {
+        const result = await query(GetCollectionProductsQuery, {
+            slug: "electronics",
+            input: {
+                collectionSlug: "electronics",
+                take: 12,
+                skip: 0,
+                groupByProduct: true
+            }
+        }, {languageCode: locale, currencyCode});
+        return result.data.search.items;
+    } catch {
+        // Vendure API unreachable during `next build`. Return empty list;
+        // cache is populated with real data on the first runtime request.
+        return [];
+    }
 }
 
 

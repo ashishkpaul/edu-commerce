@@ -8,6 +8,8 @@ export async function CurrencyPickerWrapper() {
     const channel = await getActiveChannel();
     const activeCurrency = await getActiveCurrencyCode();
 
+    if (!channel) return null;
+
     return (
         <CurrencyPicker
             availableCurrencyCodes={channel.availableCurrencyCodes}

@@ -7,6 +7,11 @@ export async function getAvailableCountriesCached(locale: string) {
     cacheLife('max');
     cacheTag(`countries-${locale}`);
 
-    const result = await query(GetAvailableCountriesQuery, undefined, {languageCode: locale});
-    return result.data.availableCountries || [];
+    try {
+        const result = await query(GetAvailableCountriesQuery, undefined, {languageCode: locale});
+        return result.data.availableCountries || [];
+    } catch {
+        // Vendure API unreachable during `next build`. Return empty list.
+        return [];
+    }
 }

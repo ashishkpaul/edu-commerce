@@ -13,5 +13,5 @@ export async function getActiveCurrencyCode(): Promise<string> {
     if (cookieValue) return cookieValue;
 
     const channel = await getActiveChannel();
-    return channel.defaultCurrencyCode;
+    return channel?.defaultCurrencyCode ?? 'USD';
 }
