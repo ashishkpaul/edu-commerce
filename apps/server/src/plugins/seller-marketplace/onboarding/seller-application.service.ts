@@ -16,6 +16,7 @@ import { MarketplaceRateLimitGuard } from '../guards/marketplace-rate-limit.guar
 import { ResolvedSellerMarketplacePluginOptions } from '../seller-marketplace.options';
 import { ContactTokenService } from './contact-token.service';
 import { SellerApplicationOtpEvent } from '../../../contracts/events/seller-events';
+import { SellerProvisioningService } from './seller-provisioning.service';
 
 const loggerCtx = 'SellerApplicationService';
 
@@ -47,6 +48,7 @@ export class SellerApplicationService {
         private readonly tokenService: ContactTokenService,
         private readonly rateLimitGuard: MarketplaceRateLimitGuard,
         private readonly eventBus: EventBus,
+        private readonly provisioningService: SellerProvisioningService,
         @Inject(SELLER_MARKETPLACE_PLUGIN_OPTIONS)
         private readonly options: ResolvedSellerMarketplacePluginOptions,
     ) {}
@@ -185,18 +187,27 @@ export class SellerApplicationService {
             );
         }
 
-        // OTP accepted — transition to EMAIL_VERIFIED
+        // OTP accepted — transition to EMAIL_VERIFIED, then auto-provision
         application.status = SellerApplicationStatus.EMAIL_VERIFIED;
         application.otpHash = null;      // consumed; don't allow re-use
         application.otpAttempts = 0;
         await repo.save(application);
 
         Logger.info(
-            `Application ${String(application.id)} email verified for ${application.email}`,
+            `Application ${String(application.id)} email verified for ${application.email} — auto-provisioning`,
             loggerCtx,
         );
 
-        return this.toResult(application, null);
+        // Auto-provision in one transaction (ADR-008 §5)
+        const provisioned = await this.provisioningService.provisionFromApplication(ctx, application);
+
+        // Reload the updated application record
+        const updated = await repo.findOne({ where: { id: application.id as number } });
+
+        return this.toResult(
+            updated ?? application,
+            provisioned.channel.code,
+        );
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -298,11 +309,6 @@ export class SellerApplicationService {
             }),
         );
 
-        Logger.verbose(
-            `OTP issued for application ${String(saved.id)} (expires ${otpExpiresAt.toISOString()})`,
-            loggerCtx,
-        );
-
         // Dev-only safety net: also log to terminal so the flow can be tested
         // without an email transport. Never printed in production.
         if (process.env.APP_ENV === 'dev') {
@@ -390,16 +396,19 @@ export class SellerApplicationService {
 
     private toResult(
         application: SellerApplication,
-        otpExpiresAt: Date | null,
+        otpExpiresAtOrChannelCode: Date | string | null,
     ): ApplicationResult {
+        const channelCode = application.status === SellerApplicationStatus.PROVISIONED
+            ? (typeof otpExpiresAtOrChannelCode === 'string' ? otpExpiresAtOrChannelCode : null)
+            : null;
+        const otpExpiresAt = application.status === SellerApplicationStatus.PENDING_OTP
+            ? (otpExpiresAtOrChannelCode instanceof Date ? otpExpiresAtOrChannelCode : application.otpExpiresAt)
+            : null;
         return {
             applicationId: application.id,
             status: application.status,
-            provisionedChannelCode: null, // set after provisioning is wired (task 2.4)
-            otpExpiresAt:
-                application.status === SellerApplicationStatus.PENDING_OTP
-                    ? otpExpiresAt ?? application.otpExpiresAt
-                    : null,
+            provisionedChannelCode: channelCode,
+            otpExpiresAt,
         };
     }
 }

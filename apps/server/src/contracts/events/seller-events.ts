@@ -82,6 +82,27 @@ export class SellerApplicationOtpEvent extends VendureEvent {
 }
 
 /**
+ * Published after a seller application is successfully provisioned (ADR-008/009).
+ * Triggers the ops notification email (ADR-009) and any other post-provision hooks.
+ */
+export class SellerProvisionedEvent extends VendureEvent {
+    constructor(
+        public readonly ctx: RequestContext,
+        public readonly payload: {
+            readonly applicationId: string;
+            readonly sellerId: ID;
+            readonly sellerName: string;
+            readonly channelId: ID;
+            readonly channelCode: string;
+            readonly contactEmail: string;
+            readonly provisionedAt: Date;
+        },
+    ) {
+        super();
+    }
+}
+
+/**
  * Published when a portal administrator approves a seller.
  * Triggers the seller approval email flow.
  */
