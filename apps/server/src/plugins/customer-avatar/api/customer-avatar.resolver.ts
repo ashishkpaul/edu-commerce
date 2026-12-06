@@ -11,6 +11,7 @@ import {
     RequestContext,
     Transaction,
 } from '@vendure/core';
+import type { MutationSetCustomerAvatarArgs } from '../../../gql-generated.js';
 
 /**
  * Resolver for the `setCustomerAvatar` Shop API mutation.
@@ -40,7 +41,7 @@ export class CustomerAvatarResolver {
     @Allow(Permission.Authenticated)
     async setCustomerAvatar(
         @Ctx() ctx: RequestContext,
-        @Args() args: { file: any },
+        @Args() args: MutationSetCustomerAvatarArgs,
     ): Promise<Asset | undefined> {
         const userId = ctx.activeUserId;
         if (!userId) {

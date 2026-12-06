@@ -16,7 +16,8 @@
     "start": "vendure start all",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "typecheck:test": "tsc -p tsconfig.test.json --noEmit"
+    "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "codegen": "graphql-codegen --config codegen.ts"
   },
   "dependencies": {
     "@aws-sdk/client-ses": "^3.1185.0",
@@ -33,6 +34,9 @@
     "pg": "8.23.1"
   },
   "devDependencies": {
+    "@graphql-codegen/cli": "^8.0.0",
+    "@graphql-codegen/typescript": "^7.0.1",
+    "@graphql-codegen/typescript-resolvers": "^7.0.1",
     "@types/pg": "^8.23.1",
     "@vendure/cli": "3.8.2",
     "ts-node": "10.9.2",
