@@ -39,6 +39,23 @@ export class ContactTokenService {
         return crypto.createHash('sha256').update(material, 'utf8').digest('hex');
     }
 
+    hmacHash(rawToken: string, scopeSalt?: string): string {
+        const secret = this.getHmacSecret();
+        const material = scopeSalt ? `${scopeSalt}:${rawToken}` : rawToken;
+        return crypto.createHmac('sha256', secret).update(material, 'utf8').digest('hex');
+    }
+
+    private getHmacSecret(): string {
+        const configured = process.env.OTP_HMAC_SECRET || process.env.COOKIE_SECRET;
+        if (configured && configured.trim().length > 0) {
+            return configured;
+        }
+        if (process.env.APP_ENV === 'dev' || process.env.NODE_ENV === 'test' || process.env.VITEST) {
+            return 'dev-only-otp-hmac-secret-do-not-use-in-prod';
+        }
+        throw new Error('OTP_HMAC_SECRET or COOKIE_SECRET is required in production.');
+    }
+
     constantTimeHashEquals(expectedHash: string, candidateHash: string): boolean {
         const expectedBuf = Buffer.from(expectedHash, 'utf8');
         const candidateBuf = Buffer.from(candidateHash, 'utf8');

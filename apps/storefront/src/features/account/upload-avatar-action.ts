@@ -3,7 +3,9 @@
 import { cookies } from 'next/headers';
 
 const VENDURE_API_URL =
-    process.env.VENDURE_SHOP_API_URL || process.env.NEXT_PUBLIC_VENDURE_SHOP_API_URL;
+    process.env.VENDURE_SHOP_API_URL ||
+    process.env.NEXT_PUBLIC_VENDURE_SHOP_API_URL ||
+    'https://readonlydemo.vendure.io/shop-api';
 const VENDURE_CHANNEL_TOKEN_HEADER =
     process.env.VENDURE_CHANNEL_TOKEN_HEADER || 'vendure-token';
 const VENDURE_CHANNEL_TOKEN =

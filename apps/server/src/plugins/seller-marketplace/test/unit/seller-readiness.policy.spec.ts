@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { SellerStatus } from '../../catalogue/service-classification';
 import { SellerReadinessPolicy } from '../../onboarding/seller-readiness.policy';
+import { resolveSellerMarketplaceOptions } from '../../seller-marketplace.options';
 
 function makeSeller(overrides: Partial<Seller['customFields']> = {}): Seller {
     return new Seller({
@@ -22,7 +23,10 @@ function makeSeller(overrides: Partial<Seller['customFields']> = {}): Seller {
 }
 
 describe('SellerReadinessPolicy', () => {
-    const policy = new SellerReadinessPolicy();
+    const defaultPolicy = new SellerReadinessPolicy(resolveSellerMarketplaceOptions());
+    const phoneRequiredPolicy = new SellerReadinessPolicy(
+        resolveSellerMarketplaceOptions({ requirePhoneVerification: true }),
+    );
 
     it('blocks all capabilities until ACTIVE and contact verified', () => {
         const pending = makeSeller({
@@ -31,40 +35,62 @@ describe('SellerReadinessPolicy', () => {
             phoneVerified: true,
             livePaymentsEnabled: true,
         });
-        const view = policy.evaluate(pending);
+        const view = defaultPolicy.evaluate(pending);
         expect(view.canPublishListings).toBe(false);
         expect(view.canAcceptPostpaidEnquiries).toBe(false);
         expect(view.canAcceptPrepaidPayments).toBe(false);
         expect(view.canUseBbb).toBe(false);
     });
 
-    it('allows postpaid enquiries and listing publication when ACTIVE + contacts verified without payment credentials', () => {
-        const activeWithoutPayments = makeSeller({
+    it('allows ACTIVE email-verified sellers to publish listings and accept postpaid enquiries when phone verification is optional (ADR-008)', () => {
+        const autoProvisioned = makeSeller({
             status: SellerStatus.ACTIVE,
             emailVerified: true,
-            phoneVerified: true,
+            phoneVerified: false,
             testIntegrationVerified: false,
             livePaymentsEnabled: false,
         });
-        const view = policy.evaluate(activeWithoutPayments);
+        const view = defaultPolicy.evaluate(autoProvisioned);
         expect(view.canPublishListings).toBe(true);
         expect(view.canAcceptPostpaidEnquiries).toBe(true);
         expect(view.canUseBbb).toBe(true);
         expect(view.canAcceptPrepaidPayments).toBe(false);
     });
 
+    it('requires phoneVerified when requirePhoneVerification is enabled', () => {
+        const emailOnly = makeSeller({
+            status: SellerStatus.ACTIVE,
+            emailVerified: true,
+            phoneVerified: false,
+            livePaymentsEnabled: true,
+        });
+        const blocked = phoneRequiredPolicy.evaluate(emailOnly);
+        expect(blocked.canPublishListings).toBe(false);
+        expect(blocked.canAcceptPostpaidEnquiries).toBe(false);
+        expect(blocked.canAcceptPrepaidPayments).toBe(false);
+
+        const bothVerified = makeSeller({
+            status: SellerStatus.ACTIVE,
+            emailVerified: true,
+            phoneVerified: true,
+        });
+        const allowed = phoneRequiredPolicy.evaluate(bothVerified);
+        expect(allowed.canPublishListings).toBe(true);
+        expect(allowed.canAcceptPostpaidEnquiries).toBe(true);
+    });
+
     it('enables prepaid payments when ACTIVE + contacts verified + test or live payments ready', () => {
-        const testReady = policy.evaluate(
+        const testReady = defaultPolicy.evaluate(
             makeSeller({
                 status: SellerStatus.ACTIVE,
                 emailVerified: true,
-                phoneVerified: true,
+                phoneVerified: false,
                 testIntegrationVerified: true,
             }),
         );
         expect(testReady.canAcceptPrepaidPayments).toBe(true);
 
-        const suspended = policy.evaluate(
+        const suspended = defaultPolicy.evaluate(
             makeSeller({
                 status: SellerStatus.SUSPENDED,
                 emailVerified: true,

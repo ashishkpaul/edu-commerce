@@ -10,11 +10,19 @@ import { SellerApplicationStatus } from '../catalogue/service-classification';
  * and provision a Seller/Channel/Role/Administrator AFTER email OTP is confirmed.
  * No Vendure commerce entities are created until the application reaches PROVISIONED.
  *
- * Lifecycle: PENDING_OTP → EMAIL_VERIFIED → PROVISIONED
- *                       ↘ EXPIRED
+ * Lifecycle: PENDING_OTP → EMAIL_VERIFIED → PROVISIONING → PROVISIONED
+ *                       ↘ EXPIRED                        ↘ PROVISIONING_FAILED
  *                       ↘ REJECTED (admin action)
  */
 @Entity('seller_application')
+@Index(
+    'UQ_seller_application_active_email',
+    ['email'],
+    {
+        unique: true,
+        where: `"status" IN ('PENDING_OTP', 'EMAIL_VERIFIED', 'PROVISIONING', 'PROVISIONED')`,
+    },
+)
 export class SellerApplication extends VendureEntity {
     constructor(input?: DeepPartial<SellerApplication>) {
         super(input);
@@ -33,23 +41,28 @@ export class SellerApplication extends VendureEntity {
     @Column({ type: 'varchar', length: 32, nullable: true })
     phone: string | null;
 
-    /** bcrypt hash of the applicant's chosen dashboard password. */
-    @Column({ type: 'varchar', length: 255 })
-    passwordHash: string;
+    /** Legacy column; passwords are now collected at OTP verification time. */
+    @Column({ type: 'varchar', length: 255, nullable: true })
+    passwordHash: string | null;
+
+    /** HMAC-SHA256 hash of the opaque 256-bit public session token. */
+    @Index('IDX_seller_application_public_token_hash', { unique: true })
+    @Column({ type: 'varchar', length: 128, nullable: true })
+    publicTokenHash: string | null;
 
     // ── Email OTP fields ───────────────────────────────────────────────────
 
-    /** SHA-256 hash of the raw OTP. Never store the raw OTP. */
+    /** HMAC-SHA256 hash of the raw OTP. Never store the raw OTP. */
     @Column({ type: 'varchar', length: 128, nullable: true })
     otpHash: string | null;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     otpExpiresAt: Date | null;
 
     @Column({ type: 'int', default: 0 })
     otpAttempts: number;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     otpSentAt: Date | null;
 
     // ── Lifecycle ──────────────────────────────────────────────────────────
@@ -76,9 +89,9 @@ export class SellerApplication extends VendureEntity {
     @Column({ type: 'varchar', length: 255, nullable: true })
     rejectionReason: string | null;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     provisionedAt: Date | null;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     rejectedAt: Date | null;
 }

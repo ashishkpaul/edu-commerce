@@ -1,15 +1,15 @@
 import type {TadaDocumentNode} from 'gql.tada';
 import {print} from 'graphql';
+import {headers as nextHeaders} from 'next/headers';
 import {getAuthToken} from './auth-token';
 
-const VENDURE_API_URL = process.env.VENDURE_SHOP_API_URL || process.env.NEXT_PUBLIC_VENDURE_SHOP_API_URL;
+const VENDURE_API_URL =
+    process.env.VENDURE_SHOP_API_URL ||
+    process.env.NEXT_PUBLIC_VENDURE_SHOP_API_URL ||
+    'https://readonlydemo.vendure.io/shop-api';
 const VENDURE_CHANNEL_TOKEN = process.env.VENDURE_CHANNEL_TOKEN || process.env.NEXT_PUBLIC_VENDURE_CHANNEL_TOKEN || '__default_channel__';
 const VENDURE_AUTH_TOKEN_HEADER = process.env.VENDURE_AUTH_TOKEN_HEADER || 'vendure-auth-token';
 const VENDURE_CHANNEL_TOKEN_HEADER = process.env.VENDURE_CHANNEL_TOKEN_HEADER || 'vendure-token';
-
-if (!VENDURE_API_URL) {
-    throw new Error('VENDURE_SHOP_API_URL or NEXT_PUBLIC_VENDURE_SHOP_API_URL environment variable is not set');
-}
 
 interface VendureRequestOptions {
     token?: string;
@@ -31,6 +31,29 @@ interface VendureResponse<T> {
  */
 function extractAuthToken(headers: Headers): string | null {
     return headers.get(VENDURE_AUTH_TOKEN_HEADER);
+}
+
+/**
+ * Best-effort extraction of the end-user IP from incoming request headers so
+ * Vendure rate limits and captcha checks see the real client IP rather than the
+ * storefront container's egress address. No-op in build/`use cache` contexts.
+ */
+async function getForwardedClientIp(): Promise<string | undefined> {
+    try {
+        const incoming = await nextHeaders();
+        const cfIp = incoming.get('cf-connecting-ip')?.trim();
+        if (cfIp) return cfIp;
+        const xff = incoming.get('x-forwarded-for');
+        if (xff) {
+            const first = xff.split(',')[0]?.trim();
+            if (first) return first;
+        }
+        const realIp = incoming.get('x-real-ip')?.trim();
+        if (realIp) return realIp;
+    } catch {
+        // Not inside a dynamic request context (e.g. `use cache` or static build)
+    }
+    return undefined;
 }
 
 
@@ -121,9 +144,22 @@ export async function mutate<TResult, TVariables>(
         ? [variables?: TVariables, options?: VendureRequestOptions]
         : [variables: TVariables, options?: VendureRequestOptions]
 ): Promise<{ data: TResult; token?: string }> {
+    const clientIp = await getForwardedClientIp();
+    const mergedOptions: VendureRequestOptions | undefined = clientIp
+        ? {
+              ...options,
+              fetch: {
+                  ...options?.fetch,
+                  headers: {
+                      'X-Forwarded-For': clientIp,
+                      ...(options?.fetch?.headers as Record<string, string> | undefined),
+                  },
+              },
+          }
+        : options;
     // Mutations use the same underlying implementation as queries in GraphQL
     // @ts-expect-error - Complex conditional type inference, runtime behavior is correct
-    return query(document, variables, options);
+    return query(document, variables, mergedOptions);
 }
 
 /**
@@ -183,6 +219,11 @@ export async function mutateWithFile<TResult, TVariables>(
     formData.append('0', file);
 
     const headers = buildHeaders({channelToken}, authToken);
+    headers['Apollo-Require-Preflight'] = 'true';
+    const clientIp = await getForwardedClientIp();
+    if (clientIp) {
+        headers['X-Forwarded-For'] = clientIp;
+    }
     // Do NOT set Content-Type; the browser sets it with the boundary for FormData
 
     const response = await fetch(url.toString(), {

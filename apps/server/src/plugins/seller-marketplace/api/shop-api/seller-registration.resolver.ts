@@ -1,6 +1,6 @@
 import { Inject } from '@nestjs/common';
 import { Args, Mutation, Resolver } from '@nestjs/graphql';
-import { Allow, Ctx, Permission, RequestContext, Transaction } from '@vendure/core';
+import { Allow, Ctx, ForbiddenError, Permission, RequestContext, Transaction } from '@vendure/core';
 
 import { SELLER_MARKETPLACE_PLUGIN_OPTIONS } from '../../constants';
 import { MarketplaceRateLimitGuard } from '../../guards/marketplace-rate-limit.guard';
@@ -24,15 +24,26 @@ export class SellerRegistrationResolver {
     ) {}
 
     @Mutation()
+    @Transaction()
     @Allow(Permission.Public)
     async registerMarketplaceSeller(
         @Ctx() ctx: RequestContext,
         @Args('input') input: RegisterMarketplaceSellerInput,
     ) {
-        const rateKey = `${ctx.req?.ip ?? 'unknown'}:${input.emailAddress.trim().toLowerCase()}`;
+        if (!this.options.enableLegacySellerRegistration || !this.options.enableSelfRegistration) {
+            throw new ForbiddenError();
+        }
+
+        const ip = ctx.req?.ip ?? 'unknown';
+        const email = input.emailAddress.trim().toLowerCase();
         this.rateLimitGuard.assertAllowed(
-            'seller-registration',
-            rateKey,
+            'seller-registration:ip',
+            ip,
+            this.options.rateLimits.sellerRegistration,
+        );
+        this.rateLimitGuard.assertAllowed(
+            'seller-registration:email',
+            email,
             this.options.rateLimits.sellerRegistration,
         );
 
@@ -54,6 +65,10 @@ export class SellerRegistrationResolver {
         @Ctx() ctx: RequestContext,
         @Args('token') token: string,
     ) {
+        if (!this.options.enableLegacySellerRegistration) {
+            throw new ForbiddenError();
+        }
+
         this.rateLimitGuard.assertAllowed(
             'seller-email-verify',
             ctx.req?.ip ?? 'unknown',

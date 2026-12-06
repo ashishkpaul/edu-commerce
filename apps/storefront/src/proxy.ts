@@ -8,4 +8,8 @@ export function proxy(request: NextRequest) {
     return middleware(request);
 }
 
-export const config = {matcher: ['/((?!api|_next|_vercel|.*\\..*).*)']};
+export const config = {
+    matcher: [
+        '/((?!api|shop-api|admin-api|dashboard|assets|mailbox|graphiql|health|\\.well-known|_next|_vercel|.*\\..*).*)',
+    ],
+};

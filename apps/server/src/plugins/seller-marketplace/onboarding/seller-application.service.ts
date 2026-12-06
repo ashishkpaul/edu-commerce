@@ -1,13 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+    ConfigService,
     EventBus,
-    ID,
+    ForbiddenError,
+    Logger,
     RequestContext,
     TransactionalConnection,
     UserInputError,
-    Logger,
 } from '@vendure/core';
-import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 
 import { SellerApplicationStatus } from '../catalogue/service-classification';
 import { SELLER_MARKETPLACE_PLUGIN_OPTIONS } from '../constants';
@@ -16,6 +17,7 @@ import { MarketplaceRateLimitGuard } from '../guards/marketplace-rate-limit.guar
 import { ResolvedSellerMarketplacePluginOptions } from '../seller-marketplace.options';
 import { ContactTokenService } from './contact-token.service';
 import { SellerApplicationOtpEvent } from '../../../contracts/events/seller-events';
+import { encryptVerificationToken } from '../../../email/configuration/email.token-encryption';
 import { SellerProvisioningService } from './seller-provisioning.service';
 
 const loggerCtx = 'SellerApplicationService';
@@ -25,17 +27,59 @@ const OTP_LENGTH = 6;
 const OTP_DEFAULT_TTL_MINUTES = 10;
 const OTP_MAX_ATTEMPTS = 5;
 const OTP_RESEND_COOLDOWN_SECONDS = 60;
+const CAPTCHA_TIMEOUT_MS = 5000;
+
+const DISPOSABLE_DOMAINS = new Set([
+    'mailinator.com',
+    'guerrillamail.com',
+    'tempmail.com',
+    'temp-mail.org',
+    'throwam.com',
+    '10minutemail.com',
+    '10minutemail.net',
+    'trashmail.com',
+    'trashmail.net',
+    'yopmail.com',
+    'yopmail.fr',
+    'sharklasers.com',
+    'guerrillamailblock.com',
+    'grr.la',
+    'guerrillamail.info',
+    'guerrillamail.biz',
+    'guerrillamail.de',
+    'guerrillamail.net',
+    'guerrillamail.org',
+    'spam4.me',
+    'maildrop.cc',
+    'dispostable.com',
+    'fakeinbox.com',
+    'mailnull.com',
+    'spamgourmet.com',
+    'spamgourmet.net',
+    'spamgourmet.org',
+    'mintemail.com',
+    'filzmail.com',
+    'discard.email',
+    'spamhere.eu',
+    'binkmail.com',
+    'bobmail.info',
+    'getnada.com',
+    'mohmal.com',
+    'tempmailo.com',
+    'burnermail.io',
+    'mailnesia.com',
+]);
 
 export interface StartApplicationInput {
     businessName: string;
     emailAddress: string;
     phone?: string;
-    password: string;
     captchaToken: string;
 }
 
 export interface ApplicationResult {
-    applicationId: ID;
+    applicationId: string | number;
+    publicToken: string | null;
     status: SellerApplicationStatus;
     provisionedChannelCode: string | null;
     otpExpiresAt: Date | null;
@@ -45,6 +89,7 @@ export interface ApplicationResult {
 export class SellerApplicationService {
     constructor(
         private readonly connection: TransactionalConnection,
+        private readonly configService: ConfigService,
         private readonly tokenService: ContactTokenService,
         private readonly rateLimitGuard: MarketplaceRateLimitGuard,
         private readonly eventBus: EventBus,
@@ -61,62 +106,109 @@ export class SellerApplicationService {
         ctx: RequestContext,
         input: StartApplicationInput,
     ): Promise<ApplicationResult> {
-        const ip = ctx.req?.ip ?? 'unknown';
-        const email = input.emailAddress.trim().toLowerCase();
+        if (!this.options.enableSellerApplications) {
+            throw new ForbiddenError();
+        }
 
-        // 1. Rate limit: per-IP and per-email
+        const ip = ctx.req?.ip ?? 'unknown';
+        const businessName = input.businessName.trim();
+        const email = input.emailAddress.trim().toLowerCase();
+        const phone = input.phone?.trim() || null;
+
+        if (businessName.length < 2) {
+            throw new UserInputError('Business name must be at least 2 characters.');
+        }
+
+        // 1. Rate limit: separate per-IP and per-email buckets
         this.rateLimitGuard.assertAllowed(
-            'seller-application-start',
-            `${ip}:${email}`,
+            'seller-application-start:ip',
+            ip,
+            this.options.rateLimits.sellerRegistration,
+        );
+        this.rateLimitGuard.assertAllowed(
+            'seller-application-start:email',
+            email,
             this.options.rateLimits.sellerRegistration,
         );
 
         // 2. reCAPTCHA v3 — verify server-side before any DB work
-        await this.verifyCaptcha(input.captchaToken);
+        await this.verifyCaptcha(input.captchaToken, ip);
 
         // 3. Disposable domain blocklist
         this.assertNotDisposableDomain(email);
 
-        const repo = this.connection.getRepository(ctx, SellerApplication);
+        const repo = this.connection.rawConnection.getRepository(SellerApplication);
 
-        // 4. Check for an existing active (non-expired/rejected) application
+        // 4. Generate a fresh opaque 256-bit public session token for every start
+        const rawPublicToken = this.tokenService.generateOpaqueToken(32);
+        const publicTokenHash = this.tokenService.hmacHash(rawPublicToken, 'PUBLIC_TOKEN');
+
+        // 5. Check for an existing active application
         const existing = await repo.findOne({
             where: [
                 { email, status: SellerApplicationStatus.PENDING_OTP },
                 { email, status: SellerApplicationStatus.EMAIL_VERIFIED },
+                { email, status: SellerApplicationStatus.PROVISIONING },
                 { email, status: SellerApplicationStatus.PROVISIONED },
+                { email, status: SellerApplicationStatus.PROVISIONING_FAILED },
             ],
         });
+
         if (existing) {
             if (existing.status === SellerApplicationStatus.PROVISIONED) {
                 throw new UserInputError(
                     'An account with this email address already exists.',
                 );
             }
-            // Re-use the existing application and re-send OTP
-            return this.issueOtpAndSave(ctx, existing);
+            if (
+                existing.status === SellerApplicationStatus.PROVISIONING ||
+                existing.status === SellerApplicationStatus.EMAIL_VERIFIED
+            ) {
+                throw new UserInputError(
+                    'This application is already verified and being activated. Please wait a moment.',
+                );
+            }
+
+            // Overwrite applicant metadata & rotate session token on reuse (blocks pre-hijack)
+            existing.businessName = businessName;
+            existing.phone = phone;
+            existing.passwordHash = null;
+            existing.publicTokenHash = publicTokenHash;
+            existing.rejectionReason = null;
+            const savedExisting = await repo.save(existing);
+            return this.issueOtpAndSave(ctx, savedExisting, rawPublicToken);
         }
 
-        // 5. Hash password
-        const passwordHash = await bcrypt.hash(input.password, 12);
-
-        // 6. Create application
+        // 6. Create application without storing any password
         const application = repo.create({
-            businessName: input.businessName,
+            businessName,
             email,
-            phone: input.phone ?? null,
-            passwordHash,
+            phone,
+            passwordHash: null,
+            publicTokenHash,
             status: SellerApplicationStatus.PENDING_OTP,
             otpAttempts: 0,
         });
-        const saved = await repo.save(application);
+
+        let saved: SellerApplication;
+        try {
+            saved = await repo.save(application);
+        } catch (err) {
+            const code = (err as { code?: string })?.code;
+            if (code === '23505' || code === 'SQLITE_CONSTRAINT_UNIQUE' || code === 'SQLITE_CONSTRAINT') {
+                throw new UserInputError(
+                    'An active application with this email already exists. Please check your inbox or try again shortly.',
+                );
+            }
+            throw err;
+        }
 
         Logger.info(
             `New seller application ${String(saved.id)} for ${email}`,
             loggerCtx,
         );
 
-        return this.issueOtpAndSave(ctx, saved);
+        return this.issueOtpAndSave(ctx, saved, rawPublicToken);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -126,88 +218,202 @@ export class SellerApplicationService {
     async verifyOtp(
         ctx: RequestContext,
         code: string,
-        applicationId: ID,
+        publicToken: string,
+        password: string,
     ): Promise<ApplicationResult> {
+        if (!this.options.enableSellerApplications) {
+            throw new ForbiddenError();
+        }
+
         const ip = ctx.req?.ip ?? 'unknown';
+        const trimmedToken = publicToken?.trim();
+        if (!trimmedToken) {
+            throw new UserInputError('Application session is invalid or has expired.');
+        }
 
-        this.rateLimitGuard.assertAllowed(
-            'seller-application-verify',
-            `${ip}:${String(applicationId)}`,
+        const publicTokenHash = this.tokenService.hmacHash(trimmedToken, 'PUBLIC_TOKEN');
+
+        // Separate per-IP and per-token buckets
+        const otpRule =
             this.options.rateLimits.otpAttempt ??
-                this.options.rateLimits.verificationInitiation,
+            this.options.rateLimits.verificationInitiation;
+        this.rateLimitGuard.assertAllowed('seller-application-verify:ip', ip, otpRule);
+        this.rateLimitGuard.assertAllowed(
+            'seller-application-verify:token',
+            publicTokenHash,
+            otpRule,
         );
 
-        const repo = this.connection.getRepository(ctx, SellerApplication);
-        const application = await repo.findOne({
-            where: { id: applicationId as number },
-        });
+        // Enforce server-side password policy before mutating OTP state
+        await this.assertValidPassword(ctx, password);
 
-        if (!application) {
-            throw new UserInputError('Application not found.');
-        }
-        if (application.status === SellerApplicationStatus.PROVISIONED) {
-            throw new UserInputError('This application has already been provisioned.');
-        }
-        if (application.status === SellerApplicationStatus.EXPIRED) {
-            throw new UserInputError('This application has expired. Please start a new application.');
-        }
-        if (application.status === SellerApplicationStatus.REJECTED) {
-            throw new UserInputError('This application has been rejected.');
-        }
-        if (!application.otpHash || !application.otpExpiresAt) {
-            throw new UserInputError('No OTP has been issued for this application.');
-        }
-        if (application.otpExpiresAt < new Date()) {
-            application.status = SellerApplicationStatus.EXPIRED;
-            await repo.save(application);
-            throw new UserInputError('The OTP has expired. Please request a new one.');
-        }
-        if (application.otpAttempts >= OTP_MAX_ATTEMPTS) {
-            throw new UserInputError(
-                'Maximum OTP attempts reached. Please request a new code.',
-            );
-        }
+        const maxAttempts = this.options.otpMaxAttempts ?? OTP_MAX_ATTEMPTS;
 
-        // Verify: hash the submitted code and compare
-        const submittedHash = this.tokenService.hashToken(
-            code.trim(),
-            `${String(applicationId)}:EMAIL_OTP`,
-        );
-        const valid = this.tokenService.constantTimeHashEquals(
-            application.otpHash,
-            submittedHash,
-        );
+        type ClaimOutcome =
+            | { ok: true; application: SellerApplication }
+            | { ok: false; error: string };
 
-        if (!valid) {
-            application.otpAttempts += 1;
-            await repo.save(application);
-            const remaining = OTP_MAX_ATTEMPTS - application.otpAttempts;
-            throw new UserInputError(
-                `Invalid OTP. ${remaining} attempt(s) remaining.`,
-            );
+        // Executed on rawConnection so attempt increments, burn, and EXPIRED transitions
+        // commit independently and are never rolled back when throwing UserInputError.
+        const outcome: ClaimOutcome =
+            await this.connection.rawConnection.transaction(async manager => {
+                const appRepo = manager.getRepository(SellerApplication);
+                const application = await appRepo.findOne({
+                    where: { publicTokenHash },
+                });
+
+                if (!application) {
+                    return {
+                        ok: false,
+                        error: 'Application session not found. Please start a new application.',
+                    };
+                }
+                if (application.status === SellerApplicationStatus.PROVISIONED) {
+                    return {
+                        ok: false,
+                        error: 'This application has already been provisioned.',
+                    };
+                }
+                if (application.status === SellerApplicationStatus.PROVISIONING) {
+                    return {
+                        ok: false,
+                        error: 'Account setup is already in progress. Please wait a moment.',
+                    };
+                }
+                if (application.status === SellerApplicationStatus.EXPIRED) {
+                    return {
+                        ok: false,
+                        error: 'This application has expired. Please start a new application.',
+                    };
+                }
+                if (application.status === SellerApplicationStatus.REJECTED) {
+                    return {
+                        ok: false,
+                        error: 'This application has been rejected.',
+                    };
+                }
+                if (!application.otpHash || !application.otpExpiresAt) {
+                    return {
+                        ok: false,
+                        error: 'No active OTP found for this application. Please request a new code.',
+                    };
+                }
+
+                const now = new Date();
+                if (application.otpExpiresAt.getTime() < now.getTime()) {
+                    await appRepo.update(
+                        {
+                            id: application.id as number,
+                            status: SellerApplicationStatus.PENDING_OTP,
+                        },
+                        {
+                            status: SellerApplicationStatus.EXPIRED,
+                            otpHash: null,
+                        },
+                    );
+                    return {
+                        ok: false,
+                        error: 'The OTP has expired. Please request a new code.',
+                    };
+                }
+
+                if (application.otpAttempts >= maxAttempts) {
+                    await appRepo.update(
+                        { id: application.id as number },
+                        { otpHash: null },
+                    );
+                    return {
+                        ok: false,
+                        error: 'Maximum OTP attempts reached. Please request a new code.',
+                    };
+                }
+
+                const submittedHash = this.tokenService.hmacHash(
+                    code.trim(),
+                    `${String(application.id)}:EMAIL_OTP`,
+                );
+                const valid = this.tokenService.constantTimeHashEquals(
+                    application.otpHash,
+                    submittedHash,
+                );
+
+                if (!valid) {
+                    const nextAttempts = application.otpAttempts + 1;
+                    const burned = nextAttempts >= maxAttempts;
+                    const upd = await appRepo
+                        .createQueryBuilder()
+                        .update(SellerApplication)
+                        .set({
+                            otpAttempts: () => '"otpAttempts" + 1',
+                            ...(burned ? { otpHash: null } : {}),
+                        })
+                        .where('id = :id', { id: application.id })
+                        .andWhere('status = :status', {
+                            status: SellerApplicationStatus.PENDING_OTP,
+                        })
+                        .andWhere('otpAttempts < :max', { max: maxAttempts })
+                        .execute();
+
+                    if (!upd.affected) {
+                        return {
+                            ok: false,
+                            error: 'Maximum OTP attempts reached. Please request a new code.',
+                        };
+                    }
+
+                    const remaining = Math.max(0, maxAttempts - nextAttempts);
+                    return {
+                        ok: false,
+                        error: burned
+                            ? 'Maximum OTP attempts reached. Please request a new code.'
+                            : `Invalid OTP. ${remaining} attempt(s) remaining.`,
+                    };
+                }
+
+                // Atomic single-use OTP claim & transition to PROVISIONING
+                const claim = await appRepo.update(
+                    {
+                        id: application.id as number,
+                        status: SellerApplicationStatus.PENDING_OTP,
+                        otpHash: application.otpHash,
+                    },
+                    {
+                        status: SellerApplicationStatus.PROVISIONING,
+                        otpHash: null,
+                        otpAttempts: 0,
+                    },
+                );
+
+                if (!claim.affected) {
+                    return {
+                        ok: false,
+                        error: 'Verification code is no longer valid. Please request a new code.',
+                    };
+                }
+
+                application.status = SellerApplicationStatus.PROVISIONING;
+                application.otpHash = null;
+                application.otpAttempts = 0;
+
+                return { ok: true, application };
+            });
+
+        if (!outcome.ok) {
+            throw new UserInputError(outcome.error);
         }
-
-        // OTP accepted — transition to EMAIL_VERIFIED, then auto-provision
-        application.status = SellerApplicationStatus.EMAIL_VERIFIED;
-        application.otpHash = null;      // consumed; don't allow re-use
-        application.otpAttempts = 0;
-        await repo.save(application);
 
         Logger.info(
-            `Application ${String(application.id)} email verified for ${application.email} — auto-provisioning`,
+            `Application ${String(outcome.application.id)} email verified for ${outcome.application.email} — auto-provisioning`,
             loggerCtx,
         );
 
-        // Auto-provision in one transaction (ADR-008 §5)
-        const provisioned = await this.provisioningService.provisionFromApplication(ctx, application);
-
-        // Reload the updated application record
-        const updated = await repo.findOne({ where: { id: application.id as number } });
-
-        return this.toResult(
-            updated ?? application,
-            provisioned.channel.code,
+        const provisioned = await this.provisioningService.provisionFromApplication(
+            ctx,
+            outcome.application,
+            password,
         );
+
+        return this.toResult(provisioned.application, provisioned.channel.code, null);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -216,53 +422,76 @@ export class SellerApplicationService {
 
     async resendOtp(
         ctx: RequestContext,
-        applicationId: ID,
+        publicToken: string,
     ): Promise<ApplicationResult> {
+        if (!this.options.enableSellerApplications) {
+            throw new ForbiddenError();
+        }
+
         const ip = ctx.req?.ip ?? 'unknown';
+        const trimmedToken = publicToken?.trim();
+        if (!trimmedToken) {
+            throw new UserInputError('Application session is invalid or has expired.');
+        }
+
+        const publicTokenHash = this.tokenService.hmacHash(trimmedToken, 'PUBLIC_TOKEN');
 
         this.rateLimitGuard.assertAllowed(
-            'seller-application-resend',
-            `${ip}:${String(applicationId)}`,
+            'seller-application-resend:ip',
+            ip,
+            this.options.rateLimits.verificationInitiation,
+        );
+        this.rateLimitGuard.assertAllowed(
+            'seller-application-resend:token',
+            publicTokenHash,
             this.options.rateLimits.verificationInitiation,
         );
 
-        const repo = this.connection.getRepository(ctx, SellerApplication);
+        const repo = this.connection.rawConnection.getRepository(SellerApplication);
         const application = await repo.findOne({
-            where: { id: applicationId as number },
+            where: { publicTokenHash },
         });
-        if (!application || application.status !== SellerApplicationStatus.PENDING_OTP) {
+        if (
+            !application ||
+            (application.status !== SellerApplicationStatus.PENDING_OTP &&
+                application.status !== SellerApplicationStatus.EXPIRED)
+        ) {
             throw new UserInputError('No pending application found.');
         }
 
-        // Enforce resend cooldown
+        const cooldownSeconds =
+            this.options.otpResendCooldownSeconds ?? OTP_RESEND_COOLDOWN_SECONDS;
         if (application.otpSentAt) {
             const secondsSinceSent =
                 (Date.now() - application.otpSentAt.getTime()) / 1000;
-            if (secondsSinceSent < OTP_RESEND_COOLDOWN_SECONDS) {
-                const wait = Math.ceil(OTP_RESEND_COOLDOWN_SECONDS - secondsSinceSent);
+            if (secondsSinceSent < cooldownSeconds) {
+                const wait = Math.ceil(cooldownSeconds - secondsSinceSent);
                 throw new UserInputError(
                     `Please wait ${wait} seconds before requesting a new code.`,
                 );
             }
         }
 
-        return this.issueOtpAndSave(ctx, application);
+        return this.issueOtpAndSave(ctx, application, null);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // sellerApplicationStatus (query — authenticated by session cookie)
+    // sellerApplicationStatus (authenticated via opaque publicToken)
     // ─────────────────────────────────────────────────────────────────────────
 
     async getStatus(
-        ctx: RequestContext,
-        applicationId: ID,
+        _ctx: RequestContext,
+        publicToken: string,
     ): Promise<ApplicationResult | null> {
-        const repo = this.connection.getRepository(ctx, SellerApplication);
+        const trimmedToken = publicToken?.trim();
+        if (!trimmedToken) return null;
+        const publicTokenHash = this.tokenService.hmacHash(trimmedToken, 'PUBLIC_TOKEN');
+        const repo = this.connection.rawConnection.getRepository(SellerApplication);
         const application = await repo.findOne({
-            where: { id: applicationId as number },
+            where: { publicTokenHash },
         });
         if (!application) return null;
-        return this.toResult(application, null);
+        return this.toResult(application, null, null);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -272,12 +501,13 @@ export class SellerApplicationService {
     private async issueOtpAndSave(
         ctx: RequestContext,
         application: SellerApplication,
+        publicTokenToReturn: string | null,
     ): Promise<ApplicationResult> {
         const rawOtp = this.generateNumericOtp(OTP_LENGTH);
         const scopeSalt = `${String(application.id)}:EMAIL_OTP`;
-        const otpHash = this.tokenService.hashToken(rawOtp, scopeSalt);
-        const ttl = this.options.emailVerificationTtlMinutes ?? OTP_DEFAULT_TTL_MINUTES;
-        const otpExpiresAt = new Date(Date.now() + ttl * 60 * 1000);
+        const otpHash = this.tokenService.hmacHash(rawOtp, scopeSalt);
+        const ttlMinutes = this.options.otpTtlMinutes ?? OTP_DEFAULT_TTL_MINUTES;
+        const otpExpiresAt = new Date(Date.now() + ttlMinutes * 60 * 1000);
 
         application.otpHash = otpHash;
         application.otpExpiresAt = otpExpiresAt;
@@ -285,32 +515,27 @@ export class SellerApplicationService {
         application.otpSentAt = new Date();
         application.status = SellerApplicationStatus.PENDING_OTP;
 
-        const repo = this.connection.getRepository(ctx, SellerApplication);
+        const repo = this.connection.rawConnection.getRepository(SellerApplication);
         const saved = await repo.save(application);
 
-        // Emit the OTP for the email worker to send.
-        // The raw OTP is passed only here and must only appear in the email body.
         Logger.verbose(
             `OTP issued for application ${String(saved.id)} (expires ${otpExpiresAt.toISOString()})`,
             loggerCtx,
         );
 
-        // Emit the OTP event — the email handler picks it up via EventBus → JobQueue → worker.
-        // The raw OTP only lives in this event payload; it is never stored in plaintext.
+        const encryptedOtp = await encryptVerificationToken(rawOtp);
         const storefrontUrl = process.env.STOREFRONT_URL ?? 'https://storefront.saa9vi.com';
         this.eventBus.publish(
             new SellerApplicationOtpEvent(ctx, {
                 applicationId: String(saved.id),
                 businessName: saved.businessName,
                 recipientEmail: saved.email,
-                rawOtp,
+                encryptedOtp,
                 expiresAt: otpExpiresAt,
                 storefrontUrl,
             }),
         );
 
-        // Dev-only safety net: also log to terminal so the flow can be tested
-        // without an email transport. Never printed in production.
         if (process.env.APP_ENV === 'dev') {
             Logger.warn(
                 `[DEV ONLY] Application ${String(saved.id)} OTP: ${rawOtp}`,
@@ -318,18 +543,37 @@ export class SellerApplicationService {
             );
         }
 
-        return this.toResult(saved, otpExpiresAt);
+        return this.toResult(saved, otpExpiresAt, publicTokenToReturn);
+    }
+
+    private async assertValidPassword(
+        ctx: RequestContext,
+        password: string,
+    ): Promise<void> {
+        if (!password || password.length < 8) {
+            throw new UserInputError(
+                'Password must be at least 8 characters long and include a letter and a number.',
+            );
+        }
+        const strategy = this.configService?.authOptions?.passwordValidationStrategy;
+        if (strategy) {
+            const result = await strategy.validate(ctx, password);
+            if (result !== true) {
+                throw new UserInputError(
+                    typeof result === 'string' && result.trim()
+                        ? result
+                        : 'Password does not meet security requirements.',
+                );
+            }
+        }
     }
 
     private generateNumericOtp(length: number): string {
-        let otp = '';
-        for (let i = 0; i < length; i++) {
-            otp += Math.floor(Math.random() * 10).toString();
-        }
-        return otp;
+        const max = 10 ** length;
+        return crypto.randomInt(0, max).toString().padStart(length, '0');
     }
 
-    private async verifyCaptcha(token: string): Promise<void> {
+    private async verifyCaptcha(token: string, remoteIp: string): Promise<void> {
         const secretKey = process.env.RECAPTCHA_SECRET_KEY;
         if (!secretKey) {
             if (process.env.APP_ENV === 'dev') {
@@ -339,15 +583,38 @@ export class SellerApplicationService {
                 );
                 return;
             }
-            throw new Error('RECAPTCHA_SECRET_KEY is required in production.');
+            Logger.error('RECAPTCHA_SECRET_KEY is not configured in production', loggerCtx);
+            throw new UserInputError(
+                'Security verification is temporarily unavailable. Please try again later.',
+            );
         }
 
-        const url = `https://www.google.com/recaptcha/api/siteverify?secret=${secretKey}&response=${token}`;
-        let data: { success: boolean; score?: number; 'error-codes'?: string[] };
+        const body = new URLSearchParams({
+            secret: secretKey,
+            response: token,
+        });
+        if (remoteIp && remoteIp !== 'unknown') {
+            body.set('remoteip', remoteIp);
+        }
+
+        let data: {
+            success: boolean;
+            score?: number;
+            action?: string;
+            hostname?: string;
+            'error-codes'?: string[];
+        };
         try {
-            const res = await fetch(url, { method: 'POST' });
-            data = await res.json() as typeof data;
-        } catch (err) {
+            const res = await fetch('https://www.google.com/recaptcha/api/siteverify', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                },
+                body: body.toString(),
+                signal: AbortSignal.timeout(CAPTCHA_TIMEOUT_MS),
+            });
+            data = (await res.json()) as typeof data;
+        } catch {
             throw new UserInputError('Could not verify captcha. Please try again.');
         }
 
@@ -359,7 +626,24 @@ export class SellerApplicationService {
             throw new UserInputError('Captcha verification failed. Please try again.');
         }
 
-        const minScore = 0.5;
+        if (data.action && data.action !== 'seller_register') {
+            Logger.warn(`reCAPTCHA action mismatch: ${data.action}`, loggerCtx);
+            throw new UserInputError('Captcha verification failed. Please try again.');
+        }
+
+        const allowedHostnames = process.env.RECAPTCHA_ALLOWED_HOSTNAMES
+            ?.split(',')
+            .map(h => h.trim().toLowerCase())
+            .filter(Boolean);
+        if (
+            allowedHostnames?.length &&
+            (!data.hostname || !allowedHostnames.includes(data.hostname.toLowerCase()))
+        ) {
+            Logger.warn(`reCAPTCHA hostname mismatch: ${data.hostname ?? 'none'}`, loggerCtx);
+            throw new UserInputError('Captcha verification failed. Please try again.');
+        }
+
+        const minScore = this.options.recaptchaMinScore ?? 0.5;
         if (data.score !== undefined && data.score < minScore) {
             Logger.warn(
                 `reCAPTCHA score ${data.score} below threshold ${minScore}`,
@@ -373,20 +657,6 @@ export class SellerApplicationService {
         const domain = email.split('@')[1]?.toLowerCase();
         if (!domain) throw new UserInputError('Invalid email address.');
 
-        // Maintained blocklist — extend as needed.
-        const DISPOSABLE_DOMAINS = new Set([
-            'mailinator.com', 'guerrillamail.com', 'tempmail.com',
-            'throwam.com', '10minutemail.com', 'trashmail.com',
-            'yopmail.com', 'sharklasers.com', 'guerrillamailblock.com',
-            'grr.la', 'guerrillamail.info', 'guerrillamail.biz',
-            'guerrillamail.de', 'guerrillamail.net', 'guerrillamail.org',
-            'spam4.me', 'maildrop.cc', 'dispostable.com',
-            'fakeinbox.com', 'mailnull.com', 'spamgourmet.com',
-            'spamgourmet.net', 'spamgourmet.org', 'spamgourmet.com',
-            'mintemail.com', 'filzmail.com', 'discard.email',
-            'spamhere.eu', 'binkmail.com', 'bobmail.info',
-        ]);
-
         if (DISPOSABLE_DOMAINS.has(domain)) {
             throw new UserInputError(
                 'Registration is not allowed from disposable email addresses.',
@@ -397,15 +667,23 @@ export class SellerApplicationService {
     private toResult(
         application: SellerApplication,
         otpExpiresAtOrChannelCode: Date | string | null,
+        publicToken: string | null,
     ): ApplicationResult {
-        const channelCode = application.status === SellerApplicationStatus.PROVISIONED
-            ? (typeof otpExpiresAtOrChannelCode === 'string' ? otpExpiresAtOrChannelCode : null)
-            : null;
-        const otpExpiresAt = application.status === SellerApplicationStatus.PENDING_OTP
-            ? (otpExpiresAtOrChannelCode instanceof Date ? otpExpiresAtOrChannelCode : application.otpExpiresAt)
-            : null;
+        const channelCode =
+            application.status === SellerApplicationStatus.PROVISIONED
+                ? typeof otpExpiresAtOrChannelCode === 'string'
+                    ? otpExpiresAtOrChannelCode
+                    : null
+                : null;
+        const otpExpiresAt =
+            application.status === SellerApplicationStatus.PENDING_OTP
+                ? otpExpiresAtOrChannelCode instanceof Date
+                    ? otpExpiresAtOrChannelCode
+                    : application.otpExpiresAt
+                : null;
         return {
             applicationId: application.id,
+            publicToken,
             status: application.status,
             provisionedChannelCode: channelCode,
             otpExpiresAt,

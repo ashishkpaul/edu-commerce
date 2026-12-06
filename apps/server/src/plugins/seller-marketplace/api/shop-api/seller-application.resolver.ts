@@ -1,5 +1,5 @@
 import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
-import { Allow, Ctx, Permission, RequestContext, Transaction } from '@vendure/core';
+import { Allow, Ctx, Permission, RequestContext } from '@vendure/core';
 
 import {
     SellerApplicationService,
@@ -9,11 +9,9 @@ import {
 /**
  * Shop API resolver for the Phase 2 seller onboarding flow (ADR-008).
  *
- * Session cookie tracks the applicationId so the caller doesn't need to
- * supply it on every mutation — the resolver reads it from the session.
- * For the initial implementation, the applicationId is returned in the
- * result and must be supplied by the storefront via a session-storage
- * mechanism until full session wiring is added.
+ * Callers authenticate subsequent verify/resend/status operations using the
+ * high-entropy `publicToken` returned once by `startSellerApplication` and
+ * held in an httpOnly cookie by the storefront.
  */
 @Resolver()
 export class SellerApplicationResolver {
@@ -22,7 +20,6 @@ export class SellerApplicationResolver {
     ) {}
 
     @Mutation()
-    @Transaction()
     @Allow(Permission.Public)
     async startSellerApplication(
         @Ctx() ctx: RequestContext,
@@ -32,38 +29,36 @@ export class SellerApplicationResolver {
             businessName: input.businessName,
             emailAddress: input.emailAddress,
             phone: input.phone,
-            password: input.password,
             captchaToken: input.captchaToken,
         });
     }
 
     @Mutation()
-    @Transaction()
     @Allow(Permission.Public)
     async verifySellerApplicationOtp(
         @Ctx() ctx: RequestContext,
         @Args('code') code: string,
-        @Args('applicationId') applicationId: string,
+        @Args('publicToken') publicToken: string,
+        @Args('password') password: string,
     ) {
-        return this.applicationService.verifyOtp(ctx, code, applicationId);
+        return this.applicationService.verifyOtp(ctx, code, publicToken, password);
     }
 
     @Mutation()
-    @Transaction()
     @Allow(Permission.Public)
     async resendSellerApplicationOtp(
         @Ctx() ctx: RequestContext,
-        @Args('applicationId') applicationId: string,
+        @Args('publicToken') publicToken: string,
     ) {
-        return this.applicationService.resendOtp(ctx, applicationId);
+        return this.applicationService.resendOtp(ctx, publicToken);
     }
 
     @Query()
     @Allow(Permission.Public)
     async sellerApplicationStatus(
         @Ctx() ctx: RequestContext,
-        @Args('applicationId') applicationId: string,
+        @Args('publicToken') publicToken: string,
     ) {
-        return this.applicationService.getStatus(ctx, applicationId);
+        return this.applicationService.getStatus(ctx, publicToken);
     }
 }

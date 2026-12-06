@@ -9,7 +9,7 @@ import { createEmailHandlers } from './email.handlers';
 import { EmailOptions, EmailTransportOptions } from './email.options';
 
 const IS_DEV = process.env.APP_ENV === 'dev';
-const serverPort = +process.env.PORT || +process.env.VENDURE_SERVER_PORT || 3000;
+const serverPort = +process.env.VENDURE_SERVER_PORT || +process.env.PORT || 3000;
 
 /**
  * Reads email configuration from environment variables.

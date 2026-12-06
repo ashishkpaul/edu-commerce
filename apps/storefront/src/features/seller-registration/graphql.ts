@@ -4,6 +4,7 @@ import type { TadaDocumentNode } from 'gql.tada';
 export interface StartSellerApplicationResult {
     startSellerApplication: {
         applicationId: string;
+        publicToken: string | null;
         status: string;
         otpExpiresAt: string | null;
         provisionedChannelCode: string | null;
@@ -31,6 +32,7 @@ export const StartSellerApplicationMutation = parse(`
     mutation StartSellerApplication($input: StartSellerApplicationInput!) {
         startSellerApplication(input: $input) {
             applicationId
+            publicToken
             status
             otpExpiresAt
             provisionedChannelCode
@@ -38,12 +40,12 @@ export const StartSellerApplicationMutation = parse(`
     }
 `) as unknown as TadaDocumentNode<
     StartSellerApplicationResult,
-    { input: { businessName: string; emailAddress: string; phone?: string; password: string; captchaToken: string } }
+    { input: { businessName: string; emailAddress: string; phone?: string; captchaToken: string } }
 >;
 
 export const VerifySellerApplicationOtpMutation = parse(`
-    mutation VerifySellerApplicationOtp($code: String!, $applicationId: ID!) {
-        verifySellerApplicationOtp(code: $code, applicationId: $applicationId) {
+    mutation VerifySellerApplicationOtp($code: String!, $publicToken: String!, $password: String!) {
+        verifySellerApplicationOtp(code: $code, publicToken: $publicToken, password: $password) {
             applicationId
             status
             otpExpiresAt
@@ -52,12 +54,12 @@ export const VerifySellerApplicationOtpMutation = parse(`
     }
 `) as unknown as TadaDocumentNode<
     VerifySellerApplicationOtpResult,
-    { code: string; applicationId: string }
+    { code: string; publicToken: string; password: string }
 >;
 
 export const ResendSellerApplicationOtpMutation = parse(`
-    mutation ResendSellerApplicationOtp($applicationId: ID!) {
-        resendSellerApplicationOtp(applicationId: $applicationId) {
+    mutation ResendSellerApplicationOtp($publicToken: String!) {
+        resendSellerApplicationOtp(publicToken: $publicToken) {
             applicationId
             status
             otpExpiresAt
@@ -65,5 +67,5 @@ export const ResendSellerApplicationOtpMutation = parse(`
     }
 `) as unknown as TadaDocumentNode<
     ResendSellerApplicationOtpResult,
-    { applicationId: string }
+    { publicToken: string }
 >;

@@ -32,6 +32,7 @@ import { productCustomFields } from './fields/product-custom-fields';
 import { productVariantCustomFields } from './fields/product-variant-custom-fields';
 import { sellerCustomFields } from './fields/seller-custom-fields';
 import { MarketplaceRateLimitGuard } from './guards/marketplace-rate-limit.guard';
+import { applicationExpiryScheduledTask } from './jobs/application-expiry.job';
 import { expireConfirmationTokensScheduledTask } from './jobs/expire-confirmation-tokens.job';
 import { verificationExpiryScheduledTask } from './jobs/verification-expiry.job';
 import { ContactTokenService } from './onboarding/contact-token.service';
@@ -46,6 +47,7 @@ import {
     resolveSellerMarketplaceOptions,
     SellerMarketplacePluginOptions,
 } from './seller-marketplace.options';
+import { LoginAttemptSecuritySubscriber } from './subscribers/login-attempt-security.subscriber';
 import { ServiceEnquiryEventsPublisher } from './subscribers/service-enquiry-events.publisher';
 import { EmailDeliveryListener } from '../../email/configuration/email-delivery-listener';
 
@@ -74,6 +76,7 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
         ServiceProductValidator,
         ServiceEnquiryStateMachine,
         ServiceEnquiryEventsPublisher,
+        LoginAttemptSecuritySubscriber,
         EnquiryNotificationService,
         ServiceEnquiryService,
         CompletionReportService,
@@ -132,6 +135,7 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
             ...(config.schedulerOptions.tasks ?? []),
             verificationExpiryScheduledTask,
             expireConfirmationTokensScheduledTask,
+            applicationExpiryScheduledTask,
         ];
 
         return config;

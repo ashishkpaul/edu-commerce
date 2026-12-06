@@ -59,24 +59,24 @@ export class ServiceEnquiry extends VendureEntity implements ChannelAware {
     @Column({ type: 'varchar', length: 48, default: ServiceEnquiryStatus.NEW })
     status: ServiceEnquiryStatus;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     acknowledgedAt: Date | null;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     contactedAt: Date | null;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     convertedAt: Date | null;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     closedAt: Date | null;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     notificationSentAt: Date | null;
 
     // --- Release 1.1 buyer-confirmed postpaid completion fields ---
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     completionReportedAt: Date | null;
 
     @Column({ type: 'int', nullable: true })
@@ -89,13 +89,13 @@ export class ServiceEnquiry extends VendureEntity implements ChannelAware {
     @Column({ type: 'varchar', length: 128, nullable: true })
     buyerConfirmationTokenHash: string | null;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     buyerConfirmationExpiresAt: Date | null;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     buyerConfirmedAt: Date | null;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     buyerDisputedAt: Date | null;
 
     @Column({ type: 'varchar', length: 64, nullable: true })
@@ -104,7 +104,7 @@ export class ServiceEnquiry extends VendureEntity implements ChannelAware {
     @Column({ type: 'text', nullable: true })
     disputeReason: string | null;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     disputeResolvedAt: Date | null;
 
     @Column({ type: 'int', nullable: true })
@@ -113,7 +113,7 @@ export class ServiceEnquiry extends VendureEntity implements ChannelAware {
     @Column({ type: 'text', nullable: true })
     disputeResolutionNotes: string | null;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     reviewEligibilityCreatedAt: Date | null;
 
     @ManyToMany(() => Channel)

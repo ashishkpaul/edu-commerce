@@ -1,17 +1,21 @@
 'use client';
 
 import { useActionState, useState, useTransition } from 'react';
-import { useSearchParams } from 'next/navigation';
 import { verifySellerOtpAction, resendSellerOtpAction, type VerifyOtpResult } from '../../actions';
+import { Link } from '@/platform/i18n/navigation';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { Card, CardContent, CardFooter } from '@/components/ui/card';
 
-export function SellerOtpForm() {
-    const searchParams = useSearchParams();
-    const applicationId = searchParams.get('applicationId') ?? '';
+interface SellerOtpFormProps {
+    hasSession: boolean;
+}
 
+export function SellerOtpForm({ hasSession }: SellerOtpFormProps) {
     const [code, setCode] = useState('');
+    const [password, setPassword] = useState('');
+    const [confirmPassword, setConfirmPassword] = useState('');
     const [resendMessage, setResendMessage] = useState<string | null>(null);
     const [isResending, startResend] = useTransition();
 
@@ -23,7 +27,7 @@ export function SellerOtpForm() {
     const handleResend = () => {
         setResendMessage(null);
         startResend(async () => {
-            const result = await resendSellerOtpAction(applicationId);
+            const result = await resendSellerOtpAction();
             setResendMessage(
                 result.success
                     ? 'A new code has been sent to your email.'
@@ -32,23 +36,29 @@ export function SellerOtpForm() {
         });
     };
 
-    if (!applicationId) {
+    if (!hasSession) {
         return (
             <Card>
                 <CardContent className="pt-6">
                     <p className="text-sm text-destructive">
-                        No application ID found. Please{' '}
-                        <a href="/become-a-seller" className="underline">start your registration</a> again.
+                        No active verification session found. Please{' '}
+                        <Link href="/become-a-seller" className="underline">
+                            start your registration
+                        </Link>{' '}
+                        again.
                     </p>
                 </CardContent>
             </Card>
         );
     }
 
+    const passwordValid =
+        password.length >= 8 && /[A-Za-z]/.test(password) && /\d/.test(password);
+    const canSubmit = code.length === 6 && passwordValid && password === confirmPassword;
+
     return (
         <Card>
             <form action={formAction}>
-                <input type="hidden" name="applicationId" value={applicationId} />
                 <CardContent className="space-y-4 pt-6">
                     <p className="text-sm text-muted-foreground">
                         Enter the 6-digit code we sent to your email address. The code expires in 10 minutes.
@@ -74,6 +84,36 @@ export function SellerOtpForm() {
                         />
                     </div>
 
+                    <div className="space-y-2">
+                        <label htmlFor="password" className="text-sm font-medium">
+                            Dashboard Password
+                        </label>
+                        <PasswordInput
+                            id="password"
+                            name="password"
+                            placeholder="At least 8 characters with letters & numbers"
+                            autoComplete="new-password"
+                            value={password}
+                            onChange={e => setPassword(e.target.value)}
+                            disabled={isPending}
+                        />
+                    </div>
+
+                    <div className="space-y-2">
+                        <label htmlFor="confirmPassword" className="text-sm font-medium">
+                            Confirm Password
+                        </label>
+                        <PasswordInput
+                            id="confirmPassword"
+                            name="confirmPassword"
+                            placeholder="Re-enter your password"
+                            autoComplete="new-password"
+                            value={confirmPassword}
+                            onChange={e => setConfirmPassword(e.target.value)}
+                            disabled={isPending}
+                        />
+                    </div>
+
                     {state && !state.success && (
                         <p className="text-sm text-destructive">{state.error}</p>
                     )}
@@ -82,8 +122,8 @@ export function SellerOtpForm() {
                         <p className="text-sm text-muted-foreground">{resendMessage}</p>
                     )}
 
-                    <Button type="submit" className="w-full" disabled={isPending || code.length !== 6}>
-                        {isPending ? 'Verifying…' : 'Verify Email'}
+                    <Button type="submit" className="w-full" disabled={isPending || !canSubmit}>
+                        {isPending ? 'Verifying…' : 'Verify & Activate Account'}
                     </Button>
                 </CardContent>
 

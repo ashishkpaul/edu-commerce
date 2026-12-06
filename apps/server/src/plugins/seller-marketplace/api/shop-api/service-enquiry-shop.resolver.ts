@@ -55,11 +55,25 @@ export class ServiceEnquiryShopResolver {
         @Ctx() ctx: RequestContext,
         @Args('input') input: CreateServiceEnquiryInput,
     ) {
-        const rateKey = `${ctx.req?.ip ?? 'unknown'}:${input.buyerEmail.trim().toLowerCase()}`;
+        const ip = ctx.req?.ip ?? 'unknown';
+        const email = input.buyerEmail.trim().toLowerCase();
         this.rateLimitGuard.assertAllowed(
-            'service-enquiry-submit',
-            rateKey,
+            'service-enquiry-submit:ip',
+            ip,
             this.options.rateLimits.enquirySubmission,
+        );
+        this.rateLimitGuard.assertAllowed(
+            'service-enquiry-submit:email',
+            email,
+            this.options.rateLimits.enquirySubmission,
+        );
+        this.rateLimitGuard.assertAllowed(
+            'service-enquiry-submit:product',
+            String(input.productId),
+            {
+                windowMs: this.options.rateLimits.enquirySubmission.windowMs,
+                maxAttempts: this.options.rateLimits.enquirySubmission.maxAttempts * 3,
+            },
         );
 
         return this.serviceEnquiryService.createEnquiry(ctx, input);

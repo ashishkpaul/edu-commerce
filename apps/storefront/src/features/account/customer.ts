@@ -6,6 +6,13 @@ import {ActiveCustomerFragment, GetActiveCustomerQuery} from './graphql';
 
 export const getActiveCustomer = cache(async () => {
     const token = await getAuthToken();
-    const result = await query(GetActiveCustomerQuery, undefined, {token});
-    return readFragment(ActiveCustomerFragment, result.data.activeCustomer);
+    if (!token) {
+        return null;
+    }
+    try {
+        const result = await query(GetActiveCustomerQuery, undefined, {token});
+        return readFragment(ActiveCustomerFragment, result.data.activeCustomer);
+    } catch {
+        return null;
+    }
 });

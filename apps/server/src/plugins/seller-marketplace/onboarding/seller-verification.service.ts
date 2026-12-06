@@ -18,10 +18,12 @@ import {
 import { IsNull, LessThanOrEqual } from 'typeorm';
 
 import {
+    SellerApplicationStatus,
     SellerStatus,
     VerificationTokenPurpose,
 } from '../catalogue/service-classification';
 import { SELLER_MARKETPLACE_PLUGIN_OPTIONS } from '../constants';
+import { SellerApplication } from '../entities/seller-application.entity';
 import { SellerLifecycleAudit } from '../entities/seller-lifecycle-audit.entity';
 import { SellerVerificationToken } from '../entities/seller-verification-token.entity';
 import { ResolvedSellerMarketplacePluginOptions } from '../seller-marketplace.options';
@@ -402,6 +404,41 @@ export class SellerVerificationService {
         return result.affected ?? 0;
     }
 
+    async expireAndPurgeSellerApplications(now = new Date()): Promise<{
+        expiredCount: number;
+        purgedCount: number;
+    }> {
+        const appRepo = this.connection.rawConnection.getRepository(SellerApplication);
+
+        const expireResult = await appRepo
+            .createQueryBuilder()
+            .update(SellerApplication)
+            .set({
+                status: SellerApplicationStatus.EXPIRED,
+                otpHash: null,
+            })
+            .where('status = :status', { status: SellerApplicationStatus.PENDING_OTP })
+            .andWhere('otpExpiresAt <= :now', { now })
+            .execute();
+
+        const retentionDays = this.options.applicationRetentionDays ?? 30;
+        const purgeCutoff = new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000);
+        const purgeResult = await appRepo
+            .createQueryBuilder()
+            .delete()
+            .from(SellerApplication)
+            .where('status IN (:...statuses)', {
+                statuses: [SellerApplicationStatus.EXPIRED, SellerApplicationStatus.REJECTED],
+            })
+            .andWhere('updatedAt <= :cutoff', { cutoff: purgeCutoff })
+            .execute();
+
+        return {
+            expiredCount: expireResult.affected ?? 0,
+            purgedCount: purgeResult.affected ?? 0,
+        };
+    }
+
     async getAuthoritativeSellerForChannel(ctx: RequestContext): Promise<Seller> {
         const defaultChannel = await this.channelService.getDefaultChannel(ctx);
         if (String(ctx.channelId) === String(defaultChannel.id)) {
@@ -429,10 +466,16 @@ export class SellerVerificationService {
             const seller = await this.findSellerByIdOrThrow(txCtx, sellerId);
             const cf = seller.customFields ?? {};
             const previousStatus = cf.status ?? SellerStatus.PENDING_CONTACT_VERIFICATION;
+            const requirePhone = this.options.requirePhoneVerification;
 
-            if (opts?.requireContactsVerified && (!cf.emailVerified || !cf.phoneVerified)) {
+            if (
+                opts?.requireContactsVerified &&
+                (!cf.emailVerified || (requirePhone && !cf.phoneVerified))
+            ) {
                 throw new UserInputError(
-                    'Seller cannot be activated until both contact email and phone are verified.',
+                    requirePhone
+                        ? 'Seller cannot be activated until both contact email and phone are verified.'
+                        : 'Seller cannot be activated until contact email is verified.',
                 );
             }
 

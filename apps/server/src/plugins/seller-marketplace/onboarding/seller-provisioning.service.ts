@@ -96,9 +96,10 @@ const SELLER_OWNER_BASE_PERMISSIONS: string[] = [
     Permission.CreateShippingMethod,
     Permission.UpdateShippingMethod,
     Permission.ReadPaymentMethod,
-    Permission.CreatePaymentMethod,
-    Permission.UpdatePaymentMethod,
     Permission.ReadStockLocation,
+    Permission.ReadTaxCategory,
+    Permission.ReadZone,
+    Permission.ReadCountry,
     readSellerEnquiriesPermission.Permission,
     manageSellerEnquiriesPermission.Permission,
     reportPostpaidCompletionPermission.Permission,
@@ -142,7 +143,7 @@ export class SellerProvisioningService {
         ctx: RequestContext,
         input: RegisterMarketplaceSellerInput,
     ): Promise<ProvisionedSellerResult> {
-        if (!this.options.enableSelfRegistration) {
+        if (!this.options.enableLegacySellerRegistration || !this.options.enableSelfRegistration) {
             throw new ForbiddenError();
         }
 
@@ -351,158 +352,175 @@ export class SellerProvisioningService {
     }
 
     /**
-     * Phase 2 (ADR-008): provision Seller/Channel/Role/Administrator from an already
-     * EMAIL_VERIFIED SellerApplication. Runs in one transaction; on success marks the
-     * application PROVISIONED, sets seller status ACTIVE (email-only, no phone gate),
-     * and emits SellerProvisionedEvent (ADR-009).
+     * Phase 2 (ADR-008): provision Seller/Channel/Role/Administrator from a claimed
+     * SellerApplication. Runs in ONE database transaction (`txCtx`), hashes the password
+     * natively via AdministratorService.create, marks the application PROVISIONED inside the
+     * same transaction, and transitions to PROVISIONING_FAILED if any step throws.
      */
     async provisionFromApplication(
         ctx: RequestContext,
         application: SellerApplication,
-    ): Promise<ProvisionedSellerResult> {
-        const { businessName, email, passwordHash } = application;
+        rawPassword: string,
+    ): Promise<ProvisionedSellerResult & { application: SellerApplication }> {
+        const { businessName, email } = application;
+
+        if (!rawPassword || rawPassword.length < 8) {
+            await this.markProvisioningFailed(application.id, 'Invalid password supplied at verification.');
+            throw new UserInputError('Password must be at least 8 characters long.');
+        }
 
         const nameParts = businessName.trim().split(/\s+/);
         const firstName = nameParts[0];
         const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : businessName;
 
         const superAdminCtx = await this.createSuperAdminContext(ctx);
-        const appRepo = this.connection.getRepository(ctx, SellerApplication);
+        const provisionedAt = new Date();
 
-        const provisioned = await this.connection.withTransaction(superAdminCtx, async txCtx => {
-            const defaultChannelRef = await this.channelService.getDefaultChannel(txCtx);
-            const defaultChannel = await this.connection.getRepository(txCtx, Channel).findOne({
-                where: { id: defaultChannelRef.id },
-                relations: { defaultTaxZone: true, defaultShippingZone: true },
-            });
-            if (!defaultChannel) throw new InternalServerError('Default Channel could not be resolved.');
+        let provisioned: ProvisionedSellerResult & { application: SellerApplication };
+        try {
+            provisioned = await this.connection.withTransaction(superAdminCtx, async txCtx => {
+                const defaultChannelRef = await this.channelService.getDefaultChannel(txCtx);
+                const defaultChannel = await this.connection.getRepository(txCtx, Channel).findOne({
+                    where: { id: defaultChannelRef.id },
+                    relations: { defaultTaxZone: true, defaultShippingZone: true },
+                });
+                if (!defaultChannel) throw new InternalServerError('Default Channel could not be resolved.');
 
-            let defaultTaxZoneId = defaultChannel.defaultTaxZone?.id;
-            let defaultShippingZoneId = defaultChannel.defaultShippingZone?.id;
-            if (!defaultTaxZoneId || !defaultShippingZoneId) {
-                const fallbackZone = await this.connection.getRepository(txCtx, Zone).findOne({ where: {} });
-                if (!fallbackZone) throw new InternalServerError('No Zone found for seller Channel.');
-                defaultTaxZoneId ??= fallbackZone.id;
-                defaultShippingZoneId ??= fallbackZone.id;
-            }
+                let defaultTaxZoneId = defaultChannel.defaultTaxZone?.id;
+                let defaultShippingZoneId = defaultChannel.defaultShippingZone?.id;
+                if (!defaultTaxZoneId || !defaultShippingZoneId) {
+                    const fallbackZone = await this.connection.getRepository(txCtx, Zone).findOne({ where: {} });
+                    if (!fallbackZone) throw new InternalServerError('No Zone found for seller Channel.');
+                    defaultTaxZoneId ??= fallbackZone.id;
+                    defaultShippingZoneId ??= fallbackZone.id;
+                }
 
-            const baseSlug = this.slugifyCode(businessName);
-            const uniqueChannelCode = await this.resolveUniqueChannelCode(txCtx, baseSlug, false);
-            const channelToken = `${uniqueChannelCode}-${crypto.randomBytes(4).toString('hex')}`;
+                const baseSlug = this.slugifyCode(businessName);
+                const uniqueChannelCode = await this.resolveUniqueChannelCode(txCtx, baseSlug, false);
+                const channelToken = `${uniqueChannelCode}-${crypto.randomBytes(4).toString('hex')}`;
 
-            // 1. Seller — ACTIVE immediately (email verified, no phone gate, ADR-008)
-            const seller = await this.sellerService.create(txCtx, {
-                name: businessName,
-                customFields: {
-                    status: SellerStatus.ACTIVE,
-                    contactEmail: email,
-                    contactPhone: application.phone ?? '',
-                    emailVerified: true,
-                    phoneVerified: false,
-                    testIntegrationVerified: false,
-                    liveCredentialsConfigured: false,
-                    livePaymentsEnabled: false,
-                    approvedAt: new Date(),
-                    statusReason: 'Auto-provisioned after email verification',
-                    publicHeadline: null,
-                },
-            });
-
-            // 2. Channel
-            const channelResult = await this.channelService.create(txCtx, {
-                code: uniqueChannelCode,
-                token: channelToken,
-                sellerId: seller.id,
-                defaultLanguageCode: defaultChannel.defaultLanguageCode,
-                availableLanguageCodes: defaultChannel.availableLanguageCodes?.length
-                    ? defaultChannel.availableLanguageCodes
-                    : [defaultChannel.defaultLanguageCode],
-                defaultCurrencyCode: defaultChannel.defaultCurrencyCode,
-                availableCurrencyCodes: defaultChannel.availableCurrencyCodes?.length
-                    ? defaultChannel.availableCurrencyCodes
-                    : [defaultChannel.defaultCurrencyCode],
-                defaultTaxZoneId,
-                defaultShippingZoneId,
-                pricesIncludeTax: defaultChannel.pricesIncludeTax,
-                trackInventory: false,
-            });
-            if (isGraphQlErrorResult(channelResult)) throw new UserInputError(channelResult.message);
-            const channel = channelResult;
-
-            await this.connection.getRepository(txCtx, Seller).update(
-                { id: seller.id },
-                { customFields: { ...(seller.customFields ?? {}), primaryChannelId: Number(channel.id) } },
-            );
-
-            // 3. Role
-            const validPermissions = this.resolveSellerOwnerPermissions();
-            const roleCode = `seller-owner-${channel.code}-${crypto.randomBytes(2).toString('hex')}`;
-            const role = await this.roleService.create(txCtx, {
-                code: roleCode,
-                description: `Channel-scoped owner role for ${businessName}`,
-                channelIds: [channel.id],
-                permissions: validPermissions as Permission[],
-            });
-
-            // 4. Administrator — create with a temp password, then patch the NativeAuthenticationMethod
-            //    with the hash stored during application so the applicant's chosen password works.
-            const tempPassword = crypto.randomBytes(16).toString('hex');
-            const administrator = await this.administratorService.create(txCtx, {
-                firstName,
-                lastName,
-                emailAddress: email,
-                password: tempPassword,
-                roleIds: [role.id],
-            });
-            const { NativeAuthenticationMethod } = await import('@vendure/core');
-            await this.connection.getRepository(txCtx, NativeAuthenticationMethod).update(
-                { user: { id: administrator.user.id } },
-                { passwordHash },
-            );
-
-            // 4b. ShippingMethod — required for order fulfillment flows (ADR-008 §5, DEC-021)
-            const shippingMethod = await this.provisionSellerShippingMethod(
-                txCtx, channel.id, businessName,
-            );
-
-            // 4c. StockLocation — required for stock/availability queries (ADR-008 §5, DEC-021)
-            await this.provisionSellerStockLocation(txCtx, channel.id, businessName);
-
-            // 5. Audit
-            await this.connection.getRepository(txCtx, SellerLifecycleAudit).save(
-                new SellerLifecycleAudit({
-                    sellerId: seller.id,
-                    channelId: channel.id,
-                    actorAdministratorId: administrator.id,
-                    actorType: 'SYSTEM',
-                    previousStatus: null,
-                    newStatus: SellerStatus.ACTIVE,
-                    reason: 'Auto-provisioned after email OTP verification (ADR-008)',
-                    metadata: {
-                        channelCode: channel.code,
-                        applicationId: String(application.id),
-                        shippingMethodId: String(shippingMethod.id),
+                // 1. Seller — ACTIVE immediately (email verified, phone optional per ADR-008)
+                const seller = await this.sellerService.create(txCtx, {
+                    name: businessName,
+                    customFields: {
+                        status: SellerStatus.ACTIVE,
+                        contactEmail: email,
+                        contactPhone: application.phone ?? '',
+                        emailVerified: true,
+                        phoneVerified: false,
+                        testIntegrationVerified: false,
+                        liveCredentialsConfigured: false,
+                        livePaymentsEnabled: false,
+                        approvedAt: provisionedAt,
+                        statusReason: 'Auto-provisioned after email verification',
+                        publicHeadline: null,
                     },
-                }),
-            );
+                });
 
-            // 6. Mark application PROVISIONED
-            await appRepo.update(
-                { id: application.id as number },
-                {
-                    status: SellerApplicationStatus.PROVISIONED,
-                    provisionedChannelId: channel.id,
-                    provisionedAt: new Date(),
-                },
-            );
+                // 2. Channel
+                const channelResult = await this.channelService.create(txCtx, {
+                    code: uniqueChannelCode,
+                    token: channelToken,
+                    sellerId: seller.id,
+                    defaultLanguageCode: defaultChannel.defaultLanguageCode,
+                    availableLanguageCodes: defaultChannel.availableLanguageCodes?.length
+                        ? defaultChannel.availableLanguageCodes
+                        : [defaultChannel.defaultLanguageCode],
+                    defaultCurrencyCode: defaultChannel.defaultCurrencyCode,
+                    availableCurrencyCodes: defaultChannel.availableCurrencyCodes?.length
+                        ? defaultChannel.availableCurrencyCodes
+                        : [defaultChannel.defaultCurrencyCode],
+                    defaultTaxZoneId,
+                    defaultShippingZoneId,
+                    pricesIncludeTax: defaultChannel.pricesIncludeTax,
+                    trackInventory: false,
+                });
+                if (isGraphQlErrorResult(channelResult)) throw new UserInputError(channelResult.message);
+                const channel = channelResult;
 
-            Logger.info(
-                `Application ${String(application.id)} provisioned → seller ${String(seller.id)}, channel ${channel.code}`,
+                await this.connection.getRepository(txCtx, Seller).update(
+                    { id: seller.id },
+                    { customFields: { ...(seller.customFields ?? {}), primaryChannelId: Number(channel.id) } },
+                );
+
+                // 3. Role
+                const validPermissions = this.resolveSellerOwnerPermissions();
+                const roleCode = `seller-owner-${channel.code}-${crypto.randomBytes(2).toString('hex')}`;
+                const role = await this.roleService.create(txCtx, {
+                    code: roleCode,
+                    description: `Channel-scoped owner role for ${businessName}`,
+                    channelIds: [channel.id],
+                    permissions: validPermissions as Permission[],
+                });
+
+                // 4. Administrator — hashes rawPassword natively via Vendure PasswordHashingStrategy
+                const administrator = await this.administratorService.create(txCtx, {
+                    firstName,
+                    lastName,
+                    emailAddress: email,
+                    password: rawPassword,
+                    roleIds: [role.id],
+                });
+
+                // 4b. ShippingMethod — required for order fulfillment flows (ADR-008 §5, DEC-021)
+                const shippingMethod = await this.provisionSellerShippingMethod(
+                    txCtx, channel.id, businessName,
+                );
+
+                // 4c. StockLocation — required for stock/availability queries (ADR-008 §5, DEC-021)
+                await this.provisionSellerStockLocation(txCtx, channel.id, businessName);
+
+                // 5. Audit
+                await this.connection.getRepository(txCtx, SellerLifecycleAudit).save(
+                    new SellerLifecycleAudit({
+                        sellerId: seller.id,
+                        channelId: channel.id,
+                        actorAdministratorId: administrator.id,
+                        actorType: 'SYSTEM',
+                        previousStatus: null,
+                        newStatus: SellerStatus.ACTIVE,
+                        reason: 'Auto-provisioned after email OTP verification (ADR-008)',
+                        metadata: {
+                            channelCode: channel.code,
+                            applicationId: String(application.id),
+                            shippingMethodId: String(shippingMethod.id),
+                        },
+                    }),
+                );
+
+                // 6. Mark application PROVISIONED inside the SAME transaction (`txCtx`)
+                const txAppRepo = this.connection.getRepository(txCtx, SellerApplication);
+                await txAppRepo.update(
+                    { id: application.id as number },
+                    {
+                        status: SellerApplicationStatus.PROVISIONED,
+                        provisionedChannelId: channel.id,
+                        provisionedAt,
+                        passwordHash: null,
+                        rejectionReason: null,
+                    },
+                );
+
+                application.status = SellerApplicationStatus.PROVISIONED;
+                application.provisionedChannelId = channel.id;
+                application.provisionedAt = provisionedAt;
+
+                Logger.info(
+                    `Application ${String(application.id)} provisioned → seller ${String(seller.id)}, channel ${channel.code}`,
+                    loggerCtx,
+                );
+
+                return { seller, channel, administrator, role, application };
+            });
+        } catch (err) {
+            const message = err instanceof Error ? err.message : String(err);
+            Logger.error(
+                `Provisioning failed for application ${String(application.id)}: ${message}`,
                 loggerCtx,
             );
-
-            return { seller, channel, administrator, role };
-        });
+            await this.markProvisioningFailed(application.id, message);
+            throw err;
+        }
 
         // Emit after transaction commit (ADR-009 ops notification)
         this.eventBus.publish(
@@ -513,11 +531,28 @@ export class SellerProvisioningService {
                 channelId: provisioned.channel.id,
                 channelCode: provisioned.channel.code,
                 contactEmail: email,
-                provisionedAt: new Date(),
+                provisionedAt,
             }),
         );
 
         return provisioned;
+    }
+
+    private async markProvisioningFailed(applicationId: ID, reason: string): Promise<void> {
+        try {
+            await this.connection.rawConnection.getRepository(SellerApplication).update(
+                { id: applicationId as number },
+                {
+                    status: SellerApplicationStatus.PROVISIONING_FAILED,
+                    rejectionReason: reason.slice(0, 250),
+                },
+            );
+        } catch (err) {
+            Logger.error(
+                `Failed to record PROVISIONING_FAILED state for application ${String(applicationId)}: ${err instanceof Error ? err.message : String(err)}`,
+                loggerCtx,
+            );
+        }
     }
 
     async findSellerChannel(ctx: RequestContext, sellerId: ID): Promise<Channel | null> {

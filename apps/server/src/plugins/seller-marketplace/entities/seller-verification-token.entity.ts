@@ -24,10 +24,10 @@ export class SellerVerificationToken extends VendureEntity {
     @Column({ type: 'varchar', length: 128 })
     tokenHash: string;
 
-    @Column({ type: 'timestamp' })
+    @Column({ type: Date })
     expiresAt: Date;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     consumedAt: Date | null;
 
     @Column({ type: 'int', default: 0 })
@@ -36,6 +36,6 @@ export class SellerVerificationToken extends VendureEntity {
     @Column({ type: 'int', default: 5 })
     maxAttempts: number;
 
-    @Column({ type: 'timestamp', nullable: true })
+    @Column({ type: Date, nullable: true })
     lastAttemptAt: Date | null;
 }

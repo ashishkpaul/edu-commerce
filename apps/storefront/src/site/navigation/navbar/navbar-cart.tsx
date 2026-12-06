@@ -9,12 +9,16 @@ export async function NavbarCart() {
     cacheTag('cart');
     cacheTag('active-order');
 
-    const orderResult = await query(GetActiveOrderQuery, undefined, {
-        useAuthToken: true,
-        tags: ['cart'],
-    });
-
-    const cartItemCount = orderResult.data.activeOrder?.totalQuantity || 0;
+    let cartItemCount = 0;
+    try {
+        const orderResult = await query(GetActiveOrderQuery, undefined, {
+            useAuthToken: true,
+            tags: ['cart'],
+        });
+        cartItemCount = orderResult.data.activeOrder?.totalQuantity || 0;
+    } catch {
+        cartItemCount = 0;
+    }
 
     return <CartIcon cartItemCount={cartItemCount} />;
 }

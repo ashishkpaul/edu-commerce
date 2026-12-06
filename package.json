@@ -3,15 +3,16 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "concurrently -n server,storefront -c blue,magenta \"npm run dev -w server\" \"npm run dev -w storefront\"",
+    "dev": "concurrently -k -n server,worker,storefront -c blue,cyan,green \"VENDURE_SERVER_PORT=3002 npm run dev:server -w server\" \"VENDURE_SERVER_PORT=3002 npm run dev:worker -w server\" \"npm run dev:storefront\"",
     "dev:server": "npm run dev -w server",
     "dev:storefront": "npm run dev -w storefront",
-    "build": "npm run build -w server && npm run build -w storefront",
+    "build": "npm run build:server && npm run build:storefront",
     "build:server": "npm run build -w server",
     "build:storefront": "npm run build -w storefront",
-    "start": "concurrently -n server,storefront -c blue,magenta \"npm run start -w server\" \"npm run start -w storefront\"",
+    "start": "concurrently -k -n server,worker,storefront -c blue,cyan,green \"VENDURE_SERVER_PORT=3002 npm run start:server -w server\" \"VENDURE_SERVER_PORT=3002 npm run start:worker -w server\" \"npm run start:storefront\"",
     "start:server": "npm run start -w server",
-    "start:storefront": "npm run start -w storefront"
+    "start:storefront": "npm run start -w storefront",
+    "lint": "npm run typecheck -w server && npm run lint -w storefront && npm run check-types -w storefront"
   },
   "devDependencies": {
     "concurrently": "^9.0.0"

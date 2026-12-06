@@ -1,14 +1,14 @@
 'use client';
 
-import { useActionState, useRef, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
+import Script from 'next/script';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
-import { useRouter } from '@/platform/i18n/navigation';
-import { startSellerApplicationAction, type StartApplicationResult } from '../../actions';
+import { Link, useRouter } from '@/platform/i18n/navigation';
+import { startSellerApplicationAction } from '../../actions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { PasswordInput } from '@/components/ui/password-input';
 import { Card, CardContent, CardFooter } from '@/components/ui/card';
 import {
     Form,
@@ -18,17 +18,11 @@ import {
     FormLabel,
     FormMessage,
 } from '@/components/ui/form';
-import { Link } from '@/platform/i18n/navigation';
 
 const schema = z.object({
     businessName: z.string().min(2, 'Business name must be at least 2 characters'),
     emailAddress: z.string().email('Please enter a valid email address'),
     phone: z.string().optional(),
-    password: z.string().min(8, 'Password must be at least 8 characters'),
-    confirmPassword: z.string(),
-}).refine(d => d.password === d.confirmPassword, {
-    message: "Passwords don't match",
-    path: ['confirmPassword'],
 });
 
 type FormData = z.infer<typeof schema>;
@@ -47,6 +41,7 @@ export function SellerRegistrationForm() {
     const [isPending, startTransition] = useTransition();
     const [serverError, setServerError] = useState<string | null>(null);
     const recaptchaSiteKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY ?? '';
+    const dashboardUrl = process.env.NEXT_PUBLIC_SELLER_DASHBOARD_URL || '/dashboard';
 
     const form = useForm<FormData>({
         resolver: zodResolver(schema),
@@ -54,24 +49,35 @@ export function SellerRegistrationForm() {
             businessName: '',
             emailAddress: '',
             phone: '',
-            password: '',
-            confirmPassword: '',
         },
     });
 
     const onSubmit = (data: FormData) => {
         setServerError(null);
         startTransition(async () => {
-            // Obtain reCAPTCHA v3 token before submitting
             let captchaToken = '';
-            try {
-                await new Promise<void>(resolve =>
-                    window.grecaptcha?.ready(resolve) ?? resolve(),
-                );
-                captchaToken = recaptchaSiteKey
-                    ? (await window.grecaptcha?.execute(recaptchaSiteKey, { action: 'seller_register' })) ?? ''
-                    : 'dev-bypass';
-            } catch {
+            if (!recaptchaSiteKey) {
+                if (process.env.NODE_ENV === 'production') {
+                    setServerError('Security check is not configured. Please try again later.');
+                    return;
+                }
+                captchaToken = 'dev-bypass';
+            } else {
+                try {
+                    await new Promise<void>(resolve =>
+                        window.grecaptcha?.ready(resolve) ?? resolve(),
+                    );
+                    captchaToken =
+                        (await window.grecaptcha?.execute(recaptchaSiteKey, {
+                            action: 'seller_register',
+                        })) ?? '';
+                } catch {
+                    setServerError('Could not complete security check. Please refresh and try again.');
+                    return;
+                }
+            }
+
+            if (!captchaToken) {
                 setServerError('Could not complete security check. Please refresh and try again.');
                 return;
             }
@@ -80,7 +86,6 @@ export function SellerRegistrationForm() {
             formData.append('businessName', data.businessName);
             formData.append('emailAddress', data.emailAddress);
             if (data.phone) formData.append('phone', data.phone);
-            formData.append('password', data.password);
             formData.append('captchaToken', captchaToken);
 
             const result = await startSellerApplicationAction(undefined, formData);
@@ -89,18 +94,17 @@ export function SellerRegistrationForm() {
                 return;
             }
 
-            // Navigate to OTP verification, carrying applicationId in query string
-            router.push(`/verify-otp?applicationId=${result.applicationId}`);
+            // Session token is stored in an httpOnly cookie; navigate without tokens in the URL.
+            router.push('/verify-otp');
         });
     };
 
     return (
         <>
-            {/* Load reCAPTCHA v3 script */}
             {recaptchaSiteKey && (
-                // eslint-disable-next-line @next/next/no-sync-scripts
-                <script
+                <Script
                     src={`https://www.google.com/recaptcha/api.js?render=${recaptchaSiteKey}`}
+                    strategy="afterInteractive"
                 />
             )}
 
@@ -150,34 +154,6 @@ export function SellerRegistrationForm() {
                                 )}
                             />
 
-                            <FormField
-                                control={form.control}
-                                name="password"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>Password</FormLabel>
-                                        <FormControl>
-                                            <PasswordInput placeholder="••••••••" disabled={isPending} {...field} />
-                                        </FormControl>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
-
-                            <FormField
-                                control={form.control}
-                                name="confirmPassword"
-                                render={({ field }) => (
-                                    <FormItem>
-                                        <FormLabel>Confirm Password</FormLabel>
-                                        <FormControl>
-                                            <PasswordInput placeholder="••••••••" disabled={isPending} {...field} />
-                                        </FormControl>
-                                        <FormMessage />
-                                    </FormItem>
-                                )}
-                            />
-
                             {serverError && (
                                 <p className="text-sm text-destructive">{serverError}</p>
                             )}
@@ -190,9 +166,9 @@ export function SellerRegistrationForm() {
                         <CardFooter className="flex flex-col space-y-3 mt-2">
                             <p className="text-xs text-muted-foreground text-center">
                                 Already have a seller account?{' '}
-                                <Link href="/sign-in" className="underline hover:text-primary">
-                                    Sign in
-                                </Link>
+                                <a href={dashboardUrl} className="underline hover:text-primary">
+                                    Sign in to Seller Dashboard
+                                </a>
                             </p>
                             <p className="text-xs text-muted-foreground text-center">
                                 Looking to shop instead?{' '}

@@ -149,7 +149,7 @@ export const shopApiSchema = gql`
         sellerMarketplaceSummary(channelCode: String!): SellerMarketplaceSummary
         myServiceEnquiries(skip: Int, take: Int): ServiceEnquiryList!
         inspectPostpaidCompletionToken(token: String!): PostpaidConfirmationPreview!
-        sellerApplicationStatus(applicationId: ID!): SellerApplicationResult
+        sellerApplicationStatus(publicToken: String!): SellerApplicationResult
     }
 
     extend type Mutation {
@@ -167,22 +167,30 @@ export const shopApiSchema = gql`
 
         """Start a seller application and send an email OTP. Replaces registerMarketplaceSeller in Phase 2."""
         startSellerApplication(input: StartSellerApplicationInput!): SellerApplicationResult!
-        """Verify the email OTP. On success, auto-provisions Seller/Channel/Role/Admin."""
-        verifySellerApplicationOtp(code: String!, applicationId: ID!): SellerApplicationResult!
+        """Verify the email OTP and set the seller dashboard password. On success, auto-provisions Seller/Channel/Role/Admin."""
+        verifySellerApplicationOtp(
+            code: String!
+            publicToken: String!
+            password: String!
+        ): SellerApplicationResult!
         """Resend the OTP (subject to resend cooldown)."""
-        resendSellerApplicationOtp(applicationId: ID!): SellerApplicationResult!
+        resendSellerApplicationOtp(publicToken: String!): SellerApplicationResult!
     }
 
     enum SellerApplicationStatus {
         PENDING_OTP
         EMAIL_VERIFIED
+        PROVISIONING
         PROVISIONED
+        PROVISIONING_FAILED
         EXPIRED
         REJECTED
     }
 
     type SellerApplicationResult {
         applicationId: ID!
+        """Opaque session token returned once by startSellerApplication; null on other responses."""
+        publicToken: String
         status: SellerApplicationStatus!
         """Null until PROVISIONED."""
         provisionedChannelCode: String
@@ -194,7 +202,6 @@ export const shopApiSchema = gql`
         businessName: String!
         emailAddress: String!
         phone: String
-        password: String!
         """Google reCAPTCHA v3 token (required). Verified server-side; never logged."""
         captchaToken: String!
     }
