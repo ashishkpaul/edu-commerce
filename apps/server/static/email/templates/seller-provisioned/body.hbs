@@ -1,0 +1,26 @@
+{{> header title="New Seller Provisioned" }}
+
+<mj-section background-color="#fafafa" padding="30px 0">
+    <mj-column>
+        <mj-text color="#525252" font-size="16px">
+            A new seller has been auto-provisioned on Saa9vi Marketplace after email verification.
+        </mj-text>
+
+        <mj-text color="#525252" font-size="14px">
+            <strong>Seller:</strong> {{ sellerName }}<br />
+            <strong>Email:</strong> {{ contactEmail }}<br />
+            <strong>Channel:</strong> {{ channelCode }}<br />
+            <strong>Provisioned:</strong> {{ provisionedAt }}
+        </mj-text>
+
+        <mj-button href="{{ dashboardUrl }}/sellers" background-color="#375a67" color="white" font-family="Helvetica" font-size="15px" padding="20px 0">
+            View in Dashboard
+        </mj-button>
+
+        <mj-text color="#888888" font-size="13px">
+            No action is required. If you suspect abuse, use Suspend or Delete in the seller management dashboard.
+        </mj-text>
+    </mj-column>
+</mj-section>
+
+{{> footer }}

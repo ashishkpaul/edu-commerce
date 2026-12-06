@@ -3,6 +3,7 @@ import { defaultEmailHandlers } from '@vendure/email-plugin';
 import { SellerRegistrationHandler } from '../handlers/marketplace/seller/seller-registration.handler';
 import { SellerEmailVerificationHandler } from '../handlers/marketplace/seller/seller-email-verification.handler';
 import { SellerApplicationOtpHandler } from '../handlers/marketplace/seller/seller-application-otp.handler';
+import { SellerProvisionedHandler } from '../handlers/marketplace/seller/seller-provisioned.handler';
 import { SellerApprovedHandler } from '../handlers/marketplace/seller/seller-approved.handler';
 import { SellerRejectedHandler } from '../handlers/marketplace/seller/seller-rejected.handler';
 import { SellerReviewRequiredHandler } from '../handlers/marketplace/admin/seller-review-required.handler';
@@ -24,6 +25,7 @@ export function createEmailHandlers() {
         SellerRegistrationHandler,
         SellerEmailVerificationHandler,
         SellerApplicationOtpHandler,
+        SellerProvisionedHandler,
         SellerApprovedHandler,
         SellerRejectedHandler,
         SellerReviewRequiredHandler,
