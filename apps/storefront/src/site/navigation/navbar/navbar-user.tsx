@@ -21,7 +21,12 @@ export async function NavbarUser() {
 
     if (!customer) {
         return (
-            <Button render={<LoginButton isLoggedIn={false} />} variant="ghost" />
+            <div className="flex items-center gap-1">
+                <Button render={<Link href="/become-a-seller" />} variant="ghost" size="sm" className="hidden sm:inline-flex text-muted-foreground hover:text-foreground">
+                    Sell
+                </Button>
+                <Button render={<LoginButton isLoggedIn={false} />} variant="ghost" />
+            </div>
         );
     }
 
