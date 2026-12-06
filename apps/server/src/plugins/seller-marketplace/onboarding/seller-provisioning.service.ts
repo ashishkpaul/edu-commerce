@@ -41,8 +41,10 @@ import {
 } from '../permissions';
 import { ResolvedSellerMarketplacePluginOptions } from '../seller-marketplace.options';
 import { ContactTokenService } from './contact-token.service';
-import { SellerRegistrationEvent } from '../../../contracts/events/seller-events';
+import { SellerRegistrationEvent, SellerProvisionedEvent } from '../../../contracts/events/seller-events';
 import { encryptVerificationToken } from '../../../email/configuration/email.token-encryption';
+import { SellerApplication } from '../entities/seller-application.entity';
+import { SellerApplicationStatus } from '../catalogue/service-classification';
 
 const loggerCtx = 'SellerProvisioningService';
 
@@ -330,6 +332,164 @@ export class SellerProvisioningService {
                 }),
             );
         }
+
+        return provisioned;
+    }
+
+    /**
+     * Phase 2 (ADR-008): provision Seller/Channel/Role/Administrator from an already
+     * EMAIL_VERIFIED SellerApplication. Runs in one transaction; on success marks the
+     * application PROVISIONED, sets seller status ACTIVE (email-only, no phone gate),
+     * and emits SellerProvisionedEvent (ADR-009).
+     */
+    async provisionFromApplication(
+        ctx: RequestContext,
+        application: SellerApplication,
+    ): Promise<ProvisionedSellerResult> {
+        const { businessName, email, passwordHash } = application;
+
+        const nameParts = businessName.trim().split(/\s+/);
+        const firstName = nameParts[0];
+        const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : businessName;
+
+        const superAdminCtx = await this.createSuperAdminContext(ctx);
+        const appRepo = this.connection.getRepository(ctx, SellerApplication);
+
+        const provisioned = await this.connection.withTransaction(superAdminCtx, async txCtx => {
+            const defaultChannelRef = await this.channelService.getDefaultChannel(txCtx);
+            const defaultChannel = await this.connection.getRepository(txCtx, Channel).findOne({
+                where: { id: defaultChannelRef.id },
+                relations: { defaultTaxZone: true, defaultShippingZone: true },
+            });
+            if (!defaultChannel) throw new InternalServerError('Default Channel could not be resolved.');
+
+            let defaultTaxZoneId = defaultChannel.defaultTaxZone?.id;
+            let defaultShippingZoneId = defaultChannel.defaultShippingZone?.id;
+            if (!defaultTaxZoneId || !defaultShippingZoneId) {
+                const fallbackZone = await this.connection.getRepository(txCtx, Zone).findOne({ where: {} });
+                if (!fallbackZone) throw new InternalServerError('No Zone found for seller Channel.');
+                defaultTaxZoneId ??= fallbackZone.id;
+                defaultShippingZoneId ??= fallbackZone.id;
+            }
+
+            const baseSlug = this.slugifyCode(businessName);
+            const uniqueChannelCode = await this.resolveUniqueChannelCode(txCtx, baseSlug, false);
+            const channelToken = `${uniqueChannelCode}-${crypto.randomBytes(4).toString('hex')}`;
+
+            // 1. Seller — ACTIVE immediately (email verified, no phone gate, ADR-008)
+            const seller = await this.sellerService.create(txCtx, {
+                name: businessName,
+                customFields: {
+                    status: SellerStatus.ACTIVE,
+                    contactEmail: email,
+                    contactPhone: application.phone ?? '',
+                    emailVerified: true,
+                    phoneVerified: false,
+                    testIntegrationVerified: false,
+                    liveCredentialsConfigured: false,
+                    livePaymentsEnabled: false,
+                    approvedAt: new Date(),
+                    statusReason: 'Auto-provisioned after email verification',
+                    publicHeadline: null,
+                },
+            });
+
+            // 2. Channel
+            const channelResult = await this.channelService.create(txCtx, {
+                code: uniqueChannelCode,
+                token: channelToken,
+                sellerId: seller.id,
+                defaultLanguageCode: defaultChannel.defaultLanguageCode,
+                availableLanguageCodes: defaultChannel.availableLanguageCodes?.length
+                    ? defaultChannel.availableLanguageCodes
+                    : [defaultChannel.defaultLanguageCode],
+                defaultCurrencyCode: defaultChannel.defaultCurrencyCode,
+                availableCurrencyCodes: defaultChannel.availableCurrencyCodes?.length
+                    ? defaultChannel.availableCurrencyCodes
+                    : [defaultChannel.defaultCurrencyCode],
+                defaultTaxZoneId,
+                defaultShippingZoneId,
+                pricesIncludeTax: defaultChannel.pricesIncludeTax,
+                trackInventory: false,
+            });
+            if (isGraphQlErrorResult(channelResult)) throw new UserInputError(channelResult.message);
+            const channel = channelResult;
+
+            await this.connection.getRepository(txCtx, Seller).update(
+                { id: seller.id },
+                { customFields: { ...(seller.customFields ?? {}), primaryChannelId: Number(channel.id) } },
+            );
+
+            // 3. Role
+            const validPermissions = this.resolveSellerOwnerPermissions();
+            const roleCode = `seller-owner-${channel.code}-${crypto.randomBytes(2).toString('hex')}`;
+            const role = await this.roleService.create(txCtx, {
+                code: roleCode,
+                description: `Channel-scoped owner role for ${businessName}`,
+                channelIds: [channel.id],
+                permissions: validPermissions as Permission[],
+            });
+
+            // 4. Administrator — create with a temp password, then patch the NativeAuthenticationMethod
+            //    with the hash stored during application so the applicant's chosen password works.
+            const tempPassword = crypto.randomBytes(16).toString('hex');
+            const administrator = await this.administratorService.create(txCtx, {
+                firstName,
+                lastName,
+                emailAddress: email,
+                password: tempPassword,
+                roleIds: [role.id],
+            });
+            const { NativeAuthenticationMethod } = await import('@vendure/core');
+            await this.connection.getRepository(txCtx, NativeAuthenticationMethod).update(
+                { user: { id: administrator.user.id } },
+                { passwordHash },
+            );
+
+            // 5. Audit
+            await this.connection.getRepository(txCtx, SellerLifecycleAudit).save(
+                new SellerLifecycleAudit({
+                    sellerId: seller.id,
+                    channelId: channel.id,
+                    actorAdministratorId: administrator.id,
+                    actorType: 'SYSTEM',
+                    previousStatus: null,
+                    newStatus: SellerStatus.ACTIVE,
+                    reason: 'Auto-provisioned after email OTP verification (ADR-008)',
+                    metadata: { channelCode: channel.code, applicationId: String(application.id) },
+                }),
+            );
+
+            // 6. Mark application PROVISIONED
+            await appRepo.update(
+                { id: application.id as number },
+                {
+                    status: SellerApplicationStatus.PROVISIONED,
+                    provisionedChannelId: channel.id,
+                    provisionedAt: new Date(),
+                },
+            );
+
+            Logger.info(
+                `Application ${String(application.id)} provisioned → seller ${String(seller.id)}, channel ${channel.code}`,
+                loggerCtx,
+            );
+
+            return { seller, channel, administrator, role };
+        });
+
+        // Emit after transaction commit (ADR-009 ops notification)
+        this.eventBus.publish(
+            new SellerProvisionedEvent(ctx, {
+                applicationId: String(application.id),
+                sellerId: provisioned.seller.id,
+                sellerName: businessName,
+                channelId: provisioned.channel.id,
+                channelCode: provisioned.channel.code,
+                contactEmail: email,
+                provisionedAt: new Date(),
+            }),
+        );
 
         return provisioned;
     }

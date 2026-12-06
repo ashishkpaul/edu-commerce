@@ -11,6 +11,12 @@ export async function getActiveChannel() {
     'use cache';
     cacheLife('hours');
 
-    const result = await query(GetActiveChannelQuery);
-    return result.data.activeChannel;
+    try {
+        const result = await query(GetActiveChannelQuery);
+        return result.data.activeChannel;
+    } catch {
+        // Vendure API unreachable (e.g. during `next build` without a running server).
+        // Return null so static generation succeeds; components must handle null gracefully.
+        return null;
+    }
 }

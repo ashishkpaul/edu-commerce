@@ -8,7 +8,7 @@
  *
  * - `configuration/` - SMTP transport, template loader, handler registry, config, token encryption, delivery listener
  * - `handlers/` - EmailEventHandler instances for Vendure defaults + marketplace events
- * - `templates/` - Handlebars/MJML email templates with partials
+ * - Handlebars/MJML templates live in `static/email/templates/` (build-safe)
  *
  * ## Usage
  *
@@ -42,4 +42,3 @@ export { EmailDeliveryState, type EmailOptions, type EmailDeliveryResult } from 
 export { EmailDeliveryListener } from './configuration/email-delivery-listener';
 
 export * from './handlers';
-export * from './templates';

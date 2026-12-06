@@ -6,7 +6,7 @@ import {updateTag} from 'next/cache';
 
 export async function switchCurrency(currencyCode: string) {
     const channel = await getActiveChannel();
-    if (!(channel.availableCurrencyCodes as string[]).includes(currencyCode)) {
+    if (!(channel?.availableCurrencyCodes as string[] | undefined ?? []).includes(currencyCode)) {
         throw new Error('Invalid currency code');
     }
 

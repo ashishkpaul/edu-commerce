@@ -19,12 +19,16 @@
     "typecheck:test": "tsc -p tsconfig.test.json --noEmit"
   },
   "dependencies": {
+    "@aws-sdk/client-ses": "^3.1185.0",
+    "@aws-sdk/client-sesv2": "^3.1185.0",
+    "@types/bcryptjs": "^2.4.6",
     "@vendure/asset-server-plugin": "3.8.2",
     "@vendure/core": "3.8.2",
     "@vendure/dashboard": "3.8.2",
     "@vendure/email-plugin": "3.8.2",
     "@vendure/graphiql-plugin": "3.8.2",
     "@vendure/mcp-plugin": "^3.8.2",
+    "bcryptjs": "^3.0.3",
     "dotenv": "18.0.10",
     "pg": "8.23.1"
   },

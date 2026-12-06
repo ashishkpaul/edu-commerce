@@ -3,13 +3,14 @@ import { ID } from '@vendure/core';
 /**
  * Environment-driven email transport configuration.
  *
- * Supports two modes:
+ * Supported modes:
  *   - file: Vendure dev mailbox (files written to disk)
- *   - smtp: Nodemailer SMTP transport (required in production)
+ *   - smtp: Nodemailer SMTP transport
+ *   - ses: AWS SES transport (@aws-sdk/client-ses)
  */
 export interface EmailTransportOptions {
-    /** 'file' | 'smtp' */
-    transport: 'file' | 'smtp';
+    /** 'file' | 'smtp' | 'ses' */
+    transport: 'file' | 'smtp' | 'ses';
     /** Output directory for file transport (dev mailbox) */
     outputPath?: string;
     /** Dev mailbox HTTP route (file transport only) */

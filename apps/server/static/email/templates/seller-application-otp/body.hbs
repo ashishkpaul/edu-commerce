@@ -1,0 +1,25 @@
+{{> header title="Your Saa9vi Marketplace Verification Code" }}
+
+<mj-section background-color="#fafafa" padding="30px 0">
+    <mj-column>
+        <mj-text color="#525252" font-size="16px">
+            Thank you for applying to Saa9vi Marketplace, {{ businessName }}!
+        </mj-text>
+        <mj-text color="#525252" font-size="16px">
+            Enter the verification code below to confirm your email address and activate your seller account:
+        </mj-text>
+
+        <mj-text align="center" font-size="36px" font-weight="bold" color="#f45e43" letter-spacing="8px" padding="20px 0">
+            {{ otpCode }}
+        </mj-text>
+
+        <mj-text color="#888888" font-size="14px">
+            This code expires at {{ expiresAt }}. Do not share it with anyone.
+        </mj-text>
+        <mj-text color="#888888" font-size="14px">
+            If you did not register for a Saa9vi Marketplace seller account, you can safely ignore this email.
+        </mj-text>
+    </mj-column>
+</mj-section>
+
+{{> footer }}

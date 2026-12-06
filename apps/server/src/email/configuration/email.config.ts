@@ -36,7 +36,7 @@ const serverPort = +process.env.PORT || +process.env.VENDURE_SERVER_PORT || 3000
 export function readEmailOptionsFromEnv(): EmailOptions {
     const transportRaw = process.env.EMAIL_TRANSPORT || (IS_DEV ? 'file' : 'smtp');
     const transport: EmailTransportOptions = {
-        transport: transportRaw as 'file' | 'smtp',
+        transport: transportRaw as 'file' | 'smtp' | 'ses',
     };
 
     if (transportRaw === 'file') {
@@ -45,7 +45,7 @@ export function readEmailOptionsFromEnv(): EmailOptions {
             '../../../static/email/test-emails',
         );
         transport.route = 'mailbox';
-    } else {
+    } else if (transportRaw === 'smtp') {
         transport.host = process.env.SMTP_HOST;
         transport.port = process.env.SMTP_PORT ? +process.env.SMTP_PORT : 2525;
         transport.secure = process.env.SMTP_SECURE === 'true';
@@ -61,6 +61,9 @@ export function readEmailOptionsFromEnv(): EmailOptions {
     const fromAddress = process.env.EMAIL_FROM_ADDRESS || '"Saa9vi" <noreply@saa9vi.com>';
     const storefrontUrl = process.env.STOREFRONT_URL || 'http://localhost:3001';
     const dashboardUrl = process.env.DASHBOARD_URL || `http://localhost:${serverPort}/dashboard`;
+    // All template roots live under static/ so they survive `vendure build`
+    // (src/ is compiled to dist/ without copying .hbs assets).
+    const staticTemplateRoot = join(__dirname, '../../../static/email/templates');
 
     return {
         transport,
@@ -68,9 +71,9 @@ export function readEmailOptionsFromEnv(): EmailOptions {
         storefrontUrl,
         dashboardUrl,
         verboseSmtp: IS_DEV,
-        channelTemplateRoot: join(__dirname, '../../../static/email/templates'),
-        marketplaceTemplateRoot: join(__dirname, '../templates'),
-        defaultTemplateRoot: join(__dirname, '../../../static/email/templates'),
+        channelTemplateRoot: staticTemplateRoot,
+        marketplaceTemplateRoot: staticTemplateRoot,
+        defaultTemplateRoot: staticTemplateRoot,
     };
 }
 
@@ -86,11 +89,12 @@ export function readEmailOptionsFromEnv(): EmailOptions {
 export function createEmailPluginConfig(): EmailPluginOptions {
     const options = readEmailOptionsFromEnv();
 
-    // In production, require SMTP. Never silently fall back to file.
-    if (!IS_DEV && options.transport.transport !== 'smtp') {
+    // In production, require a real transport (SMTP or SES). Never silently fall back to file.
+    if (!IS_DEV && !['smtp', 'ses'].includes(options.transport.transport)) {
         throw new Error(
-            'EMAIL_TRANSPORT=smtp is required in production. ' +
-            'Set EMAIL_TRANSPORT=smtp and configure SMTP_HOST, SMTP_USER, SMTP_PASS.',
+            'EMAIL_TRANSPORT=smtp or ses is required in production. ' +
+            'Set EMAIL_TRANSPORT=smtp (SMTP_HOST, SMTP_USER, SMTP_PASS) or ' +
+            'EMAIL_TRANSPORT=ses (AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION).',
         );
     }
 
@@ -117,7 +121,7 @@ export function createEmailPluginConfig(): EmailPluginOptions {
     // SMTP transport (dev or production)
     const transportConfig = createEmailTransport(options.transport);
 
-    // Verify SMTP connection at startup
+    // Verify SMTP connection at startup (SMTP transport only; SES is verified lazily on send)
     if (options.transport.transport === 'smtp') {
         const verification = verifySmtpConnection(options.transport);
         // Note: verifySmtpConnection is async; we log the result but don't block startup

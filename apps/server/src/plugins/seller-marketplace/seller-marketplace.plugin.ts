@@ -9,6 +9,7 @@ import { ServiceEnquiryAdminResolver } from './api/admin-api/service-enquiry-adm
 import { shopApiSchema } from './api/shop-api/schema';
 import { SellerMarketplaceShopResolver } from './api/shop-api/seller-marketplace.resolver';
 import { SellerRegistrationResolver } from './api/shop-api/seller-registration.resolver';
+import { SellerApplicationResolver } from './api/shop-api/seller-application.resolver';
 import { ServiceEnquiryShopResolver } from './api/shop-api/service-enquiry-shop.resolver';
 import { ServiceListingPolicy } from './catalogue/service-listing.policy';
 import { ServiceProductValidator } from './catalogue/service-product.validator';
@@ -23,6 +24,7 @@ import { ServiceEnquiryStateMachine } from './enquiries/service-enquiry-state-ma
 import { ServiceEnquiryService } from './enquiries/service-enquiry.service';
 import { SellerLifecycleAudit } from './entities/seller-lifecycle-audit.entity';
 import { SellerVerificationToken } from './entities/seller-verification-token.entity';
+import { SellerApplication } from './entities/seller-application.entity';
 import { ServiceEnquiryAudit } from './entities/service-enquiry-audit.entity';
 import { ServiceEnquiry } from './entities/service-enquiry.entity';
 import { fulfillmentCustomFields } from './fields/fulfillment-custom-fields';
@@ -34,6 +36,7 @@ import { expireConfirmationTokensScheduledTask } from './jobs/expire-confirmatio
 import { verificationExpiryScheduledTask } from './jobs/verification-expiry.job';
 import { ContactTokenService } from './onboarding/contact-token.service';
 import { PhoneOtpService } from './onboarding/phone-otp.service';
+import { SellerApplicationService } from './onboarding/seller-application.service';
 import { SellerProvisioningService } from './onboarding/seller-provisioning.service';
 import { SellerReadinessPolicy } from './onboarding/seller-readiness.policy';
 import { SellerVerificationService } from './onboarding/seller-verification.service';
@@ -50,6 +53,7 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
     imports: [PluginCommonModule],
     entities: [
         SellerVerificationToken,
+        SellerApplication,
         SellerLifecycleAudit,
         ServiceEnquiry,
         ServiceEnquiryAudit,
@@ -65,6 +69,7 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
         SellerReadinessPolicy,
         SellerProvisioningService,
         SellerVerificationService,
+        SellerApplicationService,
         ServiceListingPolicy,
         ServiceProductValidator,
         ServiceEnquiryStateMachine,
@@ -88,6 +93,7 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
         schema: shopApiSchema,
         resolvers: [
             SellerRegistrationResolver,
+            SellerApplicationResolver,
             SellerMarketplaceShopResolver,
             ServiceEnquiryShopResolver,
         ],

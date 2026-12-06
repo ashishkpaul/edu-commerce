@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
                     expanded.push(`${tag}-${locale}`);
                 }
             } else {
-                currencies ??= (await getActiveChannel()).availableCurrencyCodes as string[];
+                currencies ??= ((await getActiveChannel())?.availableCurrencyCodes ?? []) as string[];
                 for (const locale of routing.locales) {
                     for (const currency of currencies) {
                         expanded.push(`${tag}-${locale}-${currency}`);
