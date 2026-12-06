@@ -10,6 +10,7 @@ import {
     ID,
     InternalServerError,
     isGraphQlErrorResult,
+    LanguageCode,
     Logger,
     Permission,
     RequestContext,
@@ -18,6 +19,8 @@ import {
     RoleService,
     Seller,
     SellerService,
+    ShippingMethodService,
+    StockLocationService,
     TransactionalConnection,
     User,
     UserInputError,
@@ -127,6 +130,8 @@ export class SellerProvisioningService {
         private readonly channelService: ChannelService,
         private readonly roleService: RoleService,
         private readonly administratorService: AdministratorService,
+        private readonly shippingMethodService: ShippingMethodService,
+        private readonly stockLocationService: StockLocationService,
         private readonly contactTokenService: ContactTokenService,
         private readonly eventBus: EventBus,
         @Inject(SELLER_MARKETPLACE_PLUGIN_OPTIONS)
@@ -281,6 +286,14 @@ export class SellerProvisioningService {
                 roleIds: [role.id],
             });
 
+            // 5. ShippingMethod — required for order fulfillment flows (ADR-008 §5, DEC-021)
+            const shippingMethod = await this.provisionSellerShippingMethod(
+                txCtx, channel.id, businessName,
+            );
+
+            // 6. StockLocation — required for stock/availability queries (ADR-008 §5, DEC-021)
+            await this.provisionSellerStockLocation(txCtx, channel.id, businessName);
+
             await this.connection.getRepository(txCtx, SellerLifecycleAudit).save(
                 new SellerLifecycleAudit({
                     sellerId: seller.id,
@@ -292,6 +305,7 @@ export class SellerProvisioningService {
                     reason: 'Seller registered and Channel provisioned',
                     metadata: {
                         channelCode: channel.code,
+                        shippingMethodId: String(shippingMethod.id),
                     },
                 }),
             );
@@ -446,6 +460,14 @@ export class SellerProvisioningService {
                 { passwordHash },
             );
 
+            // 4b. ShippingMethod — required for order fulfillment flows (ADR-008 §5, DEC-021)
+            const shippingMethod = await this.provisionSellerShippingMethod(
+                txCtx, channel.id, businessName,
+            );
+
+            // 4c. StockLocation — required for stock/availability queries (ADR-008 §5, DEC-021)
+            await this.provisionSellerStockLocation(txCtx, channel.id, businessName);
+
             // 5. Audit
             await this.connection.getRepository(txCtx, SellerLifecycleAudit).save(
                 new SellerLifecycleAudit({
@@ -456,7 +478,11 @@ export class SellerProvisioningService {
                     previousStatus: null,
                     newStatus: SellerStatus.ACTIVE,
                     reason: 'Auto-provisioned after email OTP verification (ADR-008)',
-                    metadata: { channelCode: channel.code, applicationId: String(application.id) },
+                    metadata: {
+                        channelCode: channel.code,
+                        applicationId: String(application.id),
+                        shippingMethodId: String(shippingMethod.id),
+                    },
                 }),
             );
 
@@ -498,6 +524,94 @@ export class SellerProvisioningService {
         return this.connection.getRepository(ctx, Channel).findOne({
             where: { sellerId },
         });
+    }
+
+    /**
+     * Create a default ShippingMethod for the seller's Channel and assign it to that Channel.
+     *
+     * Uses the built-in `default-shipping-eligibility-checker` and
+     * `default-shipping-calculator` so the method is immediately usable for
+     * any order placed in the seller's channel.
+     *
+     * The `mixed-goods-services` fulfillment handler is used if registered;
+     * falls back to `manual-fulfillment` (Vendure built-in) otherwise.
+     */
+    private async provisionSellerShippingMethod(
+        ctx: RequestContext,
+        channelId: ID,
+        businessName: string,
+    ) {
+        // Resolve the fulfillment handler code — prefer the project's unified handler.
+        const availableHandlers = this.shippingMethodService.getFulfillmentHandlers(ctx);
+        const preferredCode = 'mixed-goods-services';
+        const handlerCode = availableHandlers.some(h => h.code === preferredCode)
+            ? preferredCode
+            : 'manual-fulfillment';
+
+        const shippingMethod = await this.shippingMethodService.create(ctx, {
+            code: `${businessName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-standard-shipping`,
+            fulfillmentHandler: handlerCode,
+            checker: {
+                code: 'default-shipping-eligibility-checker',
+                arguments: [{ name: 'orderMinimum', value: '0' }],
+            },
+            calculator: {
+                code: 'default-shipping-calculator',
+                arguments: [
+                    { name: 'rate', value: '0' },
+                    { name: 'includesTax', value: 'auto' },
+                    { name: 'taxRate', value: '0' },
+                ],
+            },
+            translations: [
+                {
+                    languageCode: LanguageCode.en,
+                    name: 'Standard Shipping',
+                    description: '',
+                    customFields: {},
+                },
+            ],
+        });
+
+        // Assign to the seller's Channel so it appears in that channel only.
+        await this.shippingMethodService.assignShippingMethodsToChannel(ctx, {
+            channelId,
+            shippingMethodIds: [shippingMethod.id],
+        });
+
+        Logger.verbose(
+            `ShippingMethod ${String(shippingMethod.id)} created and assigned to channel ${String(channelId)}`,
+            loggerCtx,
+        );
+
+        return shippingMethod;
+    }
+
+    /**
+     * Create a StockLocation for the seller's Channel and assign it to that Channel.
+     * Required for stock/availability queries on seller products (ADR-008 §5, DEC-021).
+     */
+    private async provisionSellerStockLocation(
+        ctx: RequestContext,
+        channelId: ID,
+        businessName: string,
+    ) {
+        const stockLocation = await this.stockLocationService.create(ctx, {
+            name: `${businessName} — Default Stock`,
+            description: `Default stock location for ${businessName}`,
+        });
+
+        await this.stockLocationService.assignStockLocationsToChannel(ctx, {
+            channelId,
+            stockLocationIds: [stockLocation.id],
+        });
+
+        Logger.verbose(
+            `StockLocation ${String(stockLocation.id)} created and assigned to channel ${String(channelId)}`,
+            loggerCtx,
+        );
+
+        return stockLocation;
     }
 
     private async createSuperAdminContext(sourceCtx?: RequestContext): Promise<RequestContext> {
