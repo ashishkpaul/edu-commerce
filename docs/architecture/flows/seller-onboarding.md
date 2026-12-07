@@ -1,6 +1,6 @@
 # Seller Onboarding Flow
 
-**ADR-008** · Verify-then-provision · Email OTP only · Auto-provision · Hardened (6 Dec 2026)
+**ADR-008** · Verify-then-provision · Email OTP only · Auto-provision · Hardened (6 Dec 2026) · Amended 7 Dec 2026 with the proposed category step (**ADR-012**; items marked *(Proposed)* are not implemented)
 
 Reference patterns from Vendure docs:
 - Customer verification: hashed `verificationToken`, AES-256-GCM encrypted payload decrypted in worker — see <https://docs.vendure.io/current/framework/core-concepts/customers/>
@@ -15,7 +15,9 @@ Seller (storefront)          Shop API / SellerMarketplacePlugin        Email wor
       │                              │                                        │
       │  1. start application         │                                        │
       │     (businessName, email,     │  rate-limit (IP & email buckets)       │
-      │      phone?, captchaToken)    │  verify reCAPTCHA v3 (POST + action)   │
+      │      phone?, categoryCodes*,  │  *(Proposed)* validate categoryCodes   │
+      │      captchaToken)            │  against active SellerCategory rows    │
+      │                               │  verify reCAPTCHA v3 (POST + action)   │
       │     [NO password collected]   │  reject disposable email domain        │
       │ ────────────────────────────► │  create/refresh SellerApplication      │
       │                              │  status=PENDING_OTP, passwordHash=null  │
@@ -38,6 +40,8 @@ Seller (storefront)          Shop API / SellerMarketplacePlugin        Email wor
       │                              │  │ 4. Administrator (native pwd hash)   │ │
       │                              │  │ 5. ShippingMethod                    │ │
       │                              │  │ 6. StockLocation                     │ │
+      │                              │  │ 6b.*(Proposed)* assign category      │ │
+      │                              │  │    Facets + Collections to Channel   │ │
       │                              │  │ 7. SellerLifecycleAudit              │ │
       │                              │  └─ status=PROVISIONED ─────────────────┘ │
       │                              │  (catch -> rawConnection PROVISIONING_FAILED)
@@ -87,10 +91,11 @@ PENDING_OTP ──correct OTP──► PROVISIONING ──single tx──► PRO
 
 | Mutation / Query | Purpose |
 |---|---|
-| `startSellerApplication(input: StartSellerApplicationInput!)` | Takes `{ businessName, emailAddress, phone?, captchaToken }`; validates captcha/domain, creates/refreshes application, sends OTP email, returns `{ applicationId, publicToken, status, otpExpiresAt }` |
+| `startSellerApplication(input: StartSellerApplicationInput!)` | Takes `{ businessName, emailAddress, phone?, captchaToken }` (*Proposed:* plus `categoryCodes: [String!]!`, 1..`maxSellerCategories`); validates captcha/domain, creates/refreshes application, sends OTP email, returns `{ applicationId, publicToken, status, otpExpiresAt }` |
 | `verifySellerApplicationOtp(code, publicToken, password)` | Validates password policy & OTP, atomically claims application, provisions Seller/Channel/Role/Admin + ShippingMethod + StockLocation, returns `{ applicationId, status: PROVISIONED, provisionedChannelCode }` |
 | `resendSellerApplicationOtp(publicToken)` | Enforces 60s cooldown, rotates OTP & sends fresh email |
 | `sellerApplicationStatus(publicToken)` | Returns sanitized application status (`null` if token invalid or not found) |
+| `sellerCategories` *(Proposed, ADR-012)* | Public list of active categories (`code`, `name`, `description`) for the registration form. Never returns Collection/Facet IDs |
 
 Legacy mutations (`registerMarketplaceSeller`, `verifySellerEmailToken`) remain in schema only when `enableLegacySellerRegistration: true` and reject with `FORBIDDEN` by default.
 
@@ -100,7 +105,33 @@ Legacy mutations (`registerMarketplaceSeller`, `verifySellerEmailToken`) remain 
 
 | Route | Page |
 |---|---|
-| `/[locale]/become-a-seller` | Seller application form (business name, email, optional phone, reCAPTCHA v3; sets `httpOnly` `saa9vi_seller_app_token` cookie; no password field) |
+| `/[locale]/become-a-seller` | Seller application form (business name, email, optional phone, *(Proposed)* category multi-select, reCAPTCHA v3; sets `httpOnly` `saa9vi_seller_app_token` cookie; no password field) |
 | `/[locale]/verify-otp` | 6-digit OTP verification + dashboard password creation & confirmation + resend button (no IDs in URL) |
 | `/[locale]/seller-welcome` | Provisioning confirmation linking to `NEXT_PUBLIC_SELLER_DASHBOARD_URL \|\| '/dashboard'` |
 | `/dashboard` (or `core.saa9vi.com/dashboard`) | Vendure React Dashboard login using the email & password set during verification |
+
+---
+
+## Seller category assignment *(Proposed — ADR-012)*
+
+Why this step exists: the default Channel holds every entity assigned from any seller Channel, but a new seller Channel starts empty. Without assignment the seller cannot classify listings with the marketplace taxonomy and buyers cannot browse the seller's catalogue by category.
+
+**What happens at provisioning (step 6b, inside the single transaction):**
+
+1. Read `categoryCodes` from the `SellerApplication` and re-validate them against **active** `SellerCategory` rows.
+2. Collect the union of the categories' Facets and Collections.
+3. `FacetService.assignFacetsToChannel` — assigns each Facet **and all of its current FacetValues** to the new Channel.
+4. `CollectionService.assignCollectionsToChannel` — ancestors before children; the shared root Collection belongs to the default Channel and is never re-assigned. Vendure enqueues a collection-filter recalculation job.
+5. Write `categoryCodes` to `Seller.customFields.categoryCodes` and the assigned IDs to the `SellerLifecycleAudit` payload.
+6. Any failure throws → whole provisioning rolls back → `PROVISIONING_FAILED`.
+
+**Constraints that come from Vendure (verified):**
+
+- Both calls require the source entities to be visible in the *active* Channel, so they run under the existing default-Channel super-admin context.
+- Newly created FacetValues and Collections are assigned only to the creating Channel and the default Channel. A value added later to an already-assigned Facet is **not** in seller Channels until `SellerCategoryService.syncChannel` runs (propagation job + nightly reconcile).
+- Entities cannot be removed from the default Channel; removing from a seller Channel can fail with an in-use error.
+- The assigned Facets/Collections are the **same rows** the marketplace uses. Sellers therefore get read-only taxonomy access (ADR-012 §6); they classify products by attaching existing FacetValues.
+
+**Listing consequence:** `ServiceListingPolicy` rejects a classification that none of the seller's categories allows (e.g. a coaching-only seller cannot list `PHYSICAL_GOODS`, ADR-011).
+
+**Failure modes to test:** unknown/inactive code; deleted master Facet; category with a child Collection whose parent is not linked; duplicate codes; re-application changing codes while `PENDING_OTP`.

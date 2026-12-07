@@ -1,6 +1,6 @@
 # Saa9vi Decision Register
 
-**Authority:** [`architecture/ARCHITECTURE.md`](architecture/ARCHITECTURE.md)
+**Authority:** [`architecture/ARCHITECTURE.md`](../architecture/ARCHITECTURE.md)
 
 ---
 
@@ -8,34 +8,45 @@
 
 | ID | Decision | ADR | Releases |
 |---|---|---|---|
-| DEC-001 | Native Seller + Channel is seller boundary; no Tenant model | [ADR-001](adr/ADR-001-seller-channel-tenancy.md) | All |
-| DEC-002 | Four focused plugins with explicit ownership | [ADR-001](adr/ADR-001-seller-channel-tenancy.md) | All |
-| DEC-003 | Free registration; zero commission | [ADR-002](adr/ADR-002-free-marketplace.md) | All |
-| DEC-004 | No mandatory recurring Channel subscription | [ADR-002](adr/ADR-002-free-marketplace.md) | All |
-| DEC-005 | Prepaid uses seller's Razorpay merchant | [ADR-003](adr/ADR-003-service-commerce.md) | 1.0+ |
-| DEC-006 | Postpaid = ServiceEnquiry, no Order/Payment | [ADR-003](adr/ADR-003-service-commerce.md) | 1.0+ |
-| DEC-007 | Single-seller checkout per Order | [ADR-003](adr/ADR-003-service-commerce.md) | 1.0+ |
-| DEC-008 | Favorites private; reviews require completion evidence | [ADR-004](adr/ADR-004-buyer-engagement.md) | 1.0+ |
-| DEC-009 | Moderator and Attendee are distinct roles | [ADR-005](adr/ADR-005-bbb-free-access.md) | All BBB |
-| DEC-010 | One free room per Channel, created at provisioning (45 min/day default, 1:1, recording disabled); all quota numbers are superadmin-configurable dashboard settings set at launch | [ADR-005](adr/ADR-005-bbb-free-access.md) | 1.0+ |
-| DEC-011 | Usage recorded before any billing decision | [ADR-005](adr/ADR-005-bbb-free-access.md) | All BBB |
-| DEC-012 | Persistent rooms use prepaid grants, not subscriptions | [ADR-006](adr/ADR-006-bbb-rooms-grants.md) | 1.1+ |
-| DEC-013 | Meeting-to-server affinity immutable | [ADR-006](adr/ADR-006-bbb-rooms-grants.md) | 1.1+ |
-| DEC-014 | Recording consent-gated; minor/ineligible → whole meeting disabled | [ADR-006](adr/ADR-006-bbb-rooms-grants.md) | 1.1+ |
-| DEC-015 | Protected recording playback mandatory | [ADR-006](adr/ADR-006-bbb-rooms-grants.md) | 1.1+ |
-| DEC-016 | React Dashboard; PILOS as reference only | [ADR-007](adr/ADR-007-dashboard-operations.md) | 1.2+ |
-| DEC-017 | Seller onboarding is verify-then-provision (email OTP before any entity creation) | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
-| DEC-018 | Email OTP is the sole onboarding verification; phone OTP deferred | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
-| DEC-019 | Auto-provision on email verification; no manual review; admin suspend/delete as abuse control | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
-| DEC-020 | No payment in seller onboarding | [ADR-002](adr/ADR-002-free-marketplace.md) | 1.0+ |
-| DEC-021 | ShippingMethod + StockLocation created at provisioning (retained per multi-vendor pattern) | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
-| DEC-022 | Seller-provisioned notification replaces review email; `SELLER_NOTIFICATION_RECIPIENTS` replaces `SELLER_REVIEW_RECIPIENTS` | [ADR-009](adr/ADR-009-seller-lifecycle-notifications.md) | 1.0+ |
-| DEC-023 | Suspend/reactivate lifecycle emails to seller Administrator; delete = audit only | [ADR-009](adr/ADR-009-seller-lifecycle-notifications.md) | 1.0+ |
-| DEC-024 | Disposable-email-domain blocklist at application start; no consumer-provider allowlist (custom business domains allowed) | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
-| DEC-025 | ~~No SSO for seller dashboard login~~ — **superseded 2026-12-05 by DEC-026**: social login accepted as a login method for already-provisioned sellers | [ADR-010](adr/ADR-010-admin-social-login.md) | Superseded |
-| DEC-026 | Google social login on the Admin API for provisioned/ACTIVE sellers; email must match exactly one Administrator; never creates accounts; native password retained | [ADR-010](adr/ADR-010-admin-social-login.md) | 1.0+ |
-| DEC-027 | Google reCAPTCHA v3 required on `startSellerApplication`; verified server-side inside the mutation (token as input field, minimum-score threshold); no standalone public verify mutation | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
-| DEC-028 | Cloudflare WAF + edge rate limiting in front of `core.saa9vi.com` (OWASP ruleset, tight limits on onboarding routes); Oracle Cloud WAF only if Cloudflare is dropped | [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0 |
+| DEC-001 | Native Seller + Channel is seller boundary; no Tenant model | [ADR-001](../adr/ADR-001-seller-channel-tenancy.md) | All |
+| DEC-002 | Four focused plugins with explicit ownership | [ADR-001](../adr/ADR-001-seller-channel-tenancy.md) | All |
+| DEC-003 | Free registration; zero commission | [ADR-002](../adr/ADR-002-free-marketplace.md) | All |
+| DEC-004 | No mandatory recurring Channel subscription | [ADR-002](../adr/ADR-002-free-marketplace.md) | All |
+| DEC-005 | Prepaid uses seller's Razorpay merchant | [ADR-003](../adr/ADR-003-service-commerce.md) | 1.0+ |
+| DEC-006 | Postpaid = ServiceEnquiry, no Order/Payment | [ADR-003](../adr/ADR-003-service-commerce.md) | 1.0+ |
+| DEC-007 | Single-seller checkout per Order | [ADR-003](../adr/ADR-003-service-commerce.md) | 1.0+ |
+| DEC-008 | Favorites private; reviews require completion evidence | [ADR-004](../adr/ADR-004-buyer-engagement.md) | 1.0+ |
+| DEC-009 | Moderator and Attendee are distinct roles | [ADR-005](../adr/ADR-005-bbb-free-access.md) | All BBB |
+| DEC-010 | One free room per Channel, created at provisioning (45 min/day default, 1:1, recording disabled); all quota numbers are superadmin-configurable dashboard settings set at launch | [ADR-005](../adr/ADR-005-bbb-free-access.md) | 1.0+ |
+| DEC-011 | Usage recorded before any billing decision | [ADR-005](../adr/ADR-005-bbb-free-access.md) | All BBB |
+| DEC-012 | Persistent rooms use prepaid grants, not subscriptions | [ADR-006](../adr/ADR-006-bbb-rooms-grants.md) | 1.1+ |
+| DEC-013 | Meeting-to-server affinity immutable | [ADR-006](../adr/ADR-006-bbb-rooms-grants.md) | 1.1+ |
+| DEC-014 | Recording consent-gated; minor/ineligible → whole meeting disabled | [ADR-006](../adr/ADR-006-bbb-rooms-grants.md) | 1.1+ |
+| DEC-015 | Protected recording playback mandatory | [ADR-006](../adr/ADR-006-bbb-rooms-grants.md) | 1.1+ |
+| DEC-016 | React Dashboard; PILOS as reference only | [ADR-007](../adr/ADR-007-dashboard-operations.md) | 1.2+ |
+| DEC-017 | Seller onboarding is verify-then-provision (email OTP before any entity creation) | [ADR-008](../adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
+| DEC-018 | Email OTP is the sole onboarding verification; phone OTP deferred | [ADR-008](../adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
+| DEC-019 | Auto-provision on email verification; no manual review; admin suspend/delete as abuse control | [ADR-008](../adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
+| DEC-020 | No payment in seller onboarding | [ADR-002](../adr/ADR-002-free-marketplace.md) | 1.0+ |
+| DEC-021 | ShippingMethod + StockLocation created at provisioning (retained per multi-vendor pattern) | [ADR-008](../adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
+| DEC-022 | Seller-provisioned notification replaces review email; `SELLER_NOTIFICATION_RECIPIENTS` replaces `SELLER_REVIEW_RECIPIENTS` | [ADR-009](../adr/ADR-009-seller-lifecycle-notifications.md) | 1.0+ |
+| DEC-023 | Suspend/reactivate lifecycle emails to seller Administrator; delete = audit only | [ADR-009](../adr/ADR-009-seller-lifecycle-notifications.md) | 1.0+ |
+| DEC-024 | Disposable-email-domain blocklist at application start; no consumer-provider allowlist (custom business domains allowed) | [ADR-008](../adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
+| DEC-025 | ~~No SSO for seller dashboard login~~ — **superseded 2026-12-05 by DEC-026**: social login accepted as a login method for already-provisioned sellers | [ADR-010](../adr/ADR-010-admin-social-login.md) | Superseded |
+| DEC-026 | Google social login on the Admin API for provisioned/ACTIVE sellers; email must match exactly one Administrator; never creates accounts; native password retained | [ADR-010](../adr/ADR-010-admin-social-login.md) | 1.0+ |
+| DEC-027 | Google reCAPTCHA v3 required on `startSellerApplication`; verified server-side inside the mutation (token as input field, minimum-score threshold); no standalone public verify mutation | [ADR-008](../adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
+| DEC-028 | Cloudflare WAF + edge rate limiting in front of `core.saa9vi.com` (OWASP ruleset, tight limits on onboarding routes); Oracle Cloud WAF only if Cloudflare is dropped | [ADR-008](../adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0 |
+| DEC-029 | One primary seller Channel per Seller in 1.x (`primaryChannelId`); application-enforced, not a DB constraint; supporting several Channels needs a superseding ADR | [ADR-001](../adr/ADR-001-seller-channel-tenancy.md) | 1.0+ |
+
+### 1a. Proposed decisions (awaiting acceptance)
+
+| ID | Decision | ADR | Releases |
+|---|---|---|---|
+| DEC-030 | `PHYSICAL_GOODS` listings: prepaid only, `SHIPPED` delivery mode, stock tracked, shipping line required; `serviceClassification` is the single source of truth and fails closed | [ADR-011](../adr/ADR-011-physical-goods.md) | 1.1+ |
+| DEC-031 | Prepaid Orders (services and goods) are created and paid in the seller Channel context; storefront must pass the seller Channel token (a selector, not a credential) | [ADR-011](../adr/ADR-011-physical-goods.md) | 1.0+ |
+| DEC-032 | Seller-scoped shipping eligibility checker; physical listings gated by `canListPhysicalGoods` (incl. explicit shipping configuration and ship-from postal code); native `manual-fulfillment`; `MixedFulfillmentPlugin` stays unregistered | [ADR-011](../adr/ADR-011-physical-goods.md) | 1.1+ |
+| DEC-033 | Seller category chosen at registration (`categoryCodes`, server-validated); provisioning assigns the category's platform-owned Facets and Collections to the seller Channel inside the provisioning transaction | [ADR-012](../adr/ADR-012-seller-category-taxonomy.md) | 1.0+ |
+| DEC-034 | Facet/Collection taxonomy is platform-owned: seller Role drops `*Catalog`, `*Collection` and `*Facet` write permissions; later taxonomy additions propagate via `syncChannel` job + nightly reconcile | [ADR-012](../adr/ADR-012-seller-category-taxonomy.md) | 1.0–1.1 |
 
 ---
 
@@ -63,6 +74,14 @@
 | Room asset limits, storage quota | 1.2 | Security |
 | Dashboard SLOs, metrics retention | 1.2 | Engineering |
 | Phone OTP reintroduction (optional) | Later | Product |
+| Final seller category list; maximum categories per seller | 1.0 | Product |
+| Seller-Channel checkout in the storefront (prerequisite for DEC-031) | 1.0 | Engineering |
+| Per-seller carts: session `activeOrderId` behaviour across Channel tokens (spike) | 1.1 | Engineering |
+| COD policy; GSTIN / GST invoice / seller-of-record display; e-commerce consumer-rule display | 1.1 | Product/Legal/Finance |
+| Returns/refund SLA and dispute handling for physical goods | 1.1 | Product/Support |
+| Courier integration, weight/dimension rating, pincode serviceability | 1.1 | Product/Engineering |
+| Suspension must revoke sessions/disable Role (ADR-001 §2); `deleteSeller` cascade | 1.0 | Engineering |
+| Retire `MixedFulfillmentPlugin.fulfillmentType` or derive it from `serviceClassification` | 1.1 | Architecture |
 
 ---
 
@@ -83,6 +102,8 @@
 | 2026-12-05 | ADR-008 SSO bullet updated to implemented (ADR-010); rationale includes missing admin forgot-password recovery | ADR-010 |
 | 2026-12-06 | Onboarding hardened: password deferred to OTP verify (validated via `DefaultPasswordValidationStrategy`), opaque `publicToken` + `httpOnly` cookie session, persisted OTP attempt lockout via `rawConnection.transaction`, atomic provisioning rollback (`PROVISIONING_FAILED`), `AES-256-GCM` OTP job encryption, `requirePhoneVerification: false` default, legacy `registerMarketplaceSeller` gated off, least-privilege seller Role (`ReadTaxCategory`/`ReadZone`/`ReadCountry`, no `Create/UpdatePaymentMethod`) | ADR-008, DEC-017–021 |
 | 2026-12-06 | Production hardening in `vendure-config.ts` & storefront: `validateRequiredProdEnv()`, `HardenPlugin` (`maxQueryComplexity: 5000`), `IS_DEV`-gated `GraphiqlPlugin`/`dummyPaymentHandler`, hourly application expiry/purge job, security headers, non-prod `dangerouslyAllowLocalIP` | Security baseline |
+| 2026-12-07 | Documentation reconciled with code: README/ADR numbering, suspend/delete wording, two named single-seller controls, one-primary-Channel policy, Vendure-standard vs project-policy table (ARCHITECTURE §3) | ARCHITECTURE, ADR-001/003/008, DEC-029 |
+| 2026-12-07 | Physical goods and seller-category taxonomy proposed | ADR-011, ADR-012, DEC-030–034 |
 
 ---
 
@@ -90,16 +111,18 @@
 
 | ADR | Title | Status | Implementation |
 |---|---|---|---|
-| [ADR-001](adr/ADR-001-seller-channel-tenancy.md) | Seller/Channel tenancy and plugin boundaries | Accepted | Partial (`SellerMarketplacePlugin`) |
-| [ADR-002](adr/ADR-002-free-marketplace.md) | Free marketplace, zero commission, no mandatory subscription | Accepted | Aligned (no onboarding payment) |
-| [ADR-003](adr/ADR-003-service-commerce.md) | Prepaid/postpaid service commerce | Accepted | Partial (classification, enquiries, single-seller order guards) |
-| [ADR-004](adr/ADR-004-buyer-engagement.md) | ServiceEnquiry, favorites, reviews | Accepted | Partial (`ServiceEnquiry` + postpaid completion/dispute workflow) |
-| [ADR-005](adr/ADR-005-bbb-free-access.md) | Free room and usage accounting | Accepted | Planned |
-| [ADR-006](adr/ADR-006-bbb-rooms-grants.md) | Rooms, grants, pools, recordings | Accepted | Planned |
-| [ADR-007](adr/ADR-007-dashboard-operations.md) | Dashboard operations and PILOS reference | Accepted | Partial (verification/enquiries/disputes dashboard pages) |
-| [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | Seller onboarding: verify-then-provision, email OTP, auto-provision | Accepted | **Implemented & hardened** (seller/channel/role/admin/shipping/stock + OTP + expiry job; BBB trial room pending ADR-005) |
-| [ADR-009](adr/ADR-009-seller-lifecycle-notifications.md) | Seller lifecycle notifications (ops visibility) | Accepted | **Implemented** (`SellerProvisionedHandler` active; `SellerReviewRequiredHandler` still registered pending final cleanup) |
-| [ADR-010](adr/ADR-010-admin-social-login.md) | Admin social login for sellers (post-provision only) | Accepted | Planned (after BBB/core stabilization) |
+| [ADR-001](../adr/ADR-001-seller-channel-tenancy.md) | Seller/Channel tenancy and plugin boundaries | Accepted | Partial (`SellerMarketplacePlugin`) |
+| [ADR-002](../adr/ADR-002-free-marketplace.md) | Free marketplace, zero commission, no mandatory subscription | Accepted | Aligned (no onboarding payment) |
+| [ADR-003](../adr/ADR-003-service-commerce.md) | Prepaid/postpaid service commerce | Accepted | Partial (classification, enquiries, single-seller order guards) |
+| [ADR-004](../adr/ADR-004-buyer-engagement.md) | ServiceEnquiry, favorites, reviews | Accepted | Partial (`ServiceEnquiry` + postpaid completion/dispute workflow) |
+| [ADR-005](../adr/ADR-005-bbb-free-access.md) | Free room and usage accounting | Accepted | Planned |
+| [ADR-006](../adr/ADR-006-bbb-rooms-grants.md) | Rooms, grants, pools, recordings | Accepted | Planned |
+| [ADR-007](../adr/ADR-007-dashboard-operations.md) | Dashboard operations and PILOS reference | Accepted | Partial (verification/enquiries/disputes dashboard pages) |
+| [ADR-008](../adr/ADR-008-seller-onboarding-auto-provision.md) | Seller onboarding: verify-then-provision, email OTP, auto-provision | Accepted | **Implemented & hardened** (seller/channel/role/admin/shipping/stock + OTP + expiry job; BBB trial room pending ADR-005) |
+| [ADR-009](../adr/ADR-009-seller-lifecycle-notifications.md) | Seller lifecycle notifications (ops visibility) | Accepted | **Implemented** (`SellerProvisionedHandler` active; `SellerReviewRequiredHandler` still registered pending final cleanup) |
+| [ADR-010](../adr/ADR-010-admin-social-login.md) | Admin social login for sellers (post-provision only) | Accepted | Planned (after BBB/core stabilization) |
+| [ADR-011](../adr/ADR-011-physical-goods.md) | Physical goods: prepaid shipped listings | **Proposed** | Not started (code today: no `PHYSICAL_GOODS`; storefront checks out in default Channel) |
+| [ADR-012](../adr/ADR-012-seller-category-taxonomy.md) | Seller category taxonomy: Collections and Facets assigned at provisioning | **Proposed** | Not started (no category field, entity or provisioning step) |
 
 ---
 
@@ -109,4 +132,5 @@
 2. Conditional decisions block dependent code until proof attached
 3. Release status: `Planned → Implemented → Tested → Production`
 4. Do not reopen accepted decisions without superseding ADR
-5. ADRs numbered sequentially; next available: ADR-011
+5. ADRs numbered sequentially; next available: ADR-013
+6. A `Proposed` ADR does not authorise implementation PRs; accept it (or amend it) first

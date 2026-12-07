@@ -1,19 +1,19 @@
 # Saa9vi Architecture
 
-**Version:** 1.0 · **Date:** 2 December 2026 · **Status:** Accepted
+**Version:** 1.1 · **Date:** 2 December 2026 · **Amended:** 7 December 2026 · **Status:** Accepted (ARCH-021 … ARCH-025 and §5 physical goods / §3 categories are **Proposed** — ADR-011, ADR-012)
 
 ---
 
 ## 1. Product boundary
 
-Saa9vi is a multi-seller education services marketplace with live-learning capabilities, built on Vendure. It is **not an LMS** — no course authoring, quizzes, gradebooks, or learner progress tracking.
+Saa9vi is a multi-seller education marketplace — services, live learning and (proposed, ADR-011) shipped physical goods — built on Vendure. It is **not an LMS** — no course authoring, quizzes, gradebooks, or learner progress tracking.
 
 ### Commercial principles
 
 1. Seller registration is free
 2. Marketplace participation is free
 3. Zero commission on seller-to-buyer transactions
-4. Prepaid payments go to seller's Razorpay account
+4. Prepaid payments (services and, proposed, physical goods) go to seller's Razorpay account
 5. Postpaid payments settled directly between buyer and seller (outside Saa9vi)
 6. Saa9vi may sell optional BBB infrastructure (room grants) via its own merchant account
 7. No mandatory recurring Channel subscription
@@ -24,7 +24,7 @@ Saa9vi is a multi-seller education services marketplace with live-learning capab
 
 | ID | Invariant |
 |---|---|
-| ARCH-001 | A Seller may own multiple Channels; one active seller Channel per seller is an app choice, not a Vendure invariant |
+| ARCH-001 | Vendure allows many Channels per Seller (`Channel.seller` is `ManyToOne`). **Project policy:** exactly one *primary* seller Channel per Seller in 1.x, recorded in `Seller.customFields.primaryChannelId` and created only by the provisioning service. The policy is enforced by the application, not the database (see §3 Channel policy) |
 | ARCH-002 | Channel is the seller's commerce boundary — no parallel Tenant entity; Channel association alone is not a complete security boundary |
 | ARCH-003 | Native Administrator + Channel-scoped Role governs seller access |
 | ARCH-004 | ChannelAware is data association, not complete security boundary |
@@ -44,6 +44,11 @@ Saa9vi is a multi-seller education services marketplace with live-learning capab
 | ARCH-018 | Recording playback must be protected; no public raw BBB URLs |
 | ARCH-019 | No private BBB entities/tokens exposed in public Shop API |
 | ARCH-020 | Release completion requires test/migration/security/operational evidence |
+| ARCH-021 | *(Proposed, ADR-011)* Physical goods are prepaid-only shipped listings (`PHYSICAL_GOODS`); `serviceClassification` is the single source of truth for listing kind; classification fails closed |
+| ARCH-022 | *(Proposed, ADR-011)* Prepaid Orders (services and goods) are created, shipped and paid in the **seller Channel** context; a Channel token is a *selector*, never authorization. Current storefront gap documented in §5 |
+| ARCH-023 | The single-seller payment boundary is `singleSellerOrderProcess` (an `OrderProcess` guard on `ArrangingPayment`, `PaymentAuthorized`, `PaymentSettled`). `SingleSellerOrderInterceptor` (an `OrderInterceptor`) covers cart line add/adjust/remove **only** — it is not the payment control |
+| ARCH-024 | *(Proposed, ADR-012)* Seller category is chosen at registration, validated server-side, and drives assignment of platform-owned Collections and Facets to the seller Channel inside the provisioning transaction |
+| ARCH-025 | *(Proposed, ADR-012)* The Facet/Collection taxonomy is platform-owned: assigned master entities are shared rows, so seller Roles hold no Facet/Collection/Catalog write permission |
 
 ---
 
@@ -57,7 +62,32 @@ Saa9vi is a multi-seller education services marketplace with live-learning capab
 - **Role** = permissions scoped to one or more Channels
 - **Customer** = marketplace buyer (where account appropriate)
 
-Many Channels per Seller. No TenantPlugin, `tenantId`, or parallel tenant directory.
+No TenantPlugin, `tenantId`, or parallel tenant directory.
+
+### Vendure standard vs Saa9vi project policy
+
+Keeping these separate prevents policy being mistaken for platform behaviour (and vice versa).
+
+| Statement | Kind |
+|---|---|
+| `Channel.seller` is `ManyToOne`; many Channels per Seller are possible | Vendure standard |
+| A Channel token selects the active Channel for a request; it is **not** authorization | Vendure standard |
+| `ChannelAware` is a data association; effective permissions are evaluated against the target Channel | Vendure standard |
+| The default Channel holds everything assigned to any Channel and items cannot be removed from it | Vendure standard |
+| Permissions union across all of an Administrator's Roles | Vendure standard |
+| One primary Channel per Seller; `primaryChannelId` custom field | **Saa9vi policy** |
+| `Seller.customFields.status` (`ACTIVE` / `SUSPENDED` / `REJECTED` …) — a **custom** lifecycle field, not a native Vendure state | **Saa9vi custom state** |
+| `SellerApplication` state machine and verify-then-provision | **Saa9vi custom** (modelled on Vendure's customer-verification pattern) |
+| Single-seller Orders; no order splitting | **Saa9vi policy** (Vendure supports splitting via `OrderSellerStrategy`; not adopted — ADR-003) |
+| Four-plugin ownership boundaries | **Saa9vi policy** (ADR-001 §9) |
+
+### Channel policy (concrete)
+
+- **1.x rule:** a Seller has exactly one primary Channel. `SellerProvisioningService` is the only supported creator of seller Channels and writes `primaryChannelId`.
+- Code that resolves "the seller's Channel" (`findSellerChannel`, the readiness policy, the payment-boundary guard) relies on this rule.
+- The rule is **not** enforced by a database constraint. Creating an extra Channel for a Seller through the stock Vendure Dashboard is possible and must not be done; the RUNBOOK lists this as an operator rule, and a reconcile check that reports Sellers with more than one Channel is a pending item.
+- Supporting several Channels per Seller later requires a superseding ADR (Role-per-Channel, per-Channel payment configuration, readiness per Channel).
+- **A Channel token is a selector.** Tokens are generated at provisioning (`<code>-<hex>`), may be exposed to the storefront, and must be paired with a permission check on every Admin mutation and an ownership check on every Shop read of seller data.
 
 ### Seller onboarding: verify-then-provision (ADR-008)
 
@@ -71,9 +101,12 @@ SellerApplication:  PENDING_OTP → PROVISIONING → PROVISIONED
 
 1. Storefront application form (`/[locale]/become-a-seller` → `startSellerApplication`) collects business name, email, optional phone, and a server-verified reCAPTCHA v3 token (**no password** at step 1), creating or refreshing a `SellerApplication` with an opaque 256-bit `publicToken` (held in an `httpOnly` cookie and stored HMAC-hashed as `publicTokenHash`).
 2. 6-digit Email OTP is generated via `crypto.randomInt`, HMAC-SHA256 hashed server-side (`otpHash`, 10-min TTL, max 5 persisted wrong attempts), and carried `AES-256-GCM` encrypted inside `SellerApplicationOtpEvent` until the worker decrypts it.
-3. On `/[locale]/verify-otp` (`verifySellerApplicationOtp`), the applicant enters the OTP and sets their dashboard password (validated via `DefaultPasswordValidationStrategy`). Provisioning executes inside ONE `withTransaction(superAdminCtx, ...)`: Seller (`ACTIVE`, `emailVerified: true`, `phoneVerified: false`), Channel, least-privilege channel-scoped seller-owner Role (CRUD on own catalog, products, assets, collections, facets, orders, shipping methods, stock locations, tax categories, zones, countries, and seller enquiries; excludes payment-method CRUD and portal-only permissions such as `SuperAdmin`, channel/administrator/seller CRUD, seller verification management, and postpaid dispute review), Administrator (native password hash), ShippingMethod, StockLocation, LifecycleAudit, and marks `PROVISIONED` (or `PROVISIONING_FAILED` on rollback; free trial BBB room awaits `BigBlueButtonPlugin`).
+3. On `/[locale]/verify-otp` (`verifySellerApplicationOtp`), the applicant enters the OTP and sets their dashboard password (validated via `DefaultPasswordValidationStrategy`). Provisioning executes inside ONE `withTransaction(superAdminCtx, ...)`: Seller (`ACTIVE`, `emailVerified: true`, `phoneVerified: false`), Channel, least-privilege channel-scoped seller-owner Role (CRUD on own products, assets, orders, shipping methods and seller enquiries; read access to collections, facets, stock locations, payment methods, tax categories, zones and countries; excludes payment-method CRUD and portal-only permissions such as `SuperAdmin`, channel/administrator/seller CRUD, seller verification management, and postpaid dispute review), Administrator (native password hash), ShippingMethod, StockLocation, *(proposed, ADR-012)* assignment of the chosen categories' Facets and Collections to the Channel, LifecycleAudit, and marks `PROVISIONED` (or `PROVISIONING_FAILED` on rollback; free trial BBB room awaits `BigBlueButtonPlugin`).
 4. Legacy unverified registration endpoints (`registerMarketplaceSeller`, `verifySellerEmailToken`) are disabled by default (`enableLegacySellerRegistration: false`).
-5. Phone number is stored for contact only (`requirePhoneVerification: false` by default). Post-provision lifecycle: `ACTIVE / SUSPENDED / REJECTED`, managed from the superadmin dashboard with audit trail.
+5. Phone number is stored for contact only (`requirePhoneVerification: false` by default). Post-provision lifecycle: `Seller.customFields.status` = `ACTIVE / SUSPENDED / REJECTED` (a custom field, not a Vendure state), managed from the superadmin dashboard with audit trail. Suspension must also revoke sessions and Role access (ADR-001 §2).
+6. *(Proposed, ADR-012)* `startSellerApplication` carries `categoryCodes`; provisioning assigns the matching platform Collections and Facets to the new Channel, ancestors first, inside the same transaction. The default Channel keeps every entity; the seller Channel receives only its categories' set.
+
+> **Current-code note (7 Dec 2026):** the seller-owner Role as provisioned today still contains `CreateCatalog`/`UpdateCatalog`/`DeleteCatalog` and Facet/Collection write permissions. These must be removed **before** any master Facet or Collection is assigned to a seller Channel (ADR-012 §6). Seller deletion (`deleteSeller` + cascade) is **not implemented** (ADR-008 §4).
 
 ### ChannelAware security rule
 
@@ -117,6 +150,8 @@ Vendure Core
              servers/pools, attendance, recordings, room assets
 ```
 
+**Implementation status of the target layout (7 Dec 2026):** only `SellerMarketplacePlugin` exists in full. `RazorpayCommercePlugin`, `BuyerEngagementPlugin` and `BigBlueButtonPlugin` are planned. Two further plugins live in the repository and are not part of the four-plugin target: `CustomerAvatarPlugin` (registered; also contains a same-named `MarketplaceChannelAssignmentStrategy` class that the plugin itself does not wire — a duplicate of the one in `seller-marketplace/checkout/`, to be removed or reconciled) and `MixedFulfillmentPlugin` (**not registered**; see ADR-011 §7).
+
 **Ownership rules:**
 - Plugins communicate via DTOs/domain events
 - No plugin directly writes another plugin's tables
@@ -130,9 +165,11 @@ Vendure Core
 
 - **PREPAID_SERVICE**: checkout before delivery
 - **POSTPAID_SERVICE**: enquiry first; external settlement
-- **DIGITAL_DOWNLOAD**: downloadable resource via digital fulfillment
+- **DIGITAL_DOWNLOAD**: downloadable resource via digital fulfillment (rejected in 1.0 until secure delivery exists)
+- **PHYSICAL_GOODS** *(Proposed, ADR-011)*: shipped goods, prepaid only, stock tracked, shipping line required
 - **LIVE_SESSION**: delivery mode (prepaid or postpaid), not a payment model
 
+The `serviceClassification` Product custom field is the single source of truth. Allowed delivery mode per classification is in ADR-011 §1; the allowed set per seller is further limited by the seller's categories (ADR-012 §8). Today the code treats an unset classification as `PREPAID_SERVICE`; ADR-011 requires failing closed for new listings.
 ### Prepaid flow
 
 1. Buyer discovers listing in marketplace/default Channel
@@ -152,9 +189,27 @@ Vendure Core
 4. Creates no Order/Payment/Fulfillment
 5. Display notice: payment agreed/settled outside Saa9vi
 
+### Physical goods flow *(Proposed, ADR-011)*
+
+1. Seller is `canListPhysicalGoods` (payments ready, stock location, ship-from postal code, shipping explicitly configured, category allows goods)
+2. Variant has `trackInventory = TRUE`; stock sits in the seller's StockLocation (`MultiChannelStockLocationStrategy`)
+3. Buyer's cart is in the seller Channel; shipping methods are limited to that seller's (checker `seller-scoped-shipping-eligibility`)
+4. `singleSellerOrderProcess` requires a shipping line before payment when any `PHYSICAL_GOODS` line exists
+5. Payment via seller Razorpay → stock allocated → seller creates a Fulfillment with `trackingCode` (native `manual-fulfillment`) → `Shipped` → `Delivered`
+6. Review eligibility after `Delivered`; returns/refunds seller-managed in 1.x
+
 ### Single-seller checkout
 
-Mixed-seller Orders rejected via `OrderInterceptor` + payment-boundary validation.
+Two distinct controls, both in `SellerMarketplacePlugin/checkout/`:
+
+| Control | Vendure hook | Scope | Role |
+|---|---|---|---|
+| `SingleSellerOrderInterceptor` | `OrderInterceptor` | Add / adjust / remove order line only | Early, user-friendly rejection of mixed-seller carts |
+| `singleSellerOrderProcess` | `OrderProcess.onTransitionStart` | Entry to `ArrangingPayment`, `PaymentAuthorized`, `PaymentSettled` | **Payment boundary.** Rejects empty orders, any `POSTPAID_SERVICE` line, lines without exactly one seller Channel, sellers not `canAcceptPrepaidPayments`, and multi-seller Orders |
+
+`OrderSellerStrategy` / `OrderLine.sellerChannelId` are **not** relied on: the default strategy does not split Orders, and Saa9vi defers multi-vendor splitting (ADR-003). If splitting is ever adopted, the payment boundary must be re-derived from `sellerChannelId`.
+
+> **Known gap (verified 7 Dec 2026):** this section and ADR-003 require prepaid Orders in the *seller Channel* context, but the storefront sends the default-channel token for every call (`apps/storefront/src/platform/vendure/api.ts`). Seller Razorpay PaymentMethods and seller ShippingMethods are assigned to the seller Channel, so storefront checkout cannot resolve them until the storefront passes the seller Channel token for cart/shipping/payment. This is the main prerequisite of ADR-011 and affects service checkout too.
 
 ---
 
@@ -194,7 +249,8 @@ Conditional on technical spike:
 - No seller notification
 
 ### Reviews
-- **Prepaid**: eligibility after verifiable fulfillment/completion
+- **Prepaid** (services): eligibility after verifiable fulfillment/completion
+- **Prepaid** (physical goods, ADR-011): eligibility after a Fulfillment reaches `Delivered`
 - **Postpaid**: eligibility after seller-reported completion + buyer confirmation via single-use expiring token
 - Postpaid review label: "Buyer-confirmed service completion — payment not verified by Saa9vi"
 
@@ -252,7 +308,7 @@ Conditional on technical spike:
 | SuperAdmin | Break-glass only; not routine operations |
 | Portal Operations | Platform-wide BBB via custom permissions |
 | Portal Support | Read-only diagnostic access (audited) |
-| Seller Channel Admin | Own Channel only |
+| Seller Channel Admin | Own Channel only; own products/assets/orders/shipping; **read-only** taxonomy (ADR-012) |
 | Restricted Trainer | Assigned rooms/sessions only |
 | Attendee | Join token only; no Admin API access |
 
@@ -279,8 +335,8 @@ Verify API signatures against installed Vendure version.
 
 | Release | Scope | Exclusions |
 |---|---|---|
-| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel (ADR-008); admin suspend/delete; listings; single-seller prepaid; ServiceEnquiry; favorites; prepaid reviews; one free room (45 min/day default, 1:1, dashboard-configurable caps); single BBB server; usage ledger | Persistent rooms, grants, pools, recordings, postpaid reviews, phone OTP verification (deferred), onboarding payment (none) |
-| **1.1** | Persistent rooms; prepaid grants; room types; group meetings; server pools; consent-controlled recordings; buyer-confirmed postpaid reviews | Mandatory subscription, auto-renewal, LMS, commission, live migration |
+| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel (ADR-008); seller category selection and Collection/Facet assignment (ADR-012, proposed); admin suspend/delete; listings; single-seller prepaid; ServiceEnquiry; favorites; prepaid reviews; one free room (45 min/day default, 1:1, dashboard-configurable caps); single BBB server; usage ledger | Persistent rooms, grants, pools, recordings, postpaid reviews, phone OTP verification (deferred), onboarding payment (none) |
+| **1.1** | Physical goods (ADR-011, proposed; requires seller-Channel checkout); persistent rooms; prepaid grants; room types; group meetings; server pools; consent-controlled recordings; buyer-confirmed postpaid reviews | Mandatory subscription, auto-renewal, LMS, commission, live migration |
 | **1.2** | Dashboard operations UX; server/pool admin; seller room UX; trainer workspace; history/attendance; alerts; operational SLOs | Streaming/RTMP, mobile apps, public directory, calendar sync, LMS |
 
 Status: `Planned → Implemented → Tested → Production`
@@ -294,6 +350,9 @@ Status: `Planned → Implemented → Tested → Production`
 | ~~Seller verification and manual review policy~~ | 1.0 | **Closed 2026-12-04** — email OTP only, auto-provision, admin suspend/delete as abuse control (ADR-008) |
 | ~~Preview duration and daily start caps~~ | 1.0 | **Closed 2026-12-05** — merged into the single free room (ADR-005) |
 | Free room polling, join grace, end buffer | 1.0 | Engineering/Operations |
+| Seller category list, maximum per seller | 1.0 | Product |
+| Seller-Channel checkout in the storefront (prerequisite for all prepaid sales) | 1.0 | Engineering |
+| COD, GST invoicing/GSTIN, e-commerce consumer-rule display, returns/refunds, courier integration | 1.1 | Product/Legal/Finance |
 | Minor/guardian consent and DPDP responsibilities | 1.0 | Legal |
 | Option B platform purchase identity spike | 1.1 | Engineering |
 | Room grant term, price, tax, refund policy | 1.1 | Finance/Legal |
@@ -324,13 +383,15 @@ Status: `Planned → Implemented → Tested → Production`
 1. This document is the canonical architecture
 2. Material changes require ADR before implementation
 3. Do not reopen accepted decisions without superseding ADR
-4. ADRs are numbered sequentially from ADR-001 (renumbered 2026-12-04; the old DRAFT set and the external ADR-058 reference were removed)
+4. ADRs are numbered sequentially from ADR-001 (renumbered 2026-12-04; the old DRAFT set and the external ADR-058 reference were removed). Next available: ADR-013
+5. `ARCH-xxx` identifiers are invariants **inside this document**, not separate files. ADR text cites them; they are not independently versioned
 
 ---
 
 ## References
 
-- Vendure: <https://docs.vendure.io>
+- Vendure: <https://docs.vendure.io> · LLM index: <https://docs.vendure.io/llms.txt>
+- Vendure source: <https://github.com/vendurehq/vendure>
 - Multi-vendor example: <https://github.com/vendurehq/vendure/tree/master/packages/dev-server/example-plugins/multivendor-plugin>
 - BBB API: <https://docs.bigbluebutton.org/development/api/>
 - PILOS reference: <https://github.com/THM-Health/PILOS>

@@ -16,6 +16,8 @@
 | [ADR-008](ADR-008-seller-onboarding-auto-provision.md) | Seller onboarding: verify-then-provision, email OTP, auto-provision | Accepted | 1.0+ |
 | [ADR-009](ADR-009-seller-lifecycle-notifications.md) | Seller lifecycle notifications (post-auto-provision ops visibility) | Accepted | 1.0+ |
 | [ADR-010](ADR-010-admin-social-login.md) | Admin social login for sellers (post-provision only) | Accepted | 1.0+ |
+| [ADR-011](ADR-011-physical-goods.md) | Physical goods: prepaid shipped listings | Proposed | 1.1+ |
+| [ADR-012](ADR-012-seller-category-taxonomy.md) | Seller category taxonomy: Collections and Facets assigned at provisioning | Proposed | 1.0–1.1 |
 
 ---
 
@@ -33,7 +35,7 @@ Each ADR contains:
 
 ## Numbering
 
-ADRs are numbered sequentially from 001. The temporary `ADR-DRAFT-*` set was retired on 2026-12-04 when this repository's numbering was finalized. Next available number: 011.
+ADRs are numbered sequentially from 001. The temporary `ADR-DRAFT-*` set was retired on 2026-12-04 when this repository's numbering was finalized. Next available number: 013.
 
 ---
 

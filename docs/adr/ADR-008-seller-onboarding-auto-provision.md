@@ -5,6 +5,7 @@
 **Owners:** Product / Architecture  
 **Releases:** 1.0+  
 **Amends:** ADR-001 (plugin ownership), ADR-002 (free onboarding)  
+**Amended 7 December 2026:** category selection and taxonomy assignment (ADR-012, proposed); suspend/delete wording aligned with the code  
 **Complemented by:** ADR-009 (seller lifecycle notifications)  
 **Supersedes:** The provision-first ordering inherited from the Vendure multi-vendor example
 
@@ -57,10 +58,10 @@ PENDING_OTP ──correct OTP──► PROVISIONING ──single tx──► PRO
 
 ### 4. Post-provision lifecycle and admin controls
 
-- After provisioning, the seller lifecycle continues as before: `ACTIVE`, `SUSPENDED`, `REJECTED`.
+- After provisioning, the seller lifecycle continues as before: `ACTIVE`, `SUSPENDED`, `REJECTED`. These values live in the **custom** field `Seller.customFields.status`; Vendure itself has no seller state machine.
 - The **superadmin dashboard** must expose per-seller actions:
-  - **Suspend** — sets Channel/seller to `SUSPENDED` (blocks listings, payments, BBB).
-  - **Delete** — removes or soft-deletes the seller Channel, its Administrator, Role, ShippingMethod, StockLocation and dependent data, with confirmation and audit trail.
+  - **Suspend** — sets `Seller.customFields.status = SUSPENDED` with a mandatory reason and a `SellerLifecycleAudit` row. *Implemented behaviour (verified 7 Dec 2026):* the status change and audit only; listings and payment entry are blocked because `SellerReadinessPolicy` / `singleSellerOrderProcess` read the status. It does **not** yet revoke Administrator sessions, disable the seller Role or block Admin API logins as ADR-001 §2 requires — tracked as a hardening gap.
+  - **Delete** — *Not implemented.* Target: removes or soft-deletes the seller Channel, its Administrator, Role, ShippingMethod, StockLocation and dependent data, with confirmation and audit trail.
 - Suspended sellers can be re-activated by admin action.
 - No payment is involved in onboarding (consistent with ADR-002).
 
@@ -70,15 +71,18 @@ On claiming `PENDING_OTP → PROVISIONING`, in one atomic `withTransaction(super
 
 1. `Seller` (`status: ACTIVE`, `emailVerified: true`, `phoneVerified: false`)
 2. `Channel` (token, defaultLanguage, currency) tied to the Seller
-3. Channel-scoped seller-owner `Role` (channel-scoped CRUD on own catalog, products, assets, collections, facets, orders, shipping methods, stock locations, tax categories, zones, countries, and seller enquiries; excludes `CreatePaymentMethod`/`UpdatePaymentMethod`/`DeletePaymentMethod` and all portal-only permissions such as `SuperAdmin`, channel CRUD, administrator CRUD, seller verification management, and postpaid dispute review)
+3. Channel-scoped seller-owner `Role` (`SELLER_OWNER_BASE_PERMISSIONS`: CRUD on own products, assets, orders, shipping methods and seller enquiries; read on shipping/payment/stock/tax/zone/country; currently also the `*Catalog` umbrella and Collection/Facet write permissions, which **ADR-012 §6 removes before taxonomy assignment**; excludes `CreatePaymentMethod`/`UpdatePaymentMethod`/`DeletePaymentMethod` and all portal-only permissions such as `SuperAdmin`, channel CRUD, administrator CRUD, seller verification management, and postpaid dispute review)
 4. `Administrator` + native password hash via `AdministratorService.create(..., { password: rawPassword })`
 5. `ShippingMethod` for the seller Channel (kept: required for order fulfillment flows)
 6. `StockLocation` for the seller Channel (kept: required for stock/availability queries)
-7. `SellerLifecycleAudit` entry
-8. Update `SellerApplication` → `PROVISIONED`, link `provisionedChannelId`
+7. *(Proposed, ADR-012)* Assign the selected seller categories' Facets (with their values) and Collections (ancestors first) to the Channel; store `categoryCodes` on the Seller
+8. `SellerLifecycleAudit` entry (includes the assigned Facet/Collection IDs once step 7 lands)
+9. Update `SellerApplication` → `PROVISIONED`, link `provisionedChannelId`
 *(Target addition once `BigBlueButtonPlugin` is built: free trial room for the seller Channel — 45 min/day, `record=false`, per ADR-005.)*
 
 ShippingMethod and StockLocation are retained — the multi-vendor reference implementation creates both, and Vendure's fulfillment/inventory paths expect them.
+
+Notes verified against the code: the ShippingMethod is created in the default-Channel context and then assigned to the seller Channel, so it is visible in **both** (Vendure cannot remove entities from the default Channel); its calculator is `default-shipping-calculator` with `rate: 0`; the fulfillment handler is `mixed-goods-services` only if `MixedFulfillmentPlugin` is registered (it is not today), otherwise `manual-fulfillment`; the Channel is created with `trackInventory: false`. ADR-011 builds on these facts for physical goods.
 
 ---
 
@@ -107,9 +111,9 @@ ShippingMethod and StockLocation are retained — the multi-vendor reference imp
 
 ## Validation & Current Status (Updated 6 Dec 2026)
 
-- **Implemented & Verified (`36/36` automated Vitest tests + live smoke checks):**
+- **Implemented & verified (automated Vitest tests + live smoke checks).** A static count on 7 Dec 2026 finds 38 `it(`/`test(` declarations in 10 spec files under `apps/server/src`; excluding the optional PostgreSQL `otp-concurrency.integration.spec.ts` (2 tests) that is the `36` tests across 9 files quoted in the e2e guide. The count was not re-executed in this documentation pass — run the command in `testing/seller-verification-e2e.md` and record the result as release evidence (ARCH-020):
   - Pre-hijack prevention (`passwordHash: null` on start, metadata overwrite + `publicToken` rotation on reuse, password set & policy-checked at OTP verify).
   - Persistent OTP lockout (`5` failed attempts persisted via `rawConnection.transaction`), `10`-min TTL, `60s` resend cooldown, encrypted OTP event payload (`AES-256-GCM`).
   - Anti-IDOR session check (`sellerApplicationStatus(publicToken: "1")` returns `null`), legacy mutation lock (`FORBIDDEN`), and atomic rollback (`PROVISIONING_FAILED`) verified in `seller-application-hardening.spec.ts`.
   - reCAPTCHA v3 server-side POST verification (`action === 'seller_register'`, timeout, configurable threshold & hostname allowlist).
-- **Remaining:** `BigBlueButtonPlugin` free trial room creation inside `provisionFromApplication`, superadmin `deleteSeller` UI/cascade action, and automated reCAPTCHA live-key staging E2E.
+- **Remaining:** `BigBlueButtonPlugin` free trial room creation inside `provisionFromApplication`, superadmin `deleteSeller` UI/cascade action, suspension session/Role revocation, ADR-012 category assignment step, and automated reCAPTCHA live-key staging E2E.
