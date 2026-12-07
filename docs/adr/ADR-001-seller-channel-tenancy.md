@@ -1,7 +1,7 @@
 # ADR-001 — Seller/Channel Tenancy and Plugin Boundaries
 
 **Status:** Accepted  
-**Date:** 2 December 2026  
+**Date:** 2 December 2026 (amended 7 December 2026)  
 **Owners:** Product / Architecture  
 **Releases:** 1.0–1.2
 
@@ -9,19 +9,32 @@
 
 ## Context
 
-Saa9vi is a multi-seller marketplace. Vendure provides Seller, Channel, Administrator, and Role primitives. A duplicate Tenant entity would create synchronization and authorization ambiguity. However, ChannelAware relations and the Default Channel do not automatically provide complete seller-data isolation.
+Saa9vi is a multi-seller marketplace. Vendure provides native `Seller`, `Channel`, `Administrator`, and `Role` primitives. A duplicate Tenant entity would create synchronization and authorization ambiguity. However, `ChannelAware` relations and the Default Channel do not automatically provide complete seller-data isolation.
+
+Vendure's native model is **many Channels per Seller**, not a strict one-to-one mapping: `Channel.seller` is an optional `ManyToOne` and `Seller.channels` is `OneToMany`. A Channel token selects the active Channel through `RequestContext`, but Channel availability and a user's effective permissions are separate concerns — checking `ctx.channelId` alone is not sufficient authorization proof.
 
 ---
 
 ## Decision
 
-1. One native Vendure Seller maps to one seller Channel
-2. Use native Administrators and Channel-scoped Roles for seller access
-3. No Tenant entity, TenantPlugin, or `tenantId`
-4. ChannelAware is data association, not complete security boundary
-5. Every seller-owned entity has authoritative Channel ownership + permission checks
-6. Derive active Channel from RequestContext; never trust client-supplied Channel ID
-7. Test isolation from Default Channel and across seller Channels
+1. Use native Vendure `Seller` and `Channel` entities. Each marketplace seller is represented by the native Vendure `Seller`; seller Channels are native Vendure `Channel` entities with the Channel's `seller` relation set appropriately. A Seller may own multiple Channels. At implementation time Saa9vi uses one active seller Channel per seller but does **not** enforce a database-level one-to-one invariant; if that changes, the application must enforce it explicitly.
+2. Use native Administrators, Channel-scoped Roles, and permission checks for seller access.
+   - Each seller receives one channel-scoped `Role` per seller Channel (least privilege).
+   - Roles are assigned to seller Channels via `Role.channelIds`.
+   - Administrators receive their Roles via `Administrator.roleIds`.
+   - SuperAdmin is never assigned to seller staff.
+   - Effective permissions (across multiple Roles and Channels) are the unit of test — checking only Role-to-Channel relationships is insufficient.
+   - Suspension or deletion must revoke active sessions, remove/disable seller Roles, disable API access, and block checkout/listing mutations, while preserving historical Orders and invoices. Old links become inaccessible.
+3. No Tenant entity, TenantPlugin, or `tenantId`.
+4. `ChannelAware` is data association, not a complete security boundary.
+5. Distinguish four rules for seller-owned data:
+   - **Channel association** — the entity belongs to one or more Channels (`ChannelAware` pattern).
+   - **Seller association** — the entity belongs to a particular Seller (non-ambiguous ownership relation, ideally Channel/Seller).
+   - **Authorization** — the caller holds the required permission on the target Channel.
+   - **Relational ownership** — e.g. an order line belongs to a Seller Channel.
+   - **Tenant isolation** — cross-Seller reads and writes are impossible in normal application flows; Channel association alone is insufficient.
+6. Derive active Channel from the validated Vendure `RequestContext` (`ctx.channelId`); never accept an unauthenticated or unsanitized client-supplied Channel ID as ownership proof. Any seller-owned mutation or read must additionally verify authoritative ownership and the caller's effective permission on the target Channel.
+7. Test isolation from Default Channel, cross-Channel ID guessing, cross-Seller reads and writes, suspended Seller access, and multi-Role Administrators.
 8. Four focused plugins with explicit ownership:
 
 | Plugin | Owns | Implementation status |
@@ -31,29 +44,34 @@ Saa9vi is a multi-seller marketplace. Vendure provides Seller, Channel, Administ
 | BuyerEngagementPlugin | Favorites, reviews, moderation | Planned |
 | BigBlueButtonPlugin | Rooms, grants, meetings, servers, recordings | Planned |
 
-9. Plugins communicate via public services and versioned events; no cross-plugin table writes
+9. Plugins expose services and events through documented project contracts and avoid direct writes to entities owned by another plugin. This is a **project-specific plugin-isolation policy**, not a Vendure core rule — Vendure plugins may share core entities and services, and "public services and versioned events" is stronger than Vendure's built-in conventions require.
 
 ---
 
 ## Alternatives considered
 
 - **TenantPlugin:** rejected — duplicates native Seller/Channel
-- **Channel ID as only security check:** rejected — doesn't prove ownership
+- **Channel ID as only security check:** rejected — doesn't prove ownership or Seller authority
+- **One-to-one Seller/Channel invariant:** rejected as a database mandate — Vendure's native model supports many Channels per Seller; enforced only where the application requires it
 - **Monolithic plugin:** rejected — tight coupling
 - **Microservices:** rejected — no measured scale requirement
+- **"No cross-plugin table writes" as Vendure rule:** rejected — it is a project policy, not Vendure core behavior
 
 ---
 
 ## Consequences
 
 - Vendure primitives remain identity/tenancy foundation
-- Custom entities need deliberate Channel ownership tests
+- Custom entities need deliberate Channel/Seller ownership and authorization tests
 - Plugin event contracts must be documented and tested
+- Suspension/deletion behavior must be specified at the entity and session level
 
 ---
 
 ## Validation
 
-- Verify `ChannelService.create()` behavior for exact Vendure version
-- Test Default Channel reads and cross-Channel ID guessing
-- Test effective Role permissions for Administrators with multiple Roles
+- Verify `ChannelService.create()` behavior: supports `sellerId`, automatically assigns the new Channel to SuperAdmin and Customer roles, emits a `ChannelEvent`, requires valid default language and currency setup.
+- Test Default Channel reads and cross-Channel ID guessing.
+- Test effective Role permissions for Administrators with multiple Roles and Channels.
+- Test cross-Seller reads/writes, suspended Seller access (session revocation, Role removal, API disablement), and preservation of historical Orders/invoices.
+- Test that old links for deleted/suspended Sellers become inaccessible.
