@@ -26,7 +26,7 @@ Saa9vi is a multi-seller marketplace. Vendure provides Seller, Channel, Administ
 
 | Plugin | Owns | Implementation status |
 |---|---|---|
-| SellerMarketplacePlugin | `SellerApplication` + email-OTP onboarding, seller provisioning, verification, lifecycle (suspend/delete), listings, single-seller checkout validation, ServiceEnquiry | Partially implemented (onboarding restructuring pending — see ADR-008) |
+| SellerMarketplacePlugin | `SellerApplication` + email-OTP onboarding, seller provisioning, verification, lifecycle (suspend/delete), listings, single-seller checkout validation, ServiceEnquiry | Implemented (ADR-008 — OTP onboarding, auto-provisioning, expiry/purge job, lifecycle audit) |
 | RazorpayCommercePlugin | Payment handlers, secrets, webhooks, platform Orders | Planned |
 | BuyerEngagementPlugin | Favorites, reviews, moderation | Planned |
 | BigBlueButtonPlugin | Rooms, grants, meetings, servers, recordings | Planned |

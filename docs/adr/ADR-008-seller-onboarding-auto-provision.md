@@ -37,6 +37,7 @@ PENDING_OTP ──correct OTP──► PROVISIONING ──single tx──► PRO
      ├──expired (TTL / hourly job)──► EXPIRED
      └──admin action────────────────► REJECTED
 ```
+> **Note:** `SellerApplicationStatus.EMAIL_VERIFIED` exists in the enum and the legacy verification flow, but it is **not transitioned to** by the Phase 2 onboarding flow — verification proceeds directly from `PENDING_OTP` to `PROVISIONING` on successful OTP claim. It is reserved for future use.
 
 ### 2. Email OTP only
 
@@ -69,7 +70,7 @@ On claiming `PENDING_OTP → PROVISIONING`, in one atomic `withTransaction(super
 
 1. `Seller` (`status: ACTIVE`, `emailVerified: true`, `phoneVerified: false`)
 2. `Channel` (token, defaultLanguage, currency) tied to the Seller
-3. Channel-scoped seller-owner `Role` (least privilege: includes `ReadTaxCategory`, `ReadZone`, `ReadCountry` for dashboard UI; excludes `CreatePaymentMethod`/`UpdatePaymentMethod` and all portal-only permissions)
+3. Channel-scoped seller-owner `Role` (channel-scoped CRUD on own catalog, products, assets, collections, facets, orders, shipping methods, stock locations, tax categories, zones, countries, and seller enquiries; excludes `CreatePaymentMethod`/`UpdatePaymentMethod`/`DeletePaymentMethod` and all portal-only permissions such as `SuperAdmin`, channel CRUD, administrator CRUD, seller verification management, and postpaid dispute review)
 4. `Administrator` + native password hash via `AdministratorService.create(..., { password: rawPassword })`
 5. `ShippingMethod` for the seller Channel (kept: required for order fulfillment flows)
 6. `StockLocation` for the seller Channel (kept: required for stock/availability queries)
