@@ -1,7 +1,7 @@
 # ADR-001 — Seller/Channel Tenancy and Plugin Boundaries
 
 **Status:** Accepted  
-**Date:** 2 December 2026 (amended 7 December 2026)  
+**Date:** 2 December 2026 (amended 7 December 2026 — concrete Channel policy, plugin status)  
 **Owners:** Product / Architecture  
 **Releases:** 1.0–1.2
 
@@ -11,20 +11,21 @@
 
 Saa9vi is a multi-seller marketplace. Vendure provides native `Seller`, `Channel`, `Administrator`, and `Role` primitives. A duplicate Tenant entity would create synchronization and authorization ambiguity. However, `ChannelAware` relations and the Default Channel do not automatically provide complete seller-data isolation.
 
-Vendure's native model is **many Channels per Seller**, not a strict one-to-one mapping: `Channel.seller` is an optional `ManyToOne` and `Seller.channels` is `OneToMany`. A Channel token selects the active Channel through `RequestContext`, but Channel availability and a user's effective permissions are separate concerns — checking `ctx.channelId` alone is not sufficient authorization proof.
+Vendure's native model is **many Channels per Seller**, not a strict one-to-one mapping: `Channel.seller` is an optional `ManyToOne` and `Seller.channels` is `OneToMany`. A Channel token selects the active Channel through `RequestContext`, but Channel availability and a user's effective permissions are separate concerns — checking `ctx.channelId` alone is not sufficient authorization proof. **A Channel token is a selector, not a credential:** it may be known to the storefront and to buyers; authorization always comes from the session user's permissions on the target Channel and from server-side ownership checks.
 
 ---
 
 ## Decision
 
-1. Use native Vendure `Seller` and `Channel` entities. Each marketplace seller is represented by the native Vendure `Seller`; seller Channels are native Vendure `Channel` entities with the Channel's `seller` relation set appropriately. A Seller may own multiple Channels. At implementation time Saa9vi uses one active seller Channel per seller but does **not** enforce a database-level one-to-one invariant; if that changes, the application must enforce it explicitly.
+1. Use native Vendure `Seller` and `Channel` entities. Each marketplace seller is represented by the native Vendure `Seller`; seller Channels are native Vendure `Channel` entities with the Channel's `seller` relation set appropriately. A Seller may own multiple Channels in Vendure. **Saa9vi policy (1.x): exactly one primary seller Channel per Seller**, created only by `SellerProvisioningService` and recorded in `Seller.customFields.primaryChannelId`. This is an application rule, not a database constraint: nothing in Vendure prevents an operator from creating a second Channel for a Seller in the stock Dashboard, so that action is forbidden by runbook and a reconcile check for Sellers with more than one Channel is required. Code relying on the rule: `findSellerChannel`, `SellerReadinessPolicy`, and the payment boundary `singleSellerOrderProcess` (which requires exactly one non-default seller Channel per product). Supporting several Channels per Seller needs a superseding ADR.
 2. Use native Administrators, Channel-scoped Roles, and permission checks for seller access.
    - Each seller receives one channel-scoped `Role` per seller Channel (least privilege).
    - Roles are assigned to seller Channels via `Role.channelIds`.
    - Administrators receive their Roles via `Administrator.roleIds`.
    - SuperAdmin is never assigned to seller staff.
    - Effective permissions (across multiple Roles and Channels) are the unit of test — checking only Role-to-Channel relationships is insufficient.
-   - Suspension or deletion must revoke active sessions, remove/disable seller Roles, disable API access, and block checkout/listing mutations, while preserving historical Orders and invoices. Old links become inaccessible.
+   - Suspension or deletion must revoke active sessions, remove/disable seller Roles, disable API access, and block checkout/listing mutations, while preserving historical Orders and invoices. Old links become inaccessible. *(Status 7 Dec 2026: suspension sets `Seller.customFields.status` and audits; listing/payment blocking works through the readiness policy; session revocation and Role disabling are not implemented; delete is not implemented.)*
+   - Seller Roles hold **no write access to the shared Facet/Collection taxonomy** (ADR-012 §6).
 3. No Tenant entity, TenantPlugin, or `tenantId`.
 4. `ChannelAware` is data association, not a complete security boundary.
 5. Distinguish four rules for seller-owned data:
@@ -37,9 +38,11 @@ Vendure's native model is **many Channels per Seller**, not a strict one-to-one 
 7. Test isolation from Default Channel, cross-Channel ID guessing, cross-Seller reads and writes, suspended Seller access, and multi-Role Administrators.
 8. Four focused plugins with explicit ownership:
 
+Target layout (**project policy**). Repository status on 7 Dec 2026: only `SellerMarketplacePlugin` is implemented; `CustomerAvatarPlugin` (registered) and `MixedFulfillmentPlugin` (unregistered) exist outside this list — see ARCHITECTURE §4.
+
 | Plugin | Owns | Implementation status |
 |---|---|---|
-| SellerMarketplacePlugin | `SellerApplication` + email-OTP onboarding, seller provisioning, verification, lifecycle (suspend/delete), listings, single-seller checkout validation, ServiceEnquiry | Implemented (ADR-008 — OTP onboarding, auto-provisioning, expiry/purge job, lifecycle audit) |
+| SellerMarketplacePlugin | `SellerApplication` + email-OTP onboarding, seller provisioning, verification, lifecycle (suspend/delete), listings, `SellerCategory` taxonomy mapping (ADR-012), single-seller checkout validation, ServiceEnquiry | Implemented (ADR-008 — OTP onboarding, auto-provisioning, expiry/purge job, lifecycle audit) |
 | RazorpayCommercePlugin | Payment handlers, secrets, webhooks, platform Orders | Planned |
 | BuyerEngagementPlugin | Favorites, reviews, moderation | Planned |
 | BigBlueButtonPlugin | Rooms, grants, meetings, servers, recordings | Planned |
@@ -75,3 +78,4 @@ Vendure's native model is **many Channels per Seller**, not a strict one-to-one 
 - Test effective Role permissions for Administrators with multiple Roles and Channels.
 - Test cross-Seller reads/writes, suspended Seller access (session revocation, Role removal, API disablement), and preservation of historical Orders/invoices.
 - Test that old links for deleted/suspended Sellers become inaccessible.
+- Test that a Seller with more than one Channel is detected by the reconcile check, and that the payment boundary rejects a product that resolves to more than one non-default seller Channel.

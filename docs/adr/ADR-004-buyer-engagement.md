@@ -32,8 +32,12 @@ Buyer engagement has three distinct purposes: privately saving listings, asking 
 
 ### Review eligibility
 
-**Prepaid:**
+**Prepaid (services):**
 - Eligibility after verifiable fulfillment/completion
+
+**Prepaid (physical goods, [ADR-011](ADR-011-physical-goods.md) — Proposed):**
+- Eligibility after a Fulfillment of the Order reaches `Delivered`
+- Payment is Saa9vi-visible, so the "Verified Purchase" label is permitted
 
 **Postpaid:**
 - Eligibility after seller reports completion + buyer confirms via single-use expiring token

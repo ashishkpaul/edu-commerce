@@ -90,7 +90,14 @@ curl -s -H "vendure-token: dz9zzxfkxn2ejnim09do" \
 
 ### Per-seller channel tokens
 
-Each provisioned seller Channel receives a unique generated token at provisioning time. Never hardcode channel tokens in source files.
+Each provisioned seller Channel receives a unique generated token at provisioning time. Never hardcode channel tokens in source files. A Channel token is a **selector, not a secret or credential** (ADR-001): treat it as non-secret identification, never as proof of access.
+
+### Operator rules for seller Channels
+
+- Do **not** create or duplicate seller Channels in the stock Vendure Dashboard. One primary Channel per Seller (DEC-029); only the provisioning service creates seller Channels.
+- Do **not** manually edit the database. Schema changes go through `npx vendure migrate`; data corrections go through a reviewed admin mutation or script.
+- Seller-owner Roles are managed by the provisioning/reconcile code. Do not hand-edit them in the Dashboard.
+- *(Proposed, ADR-012)* Platform Facets/Collections are edited only by superadmin; after adding a FacetValue or Collection to a category, run the category propagation (or wait for the nightly reconcile) and confirm drift is zero.
 
 ## Pre-launch checklist
 
@@ -104,3 +111,15 @@ Each provisioned seller Channel receives a unique generated token at provisionin
 - [ ] Set `ENABLE_MCP_IN_PROD` omitted/`false` unless remote MCP is explicitly required
 - [ ] Remove legacy `SELLER_REVIEW_RECIPIENTS` and `SellerReviewRequiredHandler` once final Phase 1 deprecation completes
 - [ ] Verify production email delivery (`ses`/`smtp`) and reCAPTCHA v3 live-key scoring end-to-end
+- [ ] Re-run `npm --workspace=apps/server exec -- vitest run --exclude '**/otp-concurrency.integration.spec.ts'` and record the actual pass count as release evidence
+- [ ] Run a reconcile report: any Seller with more than one Channel (should be none)
+- [ ] Decide and document suspension behaviour: today it sets status + audit only (no session revocation / Role disabling)
+
+*Proposed (after ADR-012 / ADR-011 are accepted):*
+
+- [ ] Seed the approved seller-category taxonomy (Facets, Collections, `SellerCategory` rows) via the reviewed bootstrap script or superadmin page
+- [ ] Narrow the seller-owner Role (remove `*Catalog`, `*Collection`, `*Facet` write permissions) and run the Role reconcile for already-provisioned sellers **before** assigning any master Facet/Collection to a seller Channel
+- [ ] Provision a test seller per category; confirm Facets (with values) and Collections are in the seller Channel and still in the default Channel
+- [ ] Storefront passes the seller Channel token for cart/shipping/payment; verify seller A cannot see seller B's shipping methods from the default Channel
+- [ ] Physical goods: StockLocation present, `trackInventory = TRUE` on goods variants, shipping explicitly configured, ship-from postal code set, one end-to-end test order through `Shipped` → `Delivered`
+- [ ] Legal sign-off: GST/invoice, e-commerce consumer-rule display, returns policy, COD stance

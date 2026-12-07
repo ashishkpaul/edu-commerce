@@ -1,6 +1,6 @@
 # Seller Onboarding & Hardening — Verification Guide
 
-**Updated:** 6 December 2026  
+**Updated:** 7 December 2026 (category checks added)  
 **Status:** Phase 2 ADR-008 OTP onboarding & security hardening **IMPLEMENTED & PASSING** (`36/36` automated Vitest tests across 9 files + live endpoint verification).  
 *(Note: The Phase 1 legacy path tested on 5 Dec 2026 — `registerMarketplaceSeller` and `verifySellerEmailToken` — is now disabled by default via `enableLegacySellerRegistration: false`, and the Phase 1 phone-verification deadlock noted below was resolved by setting `requirePhoneVerification: false` by default per ADR-008.)*
 
@@ -75,6 +75,19 @@ curl -s http://127.0.0.1:3000/shop-api \
   -d '{"query":"mutation { verifySellerApplicationOtp(code: \"<6-DIGITS>\", publicToken: \"<PUBLIC_TOKEN>\", password: \"StrongPass9\") { applicationId status provisionedChannelCode } }"}'
 # Expected: status = PROVISIONED, provisionedChannelCode = live-smoke-school
 ```
+
+---
+
+## Category assignment checks *(Proposed — ADR-012; run once implemented)*
+
+1. `sellerCategories` (Shop API) lists only active categories and exposes no Collection/Facet IDs.
+2. `startSellerApplication` with an unknown, inactive, duplicate or over-limit `categoryCodes` → `UserInputError`.
+3. Re-apply while `PENDING_OTP` with different codes → stored codes are overwritten.
+4. After `verifySellerApplicationOtp`: in the seller Channel, `facets` returns the category Facets with all values and `collections` returns the Collections (ancestors included); the same entities are still in the default Channel.
+5. Rollback: temporarily deactivate a linked master Collection in a test DB → provisioning fails → status `PROVISIONING_FAILED`; no Seller/Channel/Role/Administrator remains.
+6. Add a FacetValue to an assigned Facet → absent in the seller Channel until `syncChannel` (or the nightly reconcile) runs.
+7. Seller Administrator: `createFacet`, `updateFacet`, `createCollection`, `updateCollection` → Forbidden; creating/editing own Product and attaching an assigned FacetValue → allowed; attaching a FacetValue not in the seller Channel → rejected (verify actual behaviour).
+8. Listing policy: a seller whose categories allow only services cannot publish a `PHYSICAL_GOODS` listing.
 
 ---
 

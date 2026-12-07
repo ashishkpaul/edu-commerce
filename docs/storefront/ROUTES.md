@@ -28,7 +28,7 @@ See `architecture/flows/seller-onboarding.md` for full backend behavior.
 
 | Route | Status | Purpose |
 |---|---|---|
-| `/[locale]/become-a-seller` | Implemented | Application form (`businessName`, `emailAddress`, optional `phone`, reCAPTCHA v3 via `next/script`). Sets `httpOnly` `saa9vi_seller_app_token` cookie (`SameSite=Lax`, `Secure` on HTTPS). No password collected in step 1. |
+| `/[locale]/become-a-seller` | Implemented *(category selector Proposed, ADR-012)* | Application form (`businessName`, `emailAddress`, optional `phone`, *(Proposed)* `categoryCodes` multi-select loaded from the public `sellerCategories` query, reCAPTCHA v3 via `next/script`). Sets `httpOnly` `saa9vi_seller_app_token` cookie (`SameSite=Lax`, `Secure` on HTTPS). No password collected in step 1. |
 | `/[locale]/verify-otp` | Implemented | 6-digit email OTP entry, dashboard password creation/confirmation, and resend action. Reads session token exclusively from the `httpOnly` cookie inside `<Suspense>` (no IDs in query params). |
 | `/[locale]/seller-welcome` | Implemented | Activation confirmation screen linking to `NEXT_PUBLIC_SELLER_DASHBOARD_URL \|\| '/dashboard'`. |
 
@@ -50,6 +50,16 @@ src/features/seller-registration/
 ```
 
 Route entry points under `src/app/[locale]/become-a-seller/page.tsx`, `src/app/[locale]/verify-otp/page.tsx`, and `src/app/[locale]/seller-welcome/page.tsx` re-export from `src/features/seller-registration/routes/*`.
+
+## Proposed routes and behaviour (ADR-011 / ADR-012 — not implemented)
+
+| Item | Purpose |
+|---|---|
+| Category multi-select on `/[locale]/become-a-seller` | Sends `categoryCodes`; options from `sellerCategories`; no Collection/Facet IDs in the browser |
+| `/[locale]/collection/[slug]` | Unchanged route; navigation must be built from platform-owned top-level Collections only |
+| Seller-Channel cart and checkout | `/[locale]/cart` and `/[locale]/checkout` must send the **seller Channel token** (resolved server-side for the product being added) for cart, shipping and payment calls. Today every call uses the default-channel token (`src/platform/vendure/api.ts`); carts become per seller Channel |
+| Shipping step on `/[locale]/checkout` | Address + eligible shipping methods, required when the cart has a `PHYSICAL_GOODS` line |
+| `/[locale]/account/orders` | Shows Fulfillment state and `trackingCode` (`Shipped` / `Delivered`) |
 
 ## Security & proxy behaviors (`apps/storefront`)
 

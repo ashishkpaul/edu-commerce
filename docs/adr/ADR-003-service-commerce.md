@@ -3,7 +3,8 @@
 **Status:** Accepted  
 **Date:** 2 December 2026  
 **Owners:** Product / Architecture  
-**Releases:** 1.0+
+**Releases:** 1.0+  
+**Amended 7 December 2026:** payment-boundary wording made explicit; physical goods split out to [ADR-011](ADR-011-physical-goods.md)
 
 ---
 
@@ -21,11 +22,12 @@ Saa9vi sells education services but is not an LMS. Some listings require payment
 - **POSTPAID_SERVICE:** enquiry first; external settlement
 - **DIGITAL_DOWNLOAD:** downloadable resource via digital fulfillment
 - **LIVE_SESSION:** delivery mode (prepaid or postpaid), not payment model
+- **PHYSICAL_GOODS** *(Proposed, ADR-011)*: shipped goods, prepaid only
 
 ### Prepaid
 
 1. Vendure Order for actual purchase
-2. Order in seller Channel context throughout checkout
+2. Order in seller Channel context throughout checkout *(target; the storefront does not yet pass the seller Channel token — see ARCHITECTURE §5 known gap)*
 3. PaymentMethod uses `RazorpaySellerPaymentHandler`
 4. Credentials resolved from trusted Order Channel/PaymentMethod (server-side)
 5. Webhook verified and processed idempotently
@@ -35,8 +37,10 @@ Saa9vi sells education services but is not an LMS. Some listings require payment
 ### Single-seller checkout
 
 - One Order = one seller Channel
-- Reject mixed-seller carts via `OrderInterceptor` + payment-boundary validation
-- Do not adopt multi-vendor order splitting in initial release
+- Two controls, implemented separately:
+  - `SingleSellerOrderInterceptor` (`OrderInterceptor`) — rejects mixed-seller carts when a line is added/adjusted/removed. Cart-only; **not** a payment control.
+  - `singleSellerOrderProcess` (`OrderProcess.onTransitionStart`) — the **payment boundary**: blocks entry to `ArrangingPayment`, `PaymentAuthorized`, `PaymentSettled` for empty orders, `POSTPAID_SERVICE` lines, lines without exactly one seller Channel, sellers that cannot accept prepaid payments, and multi-seller Orders.
+- Do not adopt multi-vendor order splitting in initial release. Vendure's `OrderSellerStrategy` (`setOrderLineSellerChannel`, `splitOrder`) is optional and unused; `OrderLine.sellerChannelId` is not relied on.
 
 ### Postpaid
 
@@ -70,5 +74,5 @@ No course authoring, quizzes, gradebooks, or learner progress tracking. BBB meet
 
 ## Validation
 
-- Test mixed-seller cart rejection at add-to-cart and payment boundaries
+- Test mixed-seller cart rejection at add-to-cart (interceptor) **and** at each guarded payment transition (order process)
 - Test webhook idempotency and seller credential resolution

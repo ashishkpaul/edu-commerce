@@ -11,6 +11,7 @@ Grounded in [Vendure's AI-assisted development guide](https://docs.vendure.io/cu
 Core Phase 2 seller onboarding (`ADR-008`) and production hardening (`Phase 3` code controls) are **implemented and verified**:
 - **Implemented:** `SellerApplication` + partial unique active email index (`1796500000000-seller-application-hardening.ts`), `startSellerApplication` / `verifySellerApplicationOtp` / `resendSellerApplicationOtp` / `sellerApplicationStatus`, encrypted OTP emails (`SellerApplicationOtpHandler` + `SellerApplicationOtpEvent`), single-transaction `SellerProvisioningService.provisionFromApplication()`, storefront flow (`apps/storefront/src/features/seller-registration/` at `/[locale]/become-a-seller`, `/[locale]/verify-otp`, `/[locale]/seller-welcome`), hourly `applicationExpiryScheduledTask`, `HardenPlugin` + strict prod startup guard in `vendure-config.ts`, `SellerProvisionedHandler`, `LoginAttemptSecuritySubscriber`, and `36` passing unit/security tests.
 - **Security refinements over original task templates:** password is collected at `verifySellerApplicationOtp` (not `startSellerApplication`) to prevent pre-hijack and validate via `DefaultPasswordValidationStrategy`; public status/verify/resend mutations authenticate via an opaque 256-bit `publicToken` stored in an `httpOnly` cookie instead of numeric `applicationId`; failed OTP attempts persist outside `@Transaction()` rollback via `rawConnection.transaction`; legacy `registerMarketplaceSeller`/`verifySellerEmailToken` are disabled by default (`enableLegacySellerRegistration: false`).
+- **Proposed, not started:** ADR-012 seller categories (Phase 4) and ADR-011 physical goods (Phase 5). Neither authorises coding until accepted.
 - **Remaining:** Free trial BBB room provisioning inside `provisionFromApplication` (with `BigBlueButtonPlugin`), superadmin `deleteSeller` + UI quota controls (`Task 2.7`), `AdminSocialAuthPlugin` (`Task 2.9`), final deletion of retired `SellerReviewRequiredHandler` (`Task 2.6`), and Cloudflare WAF deployment (`Task 3.3`).
 
 ---
@@ -170,6 +171,58 @@ Work through these tasks **in order**; each builds on the previous.
 
 ---
 
+## Phase 4 — Seller categories (ADR-012) — only after ADR-012 is Accepted
+
+Order matters: **4.1 must land before 4.4**, otherwise sellers would receive write access to shared master Facets/Collections.
+
+### Task 4.1: Narrow the seller-owner Role
+
+> Per ADR-012 §6, remove `CreateCatalog`, `UpdateCatalog`, `DeleteCatalog`, `CreateCollection`, `UpdateCollection`, `DeleteCollection`, `CreateFacet`, `UpdateFacet` from `SELLER_OWNER_BASE_PERMISSIONS` in `seller-provisioning.service.ts`; keep `ReadCatalog`, `ReadCollection`, `ReadFacet` and the granular Product/Asset permissions. Add an idempotent reconcile task that updates already-provisioned `seller-owner-*` Roles through `RoleService.update`. Do not edit the database by hand.
+
+**Acceptance:** permission test asserting the effective union for an Administrator with the seller Role; a seller can create/update/delete own Products, variants, option groups and assets; `createFacet`, `updateFacet`, `createCollection`, `updateCollection` are Forbidden.
+
+### Task 4.2: `SellerCategory` entity and admin management
+
+> Add `SellerCategory` (code, name, description, position, active, `allowedClassifications`, ManyToMany `Collection` and `Facet`) to SellerMarketplacePlugin, a `ManageSellerCategories` permission, and superadmin Admin API CRUD with validation that linked entities exist. Generate the migration with `npx vendure migrate -g seller-category`, then run it with `-r`. Never hand-write migrations.
+
+### Task 4.3: Registration input and storefront
+
+> Add `categoryCodes` to `SellerApplication`, `StartSellerApplicationInput` and a public `sellerCategories` query; validate server-side against active categories (1..`maxSellerCategories`); overwrite codes on application re-use. Add the multi-select to `/[locale]/become-a-seller`. No Collection/Facet IDs in browser code.
+
+### Task 4.4: Provisioning step
+
+> In `provisionFromApplication`, inside the existing transaction after the Channel exists, call `FacetService.assignFacetsToChannel` then `CollectionService.assignCollectionsToChannel` (ancestors first) for the selected categories; write `Seller.customFields.categoryCodes`; add assigned IDs to the audit payload. Verify (do not assume) that the collection-filter job is enqueued only after commit.
+
+**Acceptance:** E2E — apply with a category → OTP → seller Channel contains the Facets (with all values) and Collections; default Channel still contains them; a missing master entity rolls back to `PROVISIONING_FAILED` with no leftovers.
+
+### Task 4.5: Propagation and admin change
+
+> Implement `SellerCategoryService.syncChannel(channelId)`, `PropagateSellerCategoryJob`, a nightly reconcile scheduled task, and `updateSellerCategories(sellerId, categoryCodes)` (superadmin). Removal must refuse while Products use the entity.
+
+**Acceptance:** a FacetValue added to an assigned Facet is absent from the seller Channel until sync runs, then present; drift is reported.
+
+## Phase 5 — Physical goods (ADR-011) — only after ADR-011 is Accepted
+
+### Task 5.1: Seller-Channel checkout in the storefront (spike first)
+
+> Spike: prove how session `activeOrderId` behaves when the storefront switches `vendure-token` per seller Channel. Then pass the seller Channel token (resolved server-side per product) for cart, shipping and payment calls in `apps/storefront/src/platform/vendure/api.ts` callers. This also unblocks seller Razorpay PaymentMethods for service checkout.
+
+### Task 5.2: Classification and validator
+
+> Add `PHYSICAL_GOODS` to `ServiceClassification` and `SHIPPED` to `DeliveryMode`. Enforce the ADR-011 §1 matrix in `ServiceProductValidator`/`ServiceListingPolicy`; fail closed on a missing classification for new listings; require `trackInventory = TRUE` on goods variants; reject classifications not allowed by the seller's categories.
+
+### Task 5.3: Readiness and seller settings
+
+> Add `shipFromPostalCode` and `shippingConfiguredAt` Seller custom fields and `SellerReadinessPolicy.canListPhysicalGoods` (ADR-011 §9). Generate the migration with the CLI.
+
+### Task 5.4: Seller-scoped shipping eligibility
+
+> Add `seller-scoped-shipping-eligibility` (`ShippingEligibilityChecker`; uses the `method` argument) and attach it to provisioned seller ShippingMethods. Test from the default Channel and from each seller Channel.
+
+### Task 5.5: Payment boundary, fulfillment, review eligibility
+
+> Extend `singleSellerOrderProcess` (do not replace): require a shipping line and `canListPhysicalGoods` when a `PHYSICAL_GOODS` line exists. Configure `arrangingPaymentRequiresShipping: false` only together with that guard. Use native `manual-fulfillment` with `trackingCode`; make review eligibility depend on a `Delivered` Fulfillment. Do not register `MixedFulfillmentPlugin`.
+
 ## Reviewing AI output (checklist for you, per task)
 
 - [ ] Did it read `AGENTS.md` and the cited ADR before writing code?
@@ -181,6 +234,8 @@ Work through these tasks **in order**; each builds on the previous.
 - [ ] GraphQL additions covered by tests (happy path + failure)?
 - [ ] Permission checks on resolvers, not just dashboard UI?
 - [ ] Docs updated (runbook/routes/ADR status) when the task says so?
+- [ ] Schema changes produced by `npx vendure migrate -g <name>`; no hand-written migrations or manual DB edits?
+- [ ] Claims about Vendure behaviour backed by the source in `packages/core/src` or `https://docs.vendure.io/llms.txt`, not memory?
 
 ## Task → doc traceability
 
@@ -197,3 +252,5 @@ Work through these tasks **in order**; each builds on the previous.
 | 2.9 | ADR-010, Vendure Auth core concept |
 | 3.3 | ADR-008 §3 (edge layer), DEC-028 |
 | 3.x | RUNBOOK pre-launch checklist |
+| 4.1–4.5 | ADR-012, ADR-008 §5, flow doc (category assignment), RUNBOOK |
+| 5.1–5.5 | ADR-011, ADR-003, ADR-004, ARCHITECTURE §5 |
