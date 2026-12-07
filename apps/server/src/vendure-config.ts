@@ -25,7 +25,6 @@ import { marketplaceNotificationDispatcher } from './notifications/marketplace-n
 const IS_DEV = process.env.APP_ENV === 'dev';
 // Prefer explicit VENDURE_SERVER_PORT in dev, falling back to hosting PORT or 3000.
 const serverPort = +process.env.VENDURE_SERVER_PORT || +process.env.PORT || 3000;
-const useSqlite = process.env.DB_TYPE === 'better-sqlite3' || !process.env.DB_HOST;
 
 function validateRequiredProdEnv(): void {
     if (IS_DEV) {
@@ -102,19 +101,8 @@ export const config: VendureConfig = {
         }),
         customerChannelAssignmentStrategy: new MarketplaceChannelAssignmentStrategy(),
     },
-    dbConnectionOptions: useSqlite
-        ? {
-              type: 'better-sqlite3',
-              synchronize: true,
-              migrations: [],
-              logging: false,
-              enableWAL: true,
-              database: path.join(__dirname, '..', process.env.DB_NAME || 'vendure.sqlite'),
-          }
-        : {
+    dbConnectionOptions: {
               type: 'postgres',
-              // See the README.md "Migrations" section for an explanation of
-              // the `synchronize` and `migrations` options.
               synchronize: false,
               migrations: [path.join(__dirname, './migrations/*.+(js|ts)')],
               logging: false,

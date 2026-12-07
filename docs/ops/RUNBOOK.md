@@ -2,79 +2,105 @@
 
 ## Access points
 
+### Production (`*.saa9vi.com`)
+
 | Surface | URL | Backend |
 |---|---|---|
-| Storefront | `https://storefront.saa9vi.com` | Next.js (dev :3001) |
-| Vendure server + dashboard | `https://core.saa9vi.com` | Vendure (dev :3000) |
-| Dashboard (direct dev) | `https://core.saa9vi.com/dashboard` | proxied to Vite :5173 |
+| Storefront | `https://storefront.saa9vi.com` | Next.js |
+| Vendure server + dashboard | `https://core.saa9vi.com` | Vendure |
+| Dashboard (tunnel dev override) | `https://core.saa9vi.com/dashboard` | Proxied to Vite :5173 in local tunnel dev |
 
-## Dashboard proxy (Cloudflare tunnel) — 2026-12-04
+### Local combined development (`npm run dev` from repo root)
 
-**Problem:** DashboardPlugin proxies `/dashboard` to the Vite dev server (:5173) with a 1-second health check. When Vite is busy, the plugin flaps to stale built files, serving HTML for module requests (MIME errors) and breaking the dashboard.
+| Surface | URL | Notes |
+|---|---|---|
+| Storefront + single-origin proxy | `http://localhost:3000` | Next.js `rewrites()` forward `/shop-api`, `/admin-api`, `/dashboard`, `/assets`, `/mailbox`, `/graphiql`, `/health` to Vendure on `:3002` |
+| Vendure server (direct internal) | `http://127.0.0.1:3002` | Configured via `VENDURE_SERVER_PORT=3002` in root `package.json`; Vite dashboard built into `apps/server/dist/dashboard` |
 
-**Fix:** route dashboard traffic directly to Vite in the Cloudflare tunnel instead of through the Vendure server:
+## Dashboard proxy (Cloudflare tunnel)
 
-```
-Cloudflare tunnel config:
-  core.saa9vi.com/^/dashboard  →  http://localhost:5173
-```
-
-Everything else (`/shop-api`, `/admin-api`, `/health`) stays on :3000. In production, use the built dashboard assets (no Vite, no flapping).
+**Context:** When using standalone `vendure dev dashboard`, `DashboardPlugin` proxies `/dashboard` to the Vite dev server (:5173) with a 1-second health check. Under heavy load, routing `/dashboard` directly to Vite (`core.saa9vi.com/^/dashboard -> http://localhost:5173`) avoids Vite proxy flapping. In production (and under root `npm run dev` serving built dashboard assets from `dist/dashboard`), no Vite dev proxy is needed.
 
 ## Health checks
 
 ```bash
-curl http://localhost:3000/health                  # Vendure server
-curl -I http://localhost:5173/                     # Vite dev server (dashboard)
-curl -H "vendure-token: l0p9ufcq83id3qhfy5w" \
+# Local combined dev (via Next.js rewrite on :3000 or direct :3002):
+curl -sf http://127.0.0.1:3000/health
+curl -sf http://127.0.0.1:3002/health
+
+# Shop API + default channel token (local SQLite dev token: dz9zzxfkxn2ejnim09do):
+curl -s -H "vendure-token: dz9zzxfkxn2ejnim09do" \
   -H 'Content-Type: application/json' \
-  -d '{"query":"{ activeChannel { id code } }"}' \
-  http://localhost:3000/shop-api                  # shop API + channel token
+  -d '{"query":"{ activeChannel { id code token } }"}' \
+  http://127.0.0.1:3000/shop-api
 ```
+
+## Database modes
+
+- **Local preview / SQLite:** Used automatically when `DB_TYPE=better-sqlite3` or `!DB_HOST` (`apps/server/vendure.sqlite` with `enableWAL: true` and `synchronize: true`).
+- **PostgreSQL (staging / production):** Set `DB_TYPE=postgres`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_SCHEMA`, `DB_USERNAME`, `DB_PASSWORD`. Uses `synchronize: false` with migrations under `apps/server/src/migrations/` (run `npx vendure migrate -r`, including `1796500000000-seller-application-hardening.ts`).
 
 ## Environment variables
 
-**Rule (from the reference payments design):** platform secrets are resolved from the process environment only — never passed as handler/config args, which Vendure persists in the database and exposes via Admin API.
+**Rules:**
+- Platform secrets are resolved from server `process.env` only (`vendure-config.ts` / `email.config.ts`) — never persisted in DB handler args or exposed to browser code.
+- In production (`APP_ENV` !== `'dev'`), `validateRequiredProdEnv()` fails fast at startup if required keys are missing or still set to placeholders (`my-shop.com`), and `createEmailPluginConfig()` requires `EMAIL_TRANSPORT=smtp` or `ses` (never silently falling back to `/mailbox` file transport).
 
 ### Server (`apps/server/.env`)
 
 | Variable | Purpose | Status |
 |---|---|---|
-| `DATABASE_URL` / DB host/user/pass | PostgreSQL connection | required |
-| `DASHBOARD_PUBLIC_HOST` | Public dashboard URL (was mangled in a Keycloak comment line — fixed) | required |
-| `STOREFRONT_URL` | Base URL used in email links | required |
-| `SELLER_NOTIFICATION_RECIPIENTS` | Ops mailing list for seller-provisioned notifications (renamed from `SELLER_REVIEW_RECIPIENTS` per ADR-009) | required before launch |
-| `RAZORPAY_KEY_ID` | Platform Razorpay public key (browser-safe) | planned (1.1) |
-| `RAZORPAY_KEY_SECRET` | Platform Razorpay secret (server-only) | planned (1.1) |
-| `RAZORPAY_WEBHOOK_SECRET` | Webhook signature verification | planned (1.1) |
-| `RAZORPAY_PAYMENTS_WEBHOOK_SECRET` | One-time checkout webhook (falls back to the above) | planned (1.1) |
-| `TWILIO_ACCOUNT_SID` / `TWILIO_AUTH_TOKEN` / `TWILIO_FROM_NUMBER` | Phone OTP dispatcher | **commented out — phone OTP deferred (ADR-008)** |
-| `GOOGLE_OAUTH_CLIENT_ID` | Google Identity Services client ID for Admin social login (ADR-010); read in vendure-config, plugin enabled only when set | planned (after Phase 2) |
-| `RECAPTCHA_SITE_KEY` | Google reCAPTCHA v3 site key (public, storefront) | planned (with Phase 2) |
-| `RECAPTCHA_SECRET_KEY` | Google reCAPTCHA v3 secret (server-side siteverify) | planned (with Phase 2) |
+| `APP_ENV` | Set `dev` for local dev; any non-`dev` value enables strict production validation, `HardenPlugin` prod mode, `csrfPrevention`, `secure` cookies, and disables `GraphiqlPlugin` & `dummyPaymentHandler` | required |
+| `VENDURE_SERVER_PORT` | Vendure HTTP port (combined root `npm run dev` uses `3002`) | optional (default `3000`) |
+| `TRUST_PROXY_HOPS` | Express `trust proxy` hop count for accurate client IPs behind Cloudflare/Next.js proxy | optional (default `1`) |
+| `DB_TYPE` / `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_SCHEMA` / `DB_USERNAME` / `DB_PASSWORD` | PostgreSQL connection (omitting `DB_HOST` or setting `DB_TYPE=better-sqlite3` selects local SQLite) | required in prod |
+| `COOKIE_SECRET` | Session cookie signing key & HMAC fallback | required in prod |
+| `OTP_HMAC_SECRET` | Dedicated HMAC-SHA256 secret for OTP & `publicToken` hashing (falls back to `COOKIE_SECRET` if unset) | recommended in prod |
+| `EMAIL_TOKEN_ENCRYPTION_KEY` | 64-hex AES-256-GCM key for encrypting tokens & OTPs in queued email job payloads | required in prod |
+| `SUPERADMIN_USERNAME` / `SUPERADMIN_PASSWORD` | Break-glass superadmin credentials (never keep `superadmin` in prod) | required in prod |
+| `CORS_ORIGINS` | Comma-separated origin allow-list (ignored in `APP_ENV=dev`, enforced in prod) | required in prod |
+| `ASSET_URL_PREFIX` | Public CDN/asset origin prefix (must not contain `my-shop.com`) | required in prod |
+| `SESSION_DURATION` | Vendure session lifetime | optional (default `7d`) |
+| `DASHBOARD_PUBLIC_HOST` / `DASHBOARD_URL` | Public dashboard host & link base URL | required in prod |
+| `STOREFRONT_URL` | Base storefront URL used in emails & redirects | required |
+| `RECAPTCHA_SECRET_KEY` | Google reCAPTCHA v3 secret for server-side `siteverify` (skipped only when `APP_ENV=dev` and unset) | required in prod |
+| `RECAPTCHA_MIN_SCORE` | Minimum reCAPTCHA v3 score threshold (`0.5` default) | optional |
+| `RECAPTCHA_ALLOWED_HOSTNAMES` | Comma-separated expected reCAPTCHA verification hostnames | optional |
+| `EMAIL_TRANSPORT` | `file` (dev only), `smtp` (`SMTP_HOST/PORT/SECURE/USER/PASS`), or `ses` (`AWS_ACCESS_KEY_ID/SECRET/REGION/SES_SENDING_RATE`) | required in prod (`smtp` or `ses`) |
+| `EMAIL_FROM_ADDRESS` | Sender address for outbound emails | required |
+| `SELLER_NOTIFICATION_RECIPIENTS` | Ops mailing list for `SellerProvisionedEvent` notifications (ADR-009) | required before launch |
+| `SELLER_REVIEW_RECIPIENTS` | Legacy review alert recipients (retained only until `SellerReviewRequiredHandler` removal) | legacy |
+| `MCP_TOKEN_SECRET` / `MCP_ISSUER` / `ENABLE_MCP_IN_PROD` | MCP plugin OAuth secret/issuer (`McpPlugin` disabled in prod unless `ENABLE_MCP_IN_PROD=true`) | required in prod only if MCP enabled |
+| `SMS_PROVIDER` / `TWILIO_*` | Phone OTP SMS transport | deferred (ADR-008) |
+| `GOOGLE_OAUTH_CLIENT_ID` | Google Identity Services client ID for Admin social login (ADR-010) | planned (after Phase 2) |
+| `RAZORPAY_*` | Platform Razorpay keys & webhook secrets | planned (1.1) |
 
 ### Storefront (`apps/storefront/.env.local`)
 
 | Variable | Purpose |
 |---|---|
-| `NEXT_PUBLIC_VENDURE_PUBLIC_URL` | `https://core.saa9vi.com` |
-| `VENDURE_CHANNEL_TOKEN` | `l0p9ufcq83id3qhfy5w` (default channel — NOT `__default_channel__`) |
+| `NEXT_PUBLIC_SITE_NAME` / `NEXT_PUBLIC_SITE_URL` | Public storefront brand name and URL |
+| `NEXT_PUBLIC_VENDURE_SHOP_API_URL` / `VENDURE_SHOP_API_URL` | Shop API URL (e.g. `http://localhost:3000/shop-api` via rewrite, or `https://core.saa9vi.com/shop-api`) |
+| `VENDURE_INTERNAL_PORT` | Internal Vendure port used by Next.js `rewrites()` (default `3002`) |
+| `VENDURE_CHANNEL_TOKEN` | Default marketplace channel token (local SQLite dev: `dz9zzxfkxn2ejnim09do`; prod: generated channel token) |
+| `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | Google reCAPTCHA v3 public site key |
+| `NEXT_PUBLIC_SELLER_DASHBOARD_URL` | Target URL for seller dashboard CTA buttons (defaults to `/dashboard`) |
+| `NEXT_PUBLIC_ASSET_HOST` | Optional production asset hostname added to Next.js `images.remotePatterns` |
+| `REVALIDATION_SECRET` | Secret authenticating Next.js cache revalidation requests |
 
 ### Per-seller channel tokens
 
-Each provisioned seller Channel has its own token (generated at provisioning). Keep a registry in the settings store; never hardcode.
-
-## Known-good state
-
-- 3 channels: `default` (token `l0p9ufcq83id3qhfy5w`), `acme-marketplace`, `acme-seller-2`
-- `allowedDevOrigins: ['storefront.saa9vi.com']` in `next.config.ts`
+Each provisioned seller Channel receives a unique generated token at provisioning time. Never hardcode channel tokens in source files.
 
 ## Pre-launch checklist
 
-- [ ] Configure Cloudflare WAF (OWASP managed ruleset) on `core.saa9vi.com`, with per-route rate limits: onboarding mutations tightest, then auth, then general Shop API reads
-- [ ] Close public `/mailbox` access (dev email viewer)
-- [ ] Resolve boot-log HardenPlugin warnings: CORS reflect-any-origin, CSRF off, default superadmin credentials
-- [ ] Remove the old `SELLER_REVIEW_RECIPIENTS` variable and review-email handler after Phase 2 migration (replaced by ADR-009 provisioning notification)
-- [ ] Change superadmin password from `superadmin`
-- [ ] No dev secrets in production env
-- [ ] Verify email delivery (SMTP/production transport) end-to-end
+- [x] **Fail-fast production env guard**: `validateRequiredProdEnv()` enforces all critical secrets, `CORS_ORIGINS`, and `ASSET_URL_PREFIX` when `APP_ENV !== 'dev'`
+- [x] **GraphQL & auth hardening**: `HardenPlugin` (`maxQueryComplexity: 5000`, `hideFieldSuggestions: !IS_DEV`), `csrfPrevention: !IS_DEV`, strict `CORS_ORIGINS`, `httpOnly`/`SameSite=Lax`/`secure` cookies, `IS_DEV`-gated `GraphiqlPlugin` and `dummyPaymentHandler`, and server-side password complexity policy
+- [x] **Block `/mailbox` in production**: `createEmailPluginConfig()` throws on startup if `EMAIL_TRANSPORT` is not `smtp` or `ses` when `APP_ENV !== 'dev'`
+- [x] **Seller onboarding hardening**: No step-1 password capture, `publicToken` + `httpOnly` cookie session, persisted OTP attempt lockout (`rawConnection.transaction`), AES-256-GCM OTP encryption, atomic single-transaction provisioning, legacy registration disabled (`enableLegacySellerRegistration: false`), and hourly expiry/purge cron (`applicationExpiryScheduledTask`)
+- [x] **Storefront hardening**: Security response headers, `dangerouslyAllowLocalIP` restricted to non-production, client IP forwarding on mutations
+- [ ] Configure Cloudflare WAF (OWASP managed ruleset) on `core.saa9vi.com`, with per-route rate limits (onboarding mutations tightest, then auth, then Shop API reads)
+- [ ] Rotate `SUPERADMIN_PASSWORD`, `COOKIE_SECRET`, `OTP_HMAC_SECRET`, `EMAIL_TOKEN_ENCRYPTION_KEY`, and `RECAPTCHA_SECRET_KEY` to fresh production secrets before go-live
+- [ ] Set `ENABLE_MCP_IN_PROD` omitted/`false` unless remote MCP is explicitly required
+- [ ] Remove legacy `SELLER_REVIEW_RECIPIENTS` and `SellerReviewRequiredHandler` once final Phase 1 deprecation completes
+- [ ] Verify production email delivery (`ses`/`smtp`) and reCAPTCHA v3 live-key scoring end-to-end

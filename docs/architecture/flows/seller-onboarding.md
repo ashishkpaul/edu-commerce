@@ -1,9 +1,9 @@
 # Seller Onboarding Flow
 
-**ADR-008** · Verify-then-provision · Email OTP only · Auto-provision
+**ADR-008** · Verify-then-provision · Email OTP only · Auto-provision · Hardened (6 Dec 2026)
 
 Reference patterns from Vendure docs:
-- Customer verification: hashed `verificationToken`, raw value only in email payload, verified via `verifyCustomerEmail` — see <https://docs.vendure.io/current/framework/core-concepts/customers/>
+- Customer verification: hashed `verificationToken`, AES-256-GCM encrypted payload decrypted in worker — see <https://docs.vendure.io/current/framework/core-concepts/customers/>
 - Multi-vendor provisioning: Seller → Channel → Role → Administrator (+ ShippingMethod, StockLocation) — see <https://docs.vendure.io/current/framework/how-to/multi-vendor-marketplaces/>
 
 ---
@@ -13,81 +13,94 @@ Reference patterns from Vendure docs:
 ```
 Seller (storefront)          Shop API / SellerMarketplacePlugin        Email worker (JobQueue)
       │                              │                                        │
-      │  1. submit application        │                                        │
-      │     (name, email, phone,      │  verify reCAPTCHA v3 token            │
-      │      password, captchaToken)  │  reject disposable email domain       │
-      │                              │  create SellerApplication              │
-      │      password)                │  status=PENDING_OTP                    │
-      │ ────────────────────────────► │  hash 6-digit OTP                      │
-      │                              │  enqueue email job ──────────────────► │
-      │                              │                                        │  send OTP email
-      │                              │                                        │  (raw OTP only here)
-      │  2. enter OTP                │                                        │
-      │ ────────────────────────────► │  compare hashes                       │
-      │                              │  status=EMAIL_VERIFIED                 │
-      │                              │  ┌─ provisioning transaction ─────────┐ │
-      │                              │  │ 1. Seller                          │ │
-      │                              │  │ 2. Channel (token, currency)       │ │
-      │                              │  │ 3. seller-owner Role               │ │
-      │                              │  │ 4. Administrator + credentials    │ │
-      │                              │  │ 5. ShippingMethod                  │ │
-      │                              │  │ 6. StockLocation                   │ │
-      │                              │  │ 7. Free trial room (45m/day)      │ │
-      │                              │  └─ status=PROVISIONED ───────────────┘ │
+      │  1. start application         │                                        │
+      │     (businessName, email,     │  rate-limit (IP & email buckets)       │
+      │      phone?, captchaToken)    │  verify reCAPTCHA v3 (POST + action)   │
+      │     [NO password collected]   │  reject disposable email domain        │
+      │ ────────────────────────────► │  create/refresh SellerApplication      │
+      │                              │  status=PENDING_OTP, passwordHash=null  │
+      │                              │  rotate 256-bit publicToken (HMAC hash) │
+      │                              │  generate & HMAC-hash 6-digit OTP       │
+      │                              │  publish encrypted OTP event ─────────► │
+      │  storefront sets httpOnly     │                                        │  decrypt OTP (AES-256-GCM)
+      │  cookie (publicToken)         │                                        │  send OTP email
+      │                              │                                        │
+      │  2. verify OTP + set password │                                        │
+      │     (code, publicToken,       │  rate-limit (IP & tokenHash buckets)   │
+      │      password)                │  validate password policy (min 8 + αnum) │
+      │ ────────────────────────────► │  rawConnection tx: check TTL/attempts  │
+      │                              │   (increment attempts; burn on 5th miss)│
+      │                              │  atomic claim: PENDING_OTP→PROVISIONING │
+      │                              │  ┌─ ONE withTransaction(superAdminCtx) ─┐ │
+      │                              │  │ 1. Seller (ACTIVE, emailVerified)    │ │
+      │                              │  │ 2. Channel (token, currency)         │ │
+      │                              │  │ 3. seller-owner Role (least priv)    │ │
+      │                              │  │ 4. Administrator (native pwd hash)   │ │
+      │                              │  │ 5. ShippingMethod                    │ │
+      │                              │  │ 6. StockLocation                     │ │
+      │                              │  │ 7. SellerLifecycleAudit              │ │
+      │                              │  └─ status=PROVISIONED ─────────────────┘ │
+      │                              │  (catch -> rawConnection PROVISIONING_FAILED)
       │  3. login at dashboard        │                                        │
       │ ── Admin API (native auth) ──► │                                        │
 ```
+
+*(Note: Free trial BBB room provisioning at activation time will join the provisioning transaction once `BigBlueButtonPlugin` lands.)*
 
 ---
 
 ## States
 
 ```
-PENDING_OTP ──correct OTP──► EMAIL_VERIFIED ──transaction──► PROVISIONED
-     │                                                            │
-     └──expired──► EXPIRED          REJECTED ◄── admin action   │
-                                            └── re-activate ──► ACTIVE
+PENDING_OTP ──correct OTP──► PROVISIONING ──single tx──► PROVISIONED
+     │                             │
+     │                             └──error/rollback──► PROVISIONING_FAILED (re-application allowed)
+     ├──expired (TTL / hourly job)──► EXPIRED
+     └──admin action────────────────► REJECTED
 ```
 
-Post-provision lifecycle (superadmin dashboard): `ACTIVE / SUSPENDED / REJECTED` with audit trail. Suspend blocks listings, payments, and BBB operations. Delete removes the Channel, Administrator, Role, ShippingMethod, StockLocation and dependent data (with confirmation).
+*(Post-provision `Seller.customFields.status` lifecycle managed from superadmin dashboard: `ACTIVE / SUSPENDED / REJECTED` with audit trail. `requirePhoneVerification` defaults to `false` per ADR-008 so email-verified sellers are active and can be suspended and reactivated without phone verification. Database partial unique index `UQ_seller_application_active_email` enforces at most one active application per email across `PENDING_OTP`, `EMAIL_VERIFIED`, `PROVISIONING`, `PROVISIONED`.)*
 
 ---
 
-## OTP security rules (Vendure verification pattern)
+## Security & OTP Controls
 
-| Control | Rule |
+| Control | Implementation (`SellerApplicationService` / `SellerProvisioningService`) |
 |---|---|
-| Edge WAF | Cloudflare WAF (OWASP managed ruleset) + rate limiting on Shop API routes; tightest limits on onboarding mutations |
-| reCAPTCHA v3 | Token required on `startSellerApplication`; verified server-side against `siteverify` with minimum-score threshold (configurable, default ~0.5) — never a standalone public verify mutation |
-| Storage | OTP stored hashed (never plaintext) |
-| Email payload | Raw OTP only inside the email job, decrypted in the worker |
-| Expiry | Short window (e.g. 10 minutes) |
-| Attempts | Limited wrong-code attempts per application |
-| Resend | Cooldown; new OTP invalidates the old one |
-| Rate limit | Per-IP and per-email on `startSellerApplication` and `verifySellerApplicationOtp` |
-| Disposable domains | Applications from known disposable/temporary email domains are rejected at `startSellerApplication` (maintained blocklist; custom domains allowed) |
-| Cleanup | Scheduled job purges EXPIRED applications — they never create Vendure entities |
+| Edge WAF | Cloudflare WAF (OWASP managed ruleset) + edge rate limiting on Shop API routes |
+| Legacy endpoint gate | `registerMarketplaceSeller` and `verifySellerEmailToken` disabled by default (`enableLegacySellerRegistration: false`) |
+| Kill switch | `enableSellerApplications` (`false` immediately blocks `start`, `verify`, `resend`) |
+| Pre-hijack prevention | Password is NOT accepted on `startSellerApplication`; reusing an unverified `PENDING_OTP` / `PROVISIONING_FAILED` row overwrites `businessName`/`phone`, clears `passwordHash`, and rotates `publicToken` |
+| Session token (anti-IDOR) | Opaque 256-bit `publicToken` stored HMAC-SHA256 hashed (`publicTokenHash`) on server and kept in an `httpOnly`, `SameSite=Lax` storefront cookie (`saa9vi_seller_app_token`); sequential `applicationId`s cannot authenticate operations |
+| reCAPTCHA v3 | Verified server-side via POST form body to Google `siteverify` (`5s` timeout), checks `success`, `action === 'seller_register'`, optional `RECAPTCHA_ALLOWED_HOSTNAMES`, `remoteip`, and configurable `recaptchaMinScore` (`0.5` default) |
+| Storage | OTPs and session tokens stored as scoped HMAC-SHA256 hashes (`OTP_HMAC_SECRET || COOKIE_SECRET`) and compared in constant time |
+| Email payload encryption | `SellerApplicationOtpEvent` carries `encryptedOtp` (AES-256-GCM via `EMAIL_TOKEN_ENCRYPTION_KEY`); worker decrypts in `SellerApplicationOtpHandler.loadData()` |
+| Expiry & attempt lockout | `10` min OTP TTL (`otpTtlMinutes`); max `5` wrong attempts; failed increments and OTP burn (`otpHash = null`) run in `rawConnection.transaction` so thrown `UserInputError`s never roll back the counter |
+| Resend & rate limits | `60s` cooldown (`otpResendCooldownSeconds`); separate per-IP, per-email, and per-`publicTokenHash` rate-limit buckets; login brute-force monitoring via `LoginAttemptSecuritySubscriber` |
+| Password policy | Enforced server-side via `DefaultPasswordValidationStrategy` (`minLength: 8`, `maxLength: 72`, letter + digit); raw password passed directly to `AdministratorService.create()` inside provisioning tx |
+| Disposable domains | Applications from known temporary email domains rejected at `startSellerApplication` |
+| Cleanup | `applicationExpiryScheduledTask` runs hourly (`30 * * * *`) to expire timed-out `PENDING_OTP` rows and purge `EXPIRED`/`REJECTED` rows past retention (`30` days default) |
 
 ---
 
 ## API surface (Shop API, public)
 
-| Mutation / query | Purpose |
+| Mutation / Query | Purpose |
 |---|---|
-| `startSellerApplication(input)` | Create/refresh application, send OTP |
-| `verifySellerApplicationOtp(code)` | Verify, auto-provision, return seller Channel info |
-| `sellerApplicationStatus` | Poll application state |
+| `startSellerApplication(input: StartSellerApplicationInput!)` | Takes `{ businessName, emailAddress, phone?, captchaToken }`; validates captcha/domain, creates/refreshes application, sends OTP email, returns `{ applicationId, publicToken, status, otpExpiresAt }` |
+| `verifySellerApplicationOtp(code, publicToken, password)` | Validates password policy & OTP, atomically claims application, provisions Seller/Channel/Role/Admin + ShippingMethod + StockLocation, returns `{ applicationId, status: PROVISIONED, provisionedChannelCode }` |
+| `resendSellerApplicationOtp(publicToken)` | Enforces 60s cooldown, rotates OTP & sends fresh email |
+| `sellerApplicationStatus(publicToken)` | Returns sanitized application status (`null` if token invalid or not found) |
 
-The seller logs into the dashboard via the standard Admin API `login` mutation using the credentials chosen in the application — no separate auth system, no Keycloak. Once provisioned and ACTIVE, sellers may also use Google social login on the dashboard (ADR-010): email must match exactly one Administrator; never creates an account; native password login always remains available.
+Legacy mutations (`registerMarketplaceSeller`, `verifySellerEmailToken`) remain in schema only when `enableLegacySellerRegistration: true` and reject with `FORBIDDEN` by default.
 
 ---
 
-## Storefront pages
+## Storefront pages (Implemented)
 
 | Route | Page |
 |---|---|
-| `/[locale]/sell` | Landing → application form |
-| `/[locale]/sell/apply` | Application form (step 1) |
-| `/[locale]/sell/verify` | OTP entry (step 2) — replaces `/verify-email` (token link kept as fallback) |
-| `/[locale]/sell/status` | Application status / "check your email" |
-| `core.saa9vi.com/dashboard` | Seller admin (Vendure React Dashboard) after provisioning |
+| `/[locale]/become-a-seller` | Seller application form (business name, email, optional phone, reCAPTCHA v3; sets `httpOnly` `saa9vi_seller_app_token` cookie; no password field) |
+| `/[locale]/verify-otp` | 6-digit OTP verification + dashboard password creation & confirmation + resend button (no IDs in URL) |
+| `/[locale]/seller-welcome` | Provisioning confirmation linking to `NEXT_PUBLIC_SELLER_DASHBOARD_URL \|\| '/dashboard'` |
+| `/dashboard` (or `core.saa9vi.com/dashboard`) | Vendure React Dashboard login using the email & password set during verification |

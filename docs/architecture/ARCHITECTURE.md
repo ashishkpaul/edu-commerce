@@ -64,15 +64,16 @@ One Seller ↔ One Channel. No TenantPlugin, `tenantId`, or parallel tenant dire
 Vendure's customer flow verifies identity **before** the account is usable; sellers follow the same order. No Seller, Channel, Role, Administrator, ShippingMethod or StockLocation exists until the applicant's email is verified:
 
 ```
-SellerApplication:  PENDING_OTP → EMAIL_VERIFIED → PROVISIONED
+SellerApplication:  PENDING_OTP → PROVISIONING → PROVISIONED
+                          │            └──error──► PROVISIONING_FAILED
+                          └──ttl/cron──► EXPIRED
 ```
 
-1. Storefront application form (Shop API, rate-limited) creates a `SellerApplication` — no Vendure entities yet.
-2. Email OTP is sent (hashed server-side, raw value only in the email payload — the same pattern as Vendure's `VerificationTokenStrategy`).
-3. On successful OTP entry, provisioning runs in one transaction: Seller, Channel, seller-owner Role, Administrator, ShippingMethod, StockLocation (both retained, per the multi-vendor reference implementation), the free trial room (45 min/day, `record=false`, ADR-005), and the application is marked `PROVISIONED`.
-4. No manual review; no payment. Abuse is controlled post-provision by admin **suspend/delete** actions.
-5. Phone number is collected but not verified — phone OTP is deferred.
-6. Post-provision lifecycle: `ACTIVE / SUSPENDED / REJECTED`, managed from the superadmin dashboard with audit trail.
+1. Storefront application form (`/[locale]/become-a-seller` → `startSellerApplication`) collects business name, email, optional phone, and a server-verified reCAPTCHA v3 token (**no password** at step 1), creating or refreshing a `SellerApplication` with an opaque 256-bit `publicToken` (held in an `httpOnly` cookie and stored HMAC-hashed as `publicTokenHash`).
+2. 6-digit Email OTP is generated via `crypto.randomInt`, HMAC-SHA256 hashed server-side (`otpHash`, 10-min TTL, max 5 persisted wrong attempts), and carried `AES-256-GCM` encrypted inside `SellerApplicationOtpEvent` until the worker decrypts it.
+3. On `/[locale]/verify-otp` (`verifySellerApplicationOtp`), the applicant enters the OTP and sets their dashboard password (validated via `DefaultPasswordValidationStrategy`). Provisioning executes inside ONE `withTransaction(superAdminCtx, ...)`: Seller (`ACTIVE`, `emailVerified: true`, `phoneVerified: false`), Channel, least-privilege seller-owner Role (`ReadTaxCategory`/`ReadZone`/`ReadCountry`, without `Create/UpdatePaymentMethod`), Administrator (native password hash), ShippingMethod, StockLocation, LifecycleAudit, and marks `PROVISIONED` (or `PROVISIONING_FAILED` on rollback; free trial BBB room awaits `BigBlueButtonPlugin`).
+4. Legacy unverified registration endpoints (`registerMarketplaceSeller`, `verifySellerEmailToken`) are disabled by default (`enableLegacySellerRegistration: false`).
+5. Phone number is stored for contact only (`requirePhoneVerification: false` by default). Post-provision lifecycle: `ACTIVE / SUSPENDED / REJECTED`, managed from the superadmin dashboard with audit trail.
 
 ### ChannelAware security rule
 
@@ -305,14 +306,16 @@ Status: `Planned → Implemented → Tested → Production`
 
 ## 13. Security and operations
 
-- Strict CORS allow-list, TLS, CSRF controls
-- GraphQL query hardening, rate limiting
-- Seller/platform/BBB secrets separated, encrypted
+- Strict `CORS_ORIGINS` allow-list, TLS, `csrfPrevention: !IS_DEV`, `httpOnly`/`SameSite=Lax`/`secure: !IS_DEV` session cookies, configurable `trustProxy`
+- GraphQL query hardening via `@vendure/harden-plugin` (`maxQueryComplexity: 5000`, `hideFieldSuggestions: !IS_DEV`), `IS_DEV`-gated `GraphiqlPlugin`/`dummyPaymentHandler`, production fail-fast startup env check (`validateRequiredProdEnv()`)
+- Endpoint rate limiting (per-IP, per-email, per-token buckets via `MarketplaceRateLimitGuard`) + `LoginAttemptSecuritySubscriber` monitoring `AttemptedLoginEvent`
+- Seller/platform/BBB secrets separated and encrypted (`AES-256-GCM` for verification tokens & OTP job payloads; HMAC-SHA256 for stored OTPs and `publicTokenHash`)
+- Storefront hardening: Next.js security headers (`X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`), `dangerouslyAllowLocalIP` restricted to non-production, client IP forwarding on mutations
 - No secrets/tokens in logs or public API fields
 - Attendee data minimized
 - Guardian/minor consent requires Indian legal review
 - PostgreSQL backup/restore and encryption-key restore exercised
-- No fallback to in-memory queue or dev secrets in production
+- No fallback to in-memory queue, `/mailbox` file transport, or dev secrets in production
 
 ---
 

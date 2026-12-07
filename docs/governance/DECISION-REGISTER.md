@@ -81,6 +81,8 @@
 | 2026-12-05 | Free 1:1 (180 min/month) superseded by one recording-disabled trial room per Channel (45 min/day), created at provisioning; all quota caps are superadmin dashboard settings, not hardcoded | ADR-005, DEC-010 |
 | 2026-12-05 | Trainer preview merged into the single free room (45 min/day, 1:1, no recording); preview-cap gate closed; quota launch values set via superadmin UI | ADR-005, DEC-010 |
 | 2026-12-05 | ADR-008 SSO bullet updated to implemented (ADR-010); rationale includes missing admin forgot-password recovery | ADR-010 |
+| 2026-12-06 | Onboarding hardened: password deferred to OTP verify (validated via `DefaultPasswordValidationStrategy`), opaque `publicToken` + `httpOnly` cookie session, persisted OTP attempt lockout via `rawConnection.transaction`, atomic provisioning rollback (`PROVISIONING_FAILED`), `AES-256-GCM` OTP job encryption, `requirePhoneVerification: false` default, legacy `registerMarketplaceSeller` gated off, least-privilege seller Role (`ReadTaxCategory`/`ReadZone`/`ReadCountry`, no `Create/UpdatePaymentMethod`) | ADR-008, DEC-017–021 |
+| 2026-12-06 | Production hardening in `vendure-config.ts` & storefront: `validateRequiredProdEnv()`, `HardenPlugin` (`maxQueryComplexity: 5000`), `IS_DEV`-gated `GraphiqlPlugin`/`dummyPaymentHandler`, hourly application expiry/purge job, security headers, non-prod `dangerouslyAllowLocalIP` | Security baseline |
 
 ---
 
@@ -88,16 +90,16 @@
 
 | ADR | Title | Status | Implementation |
 |---|---|---|---|
-| [ADR-001](adr/ADR-001-seller-channel-tenancy.md) | Seller/Channel tenancy and plugin boundaries | Accepted | Partial (SellerMarketplacePlugin) |
+| [ADR-001](adr/ADR-001-seller-channel-tenancy.md) | Seller/Channel tenancy and plugin boundaries | Accepted | Partial (`SellerMarketplacePlugin`) |
 | [ADR-002](adr/ADR-002-free-marketplace.md) | Free marketplace, zero commission, no mandatory subscription | Accepted | Aligned (no onboarding payment) |
-| [ADR-003](adr/ADR-003-service-commerce.md) | Prepaid/postpaid service commerce | Accepted | Planned |
-| [ADR-004](adr/ADR-004-buyer-engagement.md) | ServiceEnquiry, favorites, reviews | Accepted | Planned |
+| [ADR-003](adr/ADR-003-service-commerce.md) | Prepaid/postpaid service commerce | Accepted | Partial (classification, enquiries, single-seller order guards) |
+| [ADR-004](adr/ADR-004-buyer-engagement.md) | ServiceEnquiry, favorites, reviews | Accepted | Partial (`ServiceEnquiry` + postpaid completion/dispute workflow) |
 | [ADR-005](adr/ADR-005-bbb-free-access.md) | Free room and usage accounting | Accepted | Planned |
 | [ADR-006](adr/ADR-006-bbb-rooms-grants.md) | Rooms, grants, pools, recordings | Accepted | Planned |
-| [ADR-007](adr/ADR-007-dashboard-operations.md) | Dashboard operations and PILOS reference | Accepted | Planned |
-| [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | Seller onboarding: verify-then-provision, email OTP, auto-provision | Accepted | Restructuring pending (Phase 2) |
-| [ADR-009](adr/ADR-009-seller-lifecycle-notifications.md) | Seller lifecycle notifications (ops visibility) | Accepted | Planned (replaces review email) |
-| [ADR-010](adr/ADR-010-admin-social-login.md) | Admin social login for sellers (post-provision only) | Accepted | Planned (after Phase 2) |
+| [ADR-007](adr/ADR-007-dashboard-operations.md) | Dashboard operations and PILOS reference | Accepted | Partial (verification/enquiries/disputes dashboard pages) |
+| [ADR-008](adr/ADR-008-seller-onboarding-auto-provision.md) | Seller onboarding: verify-then-provision, email OTP, auto-provision | Accepted | **Implemented & hardened** (seller/channel/role/admin/shipping/stock + OTP + expiry job; BBB trial room pending ADR-005) |
+| [ADR-009](adr/ADR-009-seller-lifecycle-notifications.md) | Seller lifecycle notifications (ops visibility) | Accepted | **Implemented** (`SellerProvisionedHandler` active; `SellerReviewRequiredHandler` still registered pending final cleanup) |
+| [ADR-010](adr/ADR-010-admin-social-login.md) | Admin social login for sellers (post-provision only) | Accepted | Planned (after BBB/core stabilization) |
 
 ---
 
@@ -107,4 +109,4 @@
 2. Conditional decisions block dependent code until proof attached
 3. Release status: `Planned → Implemented → Tested → Production`
 4. Do not reopen accepted decisions without superseding ADR
-5. ADRs numbered sequentially; next available: ADR-010
+5. ADRs numbered sequentially; next available: ADR-011

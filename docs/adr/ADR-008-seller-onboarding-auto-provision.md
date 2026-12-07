@@ -24,23 +24,25 @@ Vendure's own customer flow does it the other way around: a customer registers, 
 
 No Seller, Channel, Role, Administrator, ShippingMethod or StockLocation is created until the applicant's email is verified.
 
-1. Seller submits an application form on the storefront (Shop API).
-2. A `SellerApplication` record is created with: businessName, email, phone (stored, not verified), hashed email-OTP, status `PENDING_OTP`.
-3. Email OTP is sent via the EmailPlugin job queue (worker decrypts token; link carries raw token).
-4. Seller enters the OTP → `EMAIL_VERIFIED`.
-5. Auto-provisioning runs in one transaction and the application becomes `PROVISIONED`.
+1. Seller submits an application form on the storefront (Shop API — `businessName`, `emailAddress`, optional `phone`, `captchaToken`; **no password** collected at step 1 to eliminate pre-hijack).
+2. A `SellerApplication` record is created/refreshed with `businessName`, `email` (partial unique active index `UQ_seller_application_active_email`), `phone` (stored, not verified), `passwordHash: null`, an opaque 256-bit `publicToken` (HMAC-SHA256 hashed in `publicTokenHash`), HMAC-hashed 6-digit OTP, and status `PENDING_OTP`.
+3. Email OTP is published encrypted (`AES-256-GCM` in `SellerApplicationOtpEvent`) via the EmailPlugin job queue; the worker decrypts it only when rendering the outgoing email.
+4. Seller enters the 6-digit OTP together with their chosen dashboard password (`verifySellerApplicationOtp(code, publicToken, password)`), validated server-side via `DefaultPasswordValidationStrategy`. Failed attempts (`max 5`) and burns persist outside outer transaction rollback via `rawConnection.transaction`.
+5. Server atomically claims `PENDING_OTP → PROVISIONING`, then auto-provisioning runs inside ONE `withTransaction` creating Seller (`ACTIVE`, `emailVerified: true`, `phoneVerified: false`), Channel, least-privilege Role, Administrator, ShippingMethod, StockLocation, Audit, and transitions to `PROVISIONED` (or `PROVISIONING_FAILED` on catch after full rollback).
 
 ```
-PENDING_OTP → EMAIL_VERIFIED → PROVISIONED
-                    ↘ EXPIRED
-                    ↘ REJECTED (admin action)
+PENDING_OTP ──correct OTP──► PROVISIONING ──single tx──► PROVISIONED
+     │                             │
+     │                             └──error/rollback──► PROVISIONING_FAILED (re-application allowed)
+     ├──expired (TTL / hourly job)──► EXPIRED
+     └──admin action────────────────► REJECTED
 ```
 
 ### 2. Email OTP only
 
-- Verification is email-OTP (6-digit code, hashed, expiring, attempt-limited, resend-cooldown, rate-limited per IP and per email).
-- Follows the Vendure verification pattern: token hashed server-side, raw value only in the email payload, verification compares hashes.
-- **Phone OTP is deferred** (code commented out). The phone number is collected for contact but is not a verification gate in Release 1.0. Revisit in a later release.
+- Verification is email-OTP (6-digit code via `crypto.randomInt`, HMAC-SHA256 hashed, 10-min TTL, max 5 wrong attempts persisted across error throws, 60s resend cooldown, separate per-IP / per-email / per-`publicTokenHash` rate limits).
+- Follows the Vendure verification pattern: tokens/OTPs HMAC-hashed server-side, `AES-256-GCM` encrypted in job event payloads, decrypted only in the email worker.
+- **Phone OTP is deferred** (`requirePhoneVerification` defaults to `false` across `SellerReadinessPolicy` and `SellerVerificationService`). The phone number is collected for contact only and does not block activation, listing publication, postpaid enquiries, or admin reactivation in Release 1.0. Revisit in a later release.
 
 ### 3. Auto-provision (no manual review)
 
@@ -63,16 +65,17 @@ PENDING_OTP → EMAIL_VERIFIED → PROVISIONED
 
 ### 5. What provisioning creates (per Vendure multi-vendor pattern)
 
-On `EMAIL_VERIFIED`, in one transaction:
+On claiming `PENDING_OTP → PROVISIONING`, in one atomic `withTransaction(superAdminCtx, ...)`:
 
-1. `Seller`
+1. `Seller` (`status: ACTIVE`, `emailVerified: true`, `phoneVerified: false`)
 2. `Channel` (token, defaultLanguage, currency) tied to the Seller
-3. Channel-scoped seller-owner `Role` (least privilege)
-4. `Administrator` + credentials for the seller
+3. Channel-scoped seller-owner `Role` (least privilege: includes `ReadTaxCategory`, `ReadZone`, `ReadCountry` for dashboard UI; excludes `CreatePaymentMethod`/`UpdatePaymentMethod` and all portal-only permissions)
+4. `Administrator` + native password hash via `AdministratorService.create(..., { password: rawPassword })`
 5. `ShippingMethod` for the seller Channel (kept: required for order fulfillment flows)
 6. `StockLocation` for the seller Channel (kept: required for stock/availability queries)
-7. Free trial room for the seller Channel (45 min/day, `record=false`, per ADR-005)
-8. Update `SellerApplication` → `PROVISIONED`, link to the created entities
+7. `SellerLifecycleAudit` entry
+8. Update `SellerApplication` → `PROVISIONED`, link `provisionedChannelId`
+*(Target addition once `BigBlueButtonPlugin` is built: free trial room for the seller Channel — 45 min/day, `record=false`, per ADR-005.)*
 
 ShippingMethod and StockLocation are retained — the multi-vendor reference implementation creates both, and Vendure's fulfillment/inventory paths expect them.
 
@@ -92,19 +95,20 @@ ShippingMethod and StockLocation are retained — the multi-vendor reference imp
 
 ## Consequences
 
-- The SellerMarketplacePlugin gains a `SellerApplication` entity and its mutations (`startSellerApplication`, `verifySellerApplicationOtp`, status query) on the Shop API, rate-limited.
-- The `/verify-email` token page is replaced by an OTP entry form (token link kept as fallback).
-- Unverified applications expire and are purged by a scheduled job — they never create Vendure entities.
-- Admin dashboard needs seller suspend/delete with audit logging.
-- `SellerProvisioningService` is reused, minus the provision-first ordering.
-- The review email handler and `SELLER_REVIEW_RECIPIENTS` are retired and replaced by the ADR-009 provisioning notification (`SELLER_NOTIFICATION_RECIPIENTS`); suspend/reactivate lifecycle emails are driven by admin actions, not a review queue.
+- The `SellerMarketplacePlugin` implements `SellerApplication`, `startSellerApplication`, `verifySellerApplicationOtp`, `resendSellerApplicationOtp`, and `sellerApplicationStatus` on the Shop API, authenticated via opaque `publicToken` (`httpOnly` storefront cookie).
+- Legacy `registerMarketplaceSeller` and `verifySellerEmailToken` remain disabled by default (`enableLegacySellerRegistration: false`); `enableSellerApplications` provides an operational kill switch.
+- Storefront `/[locale]/become-a-seller` → `/[locale]/verify-otp` → `/[locale]/seller-welcome` implement the OTP + delayed-password flow.
+- `applicationExpiryScheduledTask` (hourly cron) expires timed-out `PENDING_OTP` rows and purges `EXPIRED`/`REJECTED` rows older than `applicationRetentionDays` (30d default) — they never create Vendure entities.
+- `SellerProvisioningService.provisionFromApplication` handles atomic verify-then-provision orchestration.
+- Ops notification runs via `SellerProvisionedHandler` (`SELLER_NOTIFICATION_RECIPIENTS`) per ADR-009; the legacy `SellerReviewRequiredHandler` remains scheduled for final removal once legacy cleanup finishes.
 
 ---
 
-## Validation
+## Validation & Current Status (Updated 6 Dec 2026)
 
-- E2E: application → OTP email → verify → all seven entities (Seller, Channel, Role, Administrator, ShippingMethod, StockLocation, trial room) exist in one transaction.
-- E2E: expired OTP attempts, wrong-code attempts, resend cooldown, rate limits.
-- E2E: admin suspend/delete actions and their effects on seller Channel APIs.
-- Test that no Seller/Channel/Administrator exists while status is `PENDING_OTP`.
-- Test reCAPTCHA: missing/invalid/low-score token rejected at `startSellerApplication`; valid token passes; verification failure is logged.
+- **Implemented & Verified (`36/36` automated Vitest tests + live smoke checks):**
+  - Pre-hijack prevention (`passwordHash: null` on start, metadata overwrite + `publicToken` rotation on reuse, password set & policy-checked at OTP verify).
+  - Persistent OTP lockout (`5` failed attempts persisted via `rawConnection.transaction`), `10`-min TTL, `60s` resend cooldown, encrypted OTP event payload (`AES-256-GCM`).
+  - Anti-IDOR session check (`sellerApplicationStatus(publicToken: "1")` returns `null`), legacy mutation lock (`FORBIDDEN`), and atomic rollback (`PROVISIONING_FAILED`) verified in `seller-application-hardening.spec.ts`.
+  - reCAPTCHA v3 server-side POST verification (`action === 'seller_register'`, timeout, configurable threshold & hostname allowlist).
+- **Remaining:** `BigBlueButtonPlugin` free trial room creation inside `provisionFromApplication`, superadmin `deleteSeller` UI/cascade action, and automated reCAPTCHA live-key staging E2E.
