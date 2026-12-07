@@ -24,8 +24,8 @@ Saa9vi is a multi-seller education services marketplace with live-learning capab
 
 | ID | Invariant |
 |---|---|
-| ARCH-001 | One native Vendure Seller maps to one seller Channel |
-| ARCH-002 | Channel is the authoritative seller boundary — no parallel Tenant entity |
+| ARCH-001 | A Seller may own multiple Channels; one active seller Channel per seller is an app choice, not a Vendure invariant |
+| ARCH-002 | Channel is the seller's commerce boundary — no parallel Tenant entity; Channel association alone is not a complete security boundary |
 | ARCH-003 | Native Administrator + Channel-scoped Role governs seller access |
 | ARCH-004 | ChannelAware is data association, not complete security boundary |
 | ARCH-005 | Every seller-owned entity needs authoritative Channel ownership + permission checks |
@@ -57,7 +57,7 @@ Saa9vi is a multi-seller education services marketplace with live-learning capab
 - **Role** = permissions scoped to one or more Channels
 - **Customer** = marketplace buyer (where account appropriate)
 
-One Seller ↔ One Channel. No TenantPlugin, `tenantId`, or parallel tenant directory.
+Many Channels per Seller. No TenantPlugin, `tenantId`, or parallel tenant directory.
 
 ### Seller onboarding: verify-then-provision (ADR-008)
 
@@ -71,7 +71,7 @@ SellerApplication:  PENDING_OTP → PROVISIONING → PROVISIONED
 
 1. Storefront application form (`/[locale]/become-a-seller` → `startSellerApplication`) collects business name, email, optional phone, and a server-verified reCAPTCHA v3 token (**no password** at step 1), creating or refreshing a `SellerApplication` with an opaque 256-bit `publicToken` (held in an `httpOnly` cookie and stored HMAC-hashed as `publicTokenHash`).
 2. 6-digit Email OTP is generated via `crypto.randomInt`, HMAC-SHA256 hashed server-side (`otpHash`, 10-min TTL, max 5 persisted wrong attempts), and carried `AES-256-GCM` encrypted inside `SellerApplicationOtpEvent` until the worker decrypts it.
-3. On `/[locale]/verify-otp` (`verifySellerApplicationOtp`), the applicant enters the OTP and sets their dashboard password (validated via `DefaultPasswordValidationStrategy`). Provisioning executes inside ONE `withTransaction(superAdminCtx, ...)`: Seller (`ACTIVE`, `emailVerified: true`, `phoneVerified: false`), Channel, least-privilege seller-owner Role (`ReadTaxCategory`/`ReadZone`/`ReadCountry`, without `Create/UpdatePaymentMethod`), Administrator (native password hash), ShippingMethod, StockLocation, LifecycleAudit, and marks `PROVISIONED` (or `PROVISIONING_FAILED` on rollback; free trial BBB room awaits `BigBlueButtonPlugin`).
+3. On `/[locale]/verify-otp` (`verifySellerApplicationOtp`), the applicant enters the OTP and sets their dashboard password (validated via `DefaultPasswordValidationStrategy`). Provisioning executes inside ONE `withTransaction(superAdminCtx, ...)`: Seller (`ACTIVE`, `emailVerified: true`, `phoneVerified: false`), Channel, least-privilege channel-scoped seller-owner Role (CRUD on own catalog, products, assets, collections, facets, orders, shipping methods, stock locations, tax categories, zones, countries, and seller enquiries; excludes payment-method CRUD and portal-only permissions such as `SuperAdmin`, channel/administrator/seller CRUD, seller verification management, and postpaid dispute review), Administrator (native password hash), ShippingMethod, StockLocation, LifecycleAudit, and marks `PROVISIONED` (or `PROVISIONING_FAILED` on rollback; free trial BBB room awaits `BigBlueButtonPlugin`).
 4. Legacy unverified registration endpoints (`registerMarketplaceSeller`, `verifySellerEmailToken`) are disabled by default (`enableLegacySellerRegistration: false`).
 5. Phone number is stored for contact only (`requirePhoneVerification: false` by default). Post-provision lifecycle: `ACTIVE / SUSPENDED / REJECTED`, managed from the superadmin dashboard with audit trail.
 
