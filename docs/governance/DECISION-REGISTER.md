@@ -12,7 +12,7 @@
 | DEC-002 | Four focused plugins with explicit ownership | [ADR-001](../adr/ADR-001-seller-channel-tenancy.md) | All |
 | DEC-003 | Free registration; zero commission | [ADR-002](../adr/ADR-002-free-marketplace.md) | All |
 | DEC-004 | No mandatory recurring Channel subscription | [ADR-002](../adr/ADR-002-free-marketplace.md) | All |
-| DEC-005 | Prepaid uses seller's Razorpay merchant | [ADR-003](../adr/ADR-003-service-commerce.md) | 1.0+ |
+| DEC-005 | Prepaid settles to the seller's Razorpay merchant: directly on seller storefronts; in the marketplace the buyer pays the Default Channel `PaymentMethod` once and Razorpay Route / linked accounts settle each seller's share automatically (0% commission) | [ADR-003](../adr/ADR-003-service-commerce.md), [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0+ |
 | DEC-006 | Postpaid = ServiceEnquiry, no Order/Payment | [ADR-003](../adr/ADR-003-service-commerce.md) | 1.0+ |
 | DEC-007 | Default Channel aggregate Order may contain multiple sellers; the payment boundary is checked per seller group on the aggregate before payment; seller Orders (one seller each) are created by core's `OrderSplitter` after payment | [ADR-003](../adr/ADR-003-service-commerce.md) | 1.0+ |
 | DEC-008 | Favorites private; reviews require completion evidence | [ADR-004](../adr/ADR-004-buyer-engagement.md) | 1.0+ |
@@ -119,6 +119,7 @@
 | 2026-12-07 | Documentation reconciled with code: README/ADR numbering, suspend/delete wording, two named single-seller controls, one-primary-Channel policy, Vendure-standard vs project-policy table (ARCHITECTURE §3) | ARCHITECTURE, ADR-001/003/008, DEC-029 |
 | 2026-12-07 | Physical goods and seller-category taxonomy proposed | ADR-011, ADR-012, DEC-030–034 |
 | 2026-12-08 | Storefront deployment model accepted: marketplace has full Default Channel cart and checkout via `OrderSellerStrategy`; seller storefronts are optional; `SingleSellerOrderInterceptor` scoped to seller Channel Orders; `singleSellerOrderProcess` applied to split seller Orders; marketplace `PaymentMethod` in Default Channel; DEC-035–042 added; DEC-007 and DEC-031 updated | ADR-013, ADR-003 amended, DEC-035–042 |
+| 2026-12-08 | Review amendments: `DIGITAL_DOWNLOAD` clarified as a delivery mode (saleable digital resources are prepaid; 1.0 block is secure delivery only); ADR-012 §9 gains optional `allowedFacetValues` whitelist + moderation flag for irrelevant-but-visible values; ADR-013 §2 documents Razorpay Route automatic split settlement; per-seller checkout (split-before-pay) recorded as rejected-with-fallback; DEC-005 clarified | ADR-003, ADR-011, ADR-012, ADR-013, DEC-005 |
 
 ---
 

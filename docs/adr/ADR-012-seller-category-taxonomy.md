@@ -127,6 +127,7 @@ Category assignment decides which Facets and Collections a Channel contains. It 
 **Rules (platform-managed, server-enforced).**
 - Rules belong to the **category**, not the Facet: one Facet (for example "Language") can be required for one category and irrelevant to another, and a Facet-level boolean cannot express that. Model them as `SellerCategoryFacetRule { category, facet, mode: REQUIRED | SUGGESTED, onlyIfFacetValues?, classifications? }`, writable only by platform admins (`ManageSellerCategories`); sellers have no write access.
 - `ServiceListingPolicy` evaluates a product against the rules of the seller's categories (union across the seller's categories): every applicable `REQUIRED` rule needs at least one FacetValue of that Facet; a conditional rule applies only when one of its `onlyIfFacetValues` is selected; every FacetValue on the product must be visible in the seller Channel (assigned through the category). Vendure does not enforce that visibility itself, so the check is ours.
+- Channel visibility alone still leaves the hole the review flagged: a seller can attach a *visible but irrelevant* value (e.g. "Target grade: postgraduate" on a primary-school listing). Two controls close it as far as a schema can: (a) a rule may set `allowedFacetValues?` — when set, only those FacetValues of the Facet are permitted on listings in that category (unset = any channel-visible value); (b) values that are allowed but anomalous for the category (e.g. never used by peers) **flag the product for the moderation queue** instead of failing publish, keeping publish enforcement deterministic. Full semantic relevance cannot be schema-enforced; this is the accepted residual, handled by moderation (ADR-007).
 - Enforcement point: product create/update and publish, alongside the ADR-011 classification checks. Whether drafts may be saved incomplete (enforce at publish) or every save is checked is an open gate; publish-time enforcement is the recommendation.
 - On a category or classification change, FacetValues that are no longer permitted are cleared or flagged, and the policy rejects them at publish.
 
@@ -141,7 +142,7 @@ Example policy for a category:
 ```
 Category: skill-courses
   REQUIRED: Course level, Language
-  REQUIRED if "test-preparation" selected: Exam type
+  REQUIRED if "test-preparation" selected: Exam type [allowedFacetValues: JEE, NEET, SAT, ...]
   SUGGESTED if "school-courses" selected: Target grade
 ```
 
@@ -160,7 +161,7 @@ Category: skill-courses
 
 ## Consequences
 
-- One new entity with two join tables, one `SellerApplication` column, one Seller custom field, one Shop query, one input field, one provisioning step, one propagation job, two admin mutations, one new permission, one listing-facet rule entity, one Dashboard suggestion block (optional Facet custom fields as UX hints). Migrations through `npx vendure migrate` only.
+- One new entity with two join tables, one `SellerApplication` column, one Seller custom field, one Shop query, one input field, one provisioning step, one propagation job, two admin mutations, one new permission, one listing-facet rule entity (with optional `allowedFacetValues` whitelist and moderation flag), one Dashboard suggestion block (optional Facet custom fields as UX hints). Migrations through `npx vendure migrate` only.
 - The seller Role gets narrower: sellers lose Catalog-umbrella, Facet and Collection write access. This is a visible behaviour change and must be communicated; the Dashboard must be smoke-tested with the reduced Role (product create/edit, assets, variants, option groups).
 - The provisioning transaction gets slightly longer and now depends on the taxonomy being healthy.
 - Propagation is our code, not Vendure's: it needs tests and monitoring.
@@ -180,6 +181,8 @@ Category: skill-courses
 - Storefront: seller Channel storefront shows only assigned Collections; default Channel shows all.
 - Verify the commit-then-dispatch behaviour of the apply-filters job (decision 4).
 - Listing-facet: publishing a product that lacks a `REQUIRED` Facet for its category is rejected by `ServiceListingPolicy`; a Dashboard warning alone is not sufficient.
+- Listing-facet: attaching a FacetValue outside a rule's `allowedFacetValues` (when set) is rejected at publish.
+- Listing-facet: an allowed-but-anomalous FacetValue (unusual for the category) flags the product for moderation without blocking publish.
 - Listing-facet: a conditional rule applies only while one of its `onlyIfFacetValues` is selected; removing the dependency lifts the requirement.
 - Listing-facet: after a category or classification change, FacetValues no longer permitted are cleared or flagged and rejected at publish.
 - Listing-facet: the same Facet is `REQUIRED` for one category and absent for another; a seller in both categories gets the union.
@@ -195,3 +198,4 @@ Category: skill-courses
 | Whether any seller-private taxonomy is needed | Product/Architecture |
 | Mandatory vs suggested Facets per category, and draft-versus-publish enforcement | Product |
 | Facet-suggestion Dashboard block: build in-house or adapt Pinelab facet-suggestions plugin (verify Vendure 3.8.2 compatibility) | Engineering |
+| Facet-value relevance: whitelist coverage per category and the moderation-queue workflow for anomalous values | Product |

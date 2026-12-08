@@ -49,10 +49,11 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 |---|---|---|---|---|
 | `PREPAID_SERVICE` | `LIVE_SESSION`, `IN_PERSON`, `ASYNC_SERVICE` | Seller Razorpay (prepaid Order) | No | No |
 | `POSTPAID_SERVICE` | any non-download | None (enquiry) | n/a | No |
-| `DIGITAL_DOWNLOAD` | `DIGITAL_DOWNLOAD` | Not supported in 1.0 | No | No |
+| `DIGITAL_DOWNLOAD` | `DIGITAL_DOWNLOAD` | Prepaid (seller Razorpay) once secure delivery ships; **blocked in 1.0** | No | No (entitlements, not stock) |
 | **`PHYSICAL_GOODS`** | `SHIPPED` only | Seller Razorpay (prepaid Order) | **Yes** | **Yes** |
 
 - `SHIPPED` is valid only with `PHYSICAL_GOODS`; `PHYSICAL_GOODS` is valid only with `SHIPPED`.
+- *Saleable digital resources* (e-books, recorded courses, paid PDFs) are a valid prepaid use case; the 1.0 block concerns only the secure-delivery mechanism, not the payment model. The official Vendure digital-downloads plugin is the reference implementation to evaluate for unblocking (open gate below).
 
 ### 2. Payment model
 
@@ -171,5 +172,6 @@ Shipping has two distinct layers that must not be conflated:
 | Courier integration, weight/dimension rating, pincode serviceability (carrier fulfillment layer deferred from 1.x) | Product/Engineering |
 | Returns/refund SLA and dispute handling | Product/Support |
 | Whether `fulfillmentType` is retired | Architecture |
+| Secure digital delivery (signed URLs, per-customer download limits) and evaluation of the official digital-downloads plugin | Engineering |
 | Physical goods review: whether seller/admin `manual-fulfillment` `Delivered` is sufficient, or carrier-confirmed / buyer-confirmed delivery is required | Product |
 | Partial-shipment review UX (communicate per-line eligibility to buyer) | Product/Engineering |

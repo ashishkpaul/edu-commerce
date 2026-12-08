@@ -21,7 +21,7 @@ Buyers on the marketplace need to be able to add items from multiple sellers to 
 
 - **PREPAID_SERVICE:** checkout before delivery
 - **POSTPAID_SERVICE:** enquiry first; external settlement
-- **DIGITAL_DOWNLOAD:** downloadable resource via digital fulfillment
+- **DIGITAL_DOWNLOAD:** delivery mode for downloadable resources (like `LIVE_SESSION` it describes *how* content is delivered, not the payment model). Saleable digital resources — e-books, recorded courses, paid PDFs — are **prepaid** listings with this delivery mode; the 1.0 block is only on the secure-delivery mechanism (signed URLs, expiry, per-customer download limits), not on selling digital content (ADR-011)
 - **LIVE_SESSION:** delivery mode (prepaid or postpaid), not payment model
 - **PHYSICAL_GOODS** *(proposed, ADR-011)*: shipped goods, prepaid only
 
@@ -71,6 +71,7 @@ No course authoring, quizzes, gradebooks, or learner progress tracking. BBB meet
 
 - **Zero-value Orders for postpaid:** rejected — contaminates reporting.
 - **Collect postpaid through Saa9vi:** rejected — violates zero-commission model.
+- **Per-seller checkout with each seller's own payment gateway (split-before-pay):** rejected for the marketplace cart — a Vendure Order resolves a single `PaymentMethod`, so one aggregate Order cannot be charged across multiple seller gateways; splitting before payment means N sequential payment journeys for one cart (abandonment, partial-failure states where some seller Orders are paid and others are not). Zero-commission settlement is instead handled by automatic split settlement (Razorpay Route / linked accounts, ADR-013 §2): the buyer pays once and the gateway routes each seller's share to that seller's merchant account; the platform never manually moves money. Sellers who want direct-gateway settlement already have it on their own storefront (seller storefront flow above). **Revisit only if** the Finance/Legal gate decides the marketplace settlement product does not fit the zero-commission model.
 - **Marketplace is discovery-only; Buy hands off to seller host:** rejected (ADR-013 amended 8 Dec 2026) — removes the multi-seller cart that is the core marketplace value; the session-switching problem is avoided by keeping one Channel (Default) throughout.
 - **Alternate Channel tokens per product in marketplace session:** rejected — per-switch DB writes, lost guest carts; `OrderSellerStrategy` avoids this entirely.
 
