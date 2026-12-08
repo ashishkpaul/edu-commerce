@@ -47,6 +47,10 @@
 | DEC-032 | Seller-scoped shipping eligibility checker; physical listings gated by `canListPhysicalGoods` (incl. explicit shipping configuration and ship-from postal code); native `manual-fulfillment`; `MixedFulfillmentPlugin` stays unregistered | [ADR-011](../adr/ADR-011-physical-goods.md) | 1.1+ |
 | DEC-033 | Seller category chosen at registration (`categoryCodes`, server-validated); provisioning assigns the category's platform-owned Facets and Collections to the seller Channel inside the provisioning transaction | [ADR-012](../adr/ADR-012-seller-category-taxonomy.md) | 1.0+ |
 | DEC-034 | Facet/Collection taxonomy is platform-owned: seller Role drops `*Catalog`, `*Collection` and `*Facet` write permissions; later taxonomy additions propagate via `syncChannel` job + nightly reconcile | [ADR-012](../adr/ADR-012-seller-category-taxonomy.md) | 1.0–1.1 |
+| DEC-035 | Two storefront deployments of one codebase: marketplace (Default Channel, discovery only, no cart) and one shared seller storefront; Nginx routes seller hosts to the shared deployment; no per-seller deployments in 1.x | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
+| DEC-036 | Seller storefront resolves the request host via a trusted server-side exact-match allow-list to the seller Channel token; unknown/unmapped/disabled/suspended hosts fail closed with no Vendure call; browser never selects the Channel; no Default Channel fallback in seller mode | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
+| DEC-037 | Cache partitioning by Channel (explicit argument + Channel-scoped tags and revalidation), host-only hardened auth cookies, no raw gateway rewrites on seller hosts, Channel-aware email links | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
+| DEC-038 | Release gate **G-STORE** (hostname mapping, cache isolation, cart/session) must pass before any seller host serves buyers | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
 
 ---
 
@@ -76,7 +80,9 @@
 | Phone OTP reintroduction (optional) | Later | Product |
 | Final seller category list; maximum categories per seller | 1.0 | Product |
 | Seller-Channel checkout in the storefront (prerequisite for DEC-031) | 1.0 | Engineering |
-| Per-seller carts: session `activeOrderId` behaviour across Channel tokens (spike) | 1.1 | Engineering |
+| Confirm: marketplace has no cart in 1.x; "Buy" hands off to the seller host (ADR-013) | 1.0 | Product |
+| Platform seller-host naming and reserved names; custom-domain onboarding (DNS ownership verification, TLS issuance/renewal) | 1.0 | Product/Operations |
+| `SellerDomain` entity + storefront lookup (replaces the Stage 0 host-map file); cross-host SSO; canonical host for seller product pages | 1.1 | Architecture/Product |
 | COD policy; GSTIN / GST invoice / seller-of-record display; e-commerce consumer-rule display | 1.1 | Product/Legal/Finance |
 | Returns/refund SLA and dispute handling for physical goods | 1.1 | Product/Support |
 | Courier integration, weight/dimension rating, pincode serviceability | 1.1 | Product/Engineering |
@@ -104,6 +110,7 @@
 | 2026-12-06 | Production hardening in `vendure-config.ts` & storefront: `validateRequiredProdEnv()`, `HardenPlugin` (`maxQueryComplexity: 5000`), `IS_DEV`-gated `GraphiqlPlugin`/`dummyPaymentHandler`, hourly application expiry/purge job, security headers, non-prod `dangerouslyAllowLocalIP` | Security baseline |
 | 2026-12-07 | Documentation reconciled with code: README/ADR numbering, suspend/delete wording, two named single-seller controls, one-primary-Channel policy, Vendure-standard vs project-policy table (ARCHITECTURE §3) | ARCHITECTURE, ADR-001/003/008, DEC-029 |
 | 2026-12-07 | Physical goods and seller-category taxonomy proposed | ADR-011, ADR-012, DEC-030–034 |
+| 2026-12-08 | Storefront deployment model proposed: marketplace + shared seller storefront; ADR-011 §3 amended (host, not product, selects the Channel) | ADR-013, DEC-035–038 |
 
 ---
 
@@ -123,6 +130,7 @@
 | [ADR-010](../adr/ADR-010-admin-social-login.md) | Admin social login for sellers (post-provision only) | Accepted | Planned (after BBB/core stabilization) |
 | [ADR-011](../adr/ADR-011-physical-goods.md) | Physical goods: prepaid shipped listings | **Proposed** | Not started (code today: no `PHYSICAL_GOODS`; storefront checks out in default Channel) |
 | [ADR-012](../adr/ADR-012-seller-category-taxonomy.md) | Seller category taxonomy: Collections and Facets assigned at provisioning | **Proposed** | Not started (no category field, entity or provisioning step) |
+| [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | Storefront deployment model: marketplace + shared seller storefront, host→Channel resolution, release gate G-STORE | **Proposed** | Not started (one process-wide token; no host mapping; cache keys and tags have no Channel) |
 
 ---
 
@@ -132,5 +140,5 @@
 2. Conditional decisions block dependent code until proof attached
 3. Release status: `Planned → Implemented → Tested → Production`
 4. Do not reopen accepted decisions without superseding ADR
-5. ADRs numbered sequentially; next available: ADR-013
+5. ADRs numbered sequentially; next available: ADR-014
 6. A `Proposed` ADR does not authorise implementation PRs; accept it (or amend it) first

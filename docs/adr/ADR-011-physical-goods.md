@@ -4,7 +4,7 @@
 **Date:** 7 December 2026  
 **Owners:** Product / Architecture / Operations  
 **Releases:** 1.1+ (design now; implement after ADR-012 taxonomy lands)  
-**Extends:** [ADR-003](ADR-003-service-commerce.md) · **Related:** [ADR-004](ADR-004-buyer-engagement.md), [ADR-008](ADR-008-seller-onboarding-auto-provision.md), [ADR-012](ADR-012-seller-category-taxonomy.md)
+**Extends:** [ADR-003](ADR-003-service-commerce.md) · **Related:** [ADR-004](ADR-004-buyer-engagement.md), [ADR-008](ADR-008-seller-onboarding-auto-provision.md), [ADR-012](ADR-012-seller-category-taxonomy.md), [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md) (storefront model; amends §3 below)
 
 ---
 
@@ -63,7 +63,7 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 
 - Orders for any prepaid listing (service or physical) **must** be created and paid in the owning seller Channel context. This is already ADR-003's stated rule; it is not yet implemented.
 - Reason: `PaymentMethod` is `ChannelAware` and seller Razorpay methods are assigned to the seller Channel only, so default-channel checkout cannot resolve the seller's merchant. The same applies to shipping (§4).
-- Implementation direction: the storefront resolves the seller Channel token **server-side** for the product being added (token is a *selector*, not a credential — ADR-001) and passes it as `channelToken` for cart, shipping and payment calls. Carts are therefore **per seller Channel**. Whether a session's active order carries across Channels must be proven in a spike before the UX is designed.
+- Implementation direction *(amended 8 Dec 2026 by [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md))*: the seller Channel is determined by the **storefront host**, not by the product. The shared seller storefront resolves the request host through a trusted server-side allow-list and passes the mapped token as `channelToken`; the marketplace storefront (Default Channel) is discovery-only and hands off "Buy" to the seller host. The earlier idea of the marketplace resolving a seller token per product was dropped: it alternates Channel tokens inside one session, which Vendure handles with a session write per switch and lost guest carts. A Channel token is a *selector*, not a credential (ADR-001).
 - `singleSellerOrderProcess` stays the payment-boundary control. It is extended (not replaced) for physical goods: entry to `ArrangingPayment` additionally requires a shipping line when any `PHYSICAL_GOODS` line exists, and `SellerReadinessPolicy.canListPhysicalGoods` for the seller.
 
 ### 4. Shipping
@@ -114,7 +114,7 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 ## Consequences
 
 - One additive enum value, one `DeliveryMode` value, three seller custom fields (`shipFromPostalCode`, `shippingConfiguredAt`, plus the category link from ADR-012), one new shipping checker, one readiness method. Migrations via `npx vendure migrate` only.
-- Storefront gains seller-channel-aware cart/checkout. This is a prerequisite for **all** prepaid sales, not only physical goods.
+- Storefront gains seller-host-based Channel resolution and Channel-partitioned caching (ADR-013). This is a prerequisite for **all** prepaid sales, not only physical goods.
 - Existing `PREPAID_SERVICE` behaviour is unchanged.
 
 ---
@@ -126,7 +126,7 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 - Integration: from the **default** channel, seller B's ShippingMethod is not eligible for seller A's order (checker); from seller A's channel only A's methods are listed.
 - Integration: stock is allocated at the seller's StockLocation on payment; out-of-stock variants cannot be added.
 - Integration: Fulfillment `Shipped → Delivered` makes a review eligible; refund uses the seller Razorpay credentials.
-- Spike: per-seller carts and session `activeOrderId` behaviour across Channel tokens.
+- Per-seller cart and session behaviour is covered by the ADR-013 release gate G-STORE. (Vendure's session/active-order behaviour across Channel tokens was verified in source on 8 Dec 2026; one host = one Channel avoids the problematic cases.)
 
 ## Open gates
 
