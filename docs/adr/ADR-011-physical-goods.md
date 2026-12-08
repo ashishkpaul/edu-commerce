@@ -63,15 +63,25 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 
 - Orders for any prepaid listing (service or physical) **must** be created and paid in the owning seller Channel context. This is already ADR-003's stated rule; it is not yet implemented.
 - Reason: `PaymentMethod` is `ChannelAware` and seller Razorpay methods are assigned to the seller Channel only, so default-channel checkout cannot resolve the seller's merchant. The same applies to shipping (§4).
-- Implementation direction *(amended 8 Dec 2026 by [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md))*: the seller Channel is determined by the **storefront host**, not by the product. The shared seller storefront resolves the request host through a trusted server-side allow-list and passes the mapped token as `channelToken`; the marketplace storefront (Default Channel) is discovery-only and hands off "Buy" to the seller host. The earlier idea of the marketplace resolving a seller token per product was dropped: it alternates Channel tokens inside one session, which Vendure handles with a session write per switch and lost guest carts. A Channel token is a *selector*, not a credential (ADR-001).
+- Implementation direction *(amended 8 Dec 2026 by [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md))*: for marketplace checkout, the seller Channel context is achieved via `MvOrderSellerStrategy` — the aggregate Order stays in the Default Channel, and `splitOrder` creates a seller Channel Order per seller at `ArrangingPayment`. The earlier idea of the marketplace resolving a seller token per product was dropped. For optional seller storefronts, the host resolves the seller Channel directly. A Channel token is a *selector*, not a credential (ADR-001).
 - `singleSellerOrderProcess` stays the payment-boundary control. It is extended (not replaced) for physical goods: entry to `ArrangingPayment` additionally requires a shipping line when any `PHYSICAL_GOODS` line exists, and `SellerReadinessPolicy.canListPhysicalGoods` for the seller.
 
 ### 4. Shipping
 
+Shipping has two distinct layers that must not be conflated:
+
+**Shipping options (seller-defined, 1.x):**
 - Each seller owns ShippingMethods in their own Channel; the platform does not operate a shared courier method.
-- **Defence in depth:** add a `seller-scoped-shipping-eligibility` ShippingEligibilityChecker that uses the `method` argument and returns `false` unless the method belongs to the seller Channel of **every** order line. This makes a default-channel request unable to offer seller B's methods on seller A's order, even if checkout context is wrong.
+- Checkers (`SellerScopedShippingEligibilityChecker`) enforce seller scoping; calculators determine rates. Checkers may additionally enforce destination zone, weight, facets, or other seller-defined constraints.
+- The Pinelab Shipping Extensions plugin (weight, country, facets, distance checkers) is an **implementation reference only**, not a required dependency or a carrier-dispatch integration.
+- **Defence in depth:** `SellerScopedShippingEligibilityChecker` uses the `method` argument and returns `false` unless the method belongs to the seller Channel of every order line. This prevents a Default Channel request from offering seller B's methods on seller A's order.
 - Provisioned default (rate 0, `default-shipping-calculator`) is a *placeholder*. A seller cannot publish a `PHYSICAL_GOODS` listing until they set `shippingConfiguredAt` (explicit confirmation that rates are intentional, including "free shipping").
-- Rates in 1.x are seller-defined using Vendure calculators (`default-shipping-calculator`; custom calculators later). Courier/aggregator integrations, weight/dimension rating and pincode serviceability are open gates.
+
+**Carrier fulfillment (1.x — seller-managed only):**
+- In 1.x, sellers create Vendure Fulfillments and record shipment details using `manual-fulfillment`. Carrier API integration, label purchasing, tracking webhooks, and automated delivery-state updates are **deferred**.
+- A future carrier adapter may create shipments asynchronously and update the corresponding Vendure Fulfillment from authenticated, idempotently processed carrier events. It must map events to the correct seller Channel and order/fulfillment and must not treat a tracking code alone as proof of delivery.
+- The Pinelab Shipmate plugin (per-Channel carrier credentials, tracking webhook processing) is an **implementation reference only**. Saa9vi must verify compatibility with the installed Vendure version and review webhook authentication, logging, retries, and idempotency before adopting any part of it.
+
 - Order with service-only lines: continue to work without a shipping line by configuring `arrangingPaymentRequiresShipping: false` **and** enforcing the shipping requirement in `singleSellerOrderProcess` only when a `PHYSICAL_GOODS` line exists.
 
 ### 5. Inventory
@@ -87,12 +97,30 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 
 ### 7. Fulfillment
 
-- Use Vendure's native `manual-fulfillment` handler: the seller creates a Fulfillment with courier name and `trackingCode`, then transitions Shipped → Delivered from the Dashboard.
+**Mechanism (1.x):**
+- Use Vendure's native `manual-fulfillment` handler: the seller creates a Fulfillment with courier name and `trackingCode`, then transitions `Pending → Shipped → Delivered` from the Dashboard.
+- `manual-fulfillment` records a tracking code and shipping method but does not interact with external carriers. The `Delivered` state transition is initiated by the seller/admin from the Dashboard. `OrderService.transitionFulfillmentToState()` publishes a `FulfillmentStateTransitionEvent`; `BuyerEngagementPlugin` subscribes to this event to evaluate review eligibility.
 - `MixedFulfillmentPlugin` remains **unregistered**. Before it is ever registered: (a) decide whether `fulfillmentType` is removed or derived from `serviceClassification`; (b) re-verify `autoServiceOrderProcess`, which acts only on the `PaymentAuthorized → PaymentSettled` transition and may never fire for a payment flow that settles directly from `ArrangingPayment`.
+
+**`Delivered` state semantics:**
+- Vendure's `Delivered` is a workflow state transition, not independent proof of real-world delivery. In 1.x with `manual-fulfillment`, it represents **seller-reported delivery**.
+- Review eligibility based on `Delivered` must be understood as: "the seller has recorded delivery in Saa9vi, using the installed fulfillment handler." This does not preclude a future carrier-confirmed `Delivered` state if a carrier integration is added.
+- For review eligibility, eligibility is evaluated per OrderLine and quantity: the full purchased quantity of the OrderLine must be covered by FulfillmentLines whose Fulfillment is in `Delivered`. Use Vendure's `order-utils.ts` fulfillment-line coverage utilities for this check. Do not use the aggregate Order state alone.
+- For a multi-seller aggregate checkout (ADR-013), evaluate the split seller Order/line, not the aggregate Default Channel Order state.
+- Whether buyer confirmation of delivery is required before review eligibility is an **open gate** (ADR-004).
 
 ### 8. Reviews and returns
 
-- Prepaid physical review eligibility requires a Fulfillment in a **Delivered** state (ADR-004 amended accordingly). Label stays "Verified Purchase" — payment is Saa9vi-visible.
+**Review eligibility (physical goods):**
+- Requires:
+  1. The relevant payment is settled and the line is not cancelled.
+  2. The full purchased quantity of the OrderLine is covered by FulfillmentLines whose Fulfillment is in `Delivered`.
+  3. For multi-seller aggregate checkout (ADR-013), evaluate the split seller Order/line, not the aggregate Order state.
+- In 1.x with `manual-fulfillment`, `Delivered` represents seller-reported delivery. This is recorded as such; it does not preclude requiring buyer confirmation in a later release.
+- Label: **"Verified Purchase"** — payment is Saa9vi-visible. Do not label a postpaid transaction "Verified Purchase".
+- Partial fulfillment: if only part of the quantity is `Delivered`, review eligibility applies only to the fulfilled portion. Evaluate per FulfillmentLine quantity coverage, not the OrderLine quantity alone.
+
+**Returns and refunds:**
 - Returns and refunds in 1.x are **seller-managed** using Vendure refunds executed through the seller Razorpay handler (`createRefund`, RazorpayCommercePlugin). Platform-mediated returns, dispute handling and refund SLAs are an open gate.
 
 ### 9. Seller readiness
@@ -104,10 +132,12 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 ## Alternatives considered
 
 - **Default-channel checkout with a shipping/payment resolver:** rejected — seller PaymentMethods are not visible in the default Channel and cannot be removed from it; would require overriding native payment resolution.
-- **Adopt Vendure's multi-vendor order splitting (`OrderSellerStrategy`):** deferred, consistent with ADR-003. `setOrderLineSellerChannel` / `splitOrder` are optional strategy methods; Saa9vi does not rely on `OrderLine.sellerChannelId` today.
+- **Adopt Vendure's multi-vendor order splitting (`OrderSellerStrategy`):** adopted via ADR-013. `setOrderLineSellerChannel` / `splitOrder` are used; the earlier "deferred" position is superseded.
 - **Register `MixedFulfillmentPlugin` now:** rejected — duplicates classification, unverified auto-fulfillment trigger.
 - **Platform-operated shipping:** rejected — conflicts with zero-commission, seller-merchant model.
 - **COD:** deferred — requires reconciliation, remittance and fraud handling outside the current prepaid-only payment model.
+- **Pinelab Shipmate as a dependency:** rejected for 1.x — carrier integration deferred; Shipmate is an implementation reference only; compatibility with installed Vendure 3.8.2 and security requirements must be verified before any adoption.
+- **Buyer confirmation of delivery required for review eligibility in 1.x:** deferred — 1.x uses seller-reported `Delivered`; carrier-confirmed or buyer-confirmed delivery may strengthen the signal in later releases.
 
 ---
 
@@ -123,10 +153,13 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 
 - Unit: validator matrix (every classification × delivery mode); fail-closed on missing classification for new listings.
 - Unit: `singleSellerOrderProcess` blocks a physical order with no shipping line, a mixed-seller order, and a seller without `canListPhysicalGoods`.
-- Integration: from the **default** channel, seller B's ShippingMethod is not eligible for seller A's order (checker); from seller A's channel only A's methods are listed.
+- Integration: from the Default Channel, seller B's ShippingMethod is not eligible for seller A's order (checker); from seller A's Channel only A's methods are listed.
 - Integration: stock is allocated at the seller's StockLocation on payment; out-of-stock variants cannot be added.
-- Integration: Fulfillment `Shipped → Delivered` makes a review eligible; refund uses the seller Razorpay credentials.
-- Per-seller cart and session behaviour is covered by the ADR-013 release gate G-STORE. (Vendure's session/active-order behaviour across Channel tokens was verified in source on 8 Dec 2026; one host = one Channel avoids the problematic cases.)
+- Integration: `FulfillmentStateTransitionEvent` with `Delivered` triggers `BuyerEngagementPlugin` review eligibility check; check uses FulfillmentLine quantity coverage, not aggregate Order state.
+- Integration: partial fulfillment — only the delivered quantity's lines are review-eligible; the unfulfilled portion is not.
+- Integration: for a multi-seller aggregate checkout, review eligibility is evaluated on the split seller Order, not the aggregate Default Channel Order.
+- Integration: refund uses the seller Razorpay credentials.
+- Marketplace cart and session behaviour is covered by ADR-013 release gates G-STORE and M-CHECKOUT.
 
 ## Open gates
 
@@ -135,6 +168,8 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 | COD policy | Product/Finance |
 | GSTIN / GST invoice / seller-of-record display | Legal/Finance |
 | E-commerce consumer rules: return policy display, grievance contact, seller details | Legal |
-| Courier integration, weight/dimension rating, pincode serviceability | Product/Engineering |
+| Courier integration, weight/dimension rating, pincode serviceability (carrier fulfillment layer deferred from 1.x) | Product/Engineering |
 | Returns/refund SLA and dispute handling | Product/Support |
 | Whether `fulfillmentType` is retired | Architecture |
+| Physical goods review: whether seller/admin `manual-fulfillment` `Delivered` is sufficient, or carrier-confirmed / buyer-confirmed delivery is required | Product |
+| Partial-shipment review UX (communicate per-line eligibility to buyer) | Product/Engineering |

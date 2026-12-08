@@ -120,6 +120,37 @@ Because new FacetValues and Collections are **not** auto-assigned to seller Chan
 
 `ServiceListingPolicy` rejects a classification that is not allowed by **any** of the seller's categories. This is how ADR-011 prevents a coaching seller from publishing physical goods and vice versa.
 
+### 9. Listing-facet policy (seller product classification UX)
+
+Category assignment defines which Facets and Collections a seller Channel contains, but it does not determine which FacetValues are mandatory or suggested for a specific product listing. A separate listing-facet policy bridges the two layers:
+
+**Facet custom fields (platform-managed):**
+- `suggestOnProductDetail` (`boolean`): always show this Facet in the product form suggestion panel.
+- `suggestOnProductDetailIf` (`FacetValue[]`): show this Facet only when any of the listed FacetValues is already selected on the product.
+- These fields are set by platform admins (`ManageSellerCategories`); sellers have no write access.
+
+**Dashboard UX (advisory):**
+- The seller Dashboard product page shows a suggestion panel (a custom dashboard block) driven by the above fields.
+- It displays relevant Facets for the category, warns on missing mandatory ones, and replaces only the values for the edited Facet while preserving unrelated selections.
+- This may be implemented using the Pinelab facet-suggestions plugin as an **implementation reference** (not a required dependency) or an equivalent Saa9vi dashboard block. The plugin itself does not enforce authorisation, ownership, or mandatory-facet constraints; those remain server-side responsibilities.
+
+**Server-side enforcement (authoritative):**
+- The Dashboard suggestion panel is advisory. `ServiceListingPolicy` / `ServiceProductValidator` enforce the authoritative rules.
+- A product submission is rejected if mandatory facets (defined by the platform) are missing or if any selected FacetValue is not visible in the seller's Channel.
+- A seller may attach only FacetValues visible and assigned to their seller Channel. Vendure does not automatically enforce this; server-side checks are required.
+- Cross-seller and cross-category FacetValue guessing must be rejected.
+
+**Category propagation and suggestion consistency:**
+- When `syncChannel` assigns new Facets to a seller Channel, the corresponding suggestion configuration (facet custom fields) is propagated as part of the same sync. Removing a Facet removes its suggestions.
+
+Example policy for a category:
+```
+Category: skill-courses
+  Always suggested: Course level, Language
+  Suggested if "test-preparation" FacetValue selected: Exam type
+  Suggested if "school-courses" FacetValue selected: Target grade
+```
+
 ---
 
 ## Alternatives considered
@@ -135,10 +166,11 @@ Because new FacetValues and Collections are **not** auto-assigned to seller Chan
 
 ## Consequences
 
-- One new entity with two join tables, one `SellerApplication` column, one Seller custom field, one Shop query, one input field, one provisioning step, one propagation job, two admin mutations, one new permission. Migrations through `npx vendure migrate` only.
+- One new entity with two join tables, one `SellerApplication` column, one Seller custom field, one Shop query, one input field, one provisioning step, one propagation job, two admin mutations, one new permission, two Facet custom fields (`suggestOnProductDetail`, `suggestOnProductDetailIf`), one Dashboard block. Migrations through `npx vendure migrate` only.
 - The seller Role gets narrower: sellers lose Catalog-umbrella, Facet and Collection write access. This is a visible behaviour change and must be communicated; the Dashboard must be smoke-tested with the reduced Role (product create/edit, assets, variants, option groups).
 - The provisioning transaction gets slightly longer and now depends on the taxonomy being healthy.
 - Propagation is our code, not Vendure's: it needs tests and monitoring.
+- The Dashboard suggestion panel is advisory: mandatory-facet and allowed-FacetValue constraints are enforced server-side, not by the Dashboard component.
 
 ---
 
@@ -150,8 +182,13 @@ Because new FacetValues and Collections are **not** auto-assigned to seller Chan
 - Integration: adding a FacetValue to an assigned Facet is **absent** from the seller Channel until `syncChannel` runs, then present.
 - Security: a seller Administrator calling `createFacet`, `updateFacet`, `updateFacetValues`, `createCollection`, `updateCollection` or `deleteCollection` is **Forbidden** (including via the `*Catalog` umbrella); a seller can still create, update and delete their own Products, variants, option groups and assets.
 - Security: a seller can attach only FacetValues visible in their own Channel to their Products (verify; do not assume Vendure enforces it).
+- Security: a seller attempt to attach a FacetValue from a different seller's Channel or a non-assigned Facet is rejected server-side.
 - Storefront: seller Channel storefront shows only assigned Collections; default Channel shows all.
 - Verify the commit-then-dispatch behaviour of the apply-filters job (decision 4).
+- Listing-facet: a product submission with a missing mandatory facet (as defined by `suggestOnProductDetail` and listing policy) is rejected by `ServiceListingPolicy`; Dashboard warning alone is not sufficient.
+- Listing-facet: conditional facets appear only after the matching dependency FacetValue is selected; removing the dependency removes the conditional facet suggestion.
+- Listing-facet: a seller submitting without mandatory facets is rejected; a seller with stale FacetValues after a category/listing-type change gets them cleared.
+- Listing-facet: `syncChannel` updates suggestion configuration consistently with assigned Facets; a removed category removes its suggestion custom-field values.
 
 ## Open gates
 
@@ -161,3 +198,5 @@ Because new FacetValues and Collections are **not** auto-assigned to seller Chan
 | Maximum categories per seller | Product |
 | Seller-initiated category change request flow | Product |
 | Whether any seller-private taxonomy is needed | Product/Architecture |
+| Mandatory vs optional facet policy per category (which facets are required, which are advisory) | Product |
+| Facet-suggestion Dashboard block: build in-house or adapt Pinelab facet-suggestions plugin (verify Vendure 3.8.2 compatibility) | Engineering |

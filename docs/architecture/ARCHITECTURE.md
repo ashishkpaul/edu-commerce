@@ -1,6 +1,6 @@
 # Saa9vi Architecture
 
-**Version:** 1.1 · **Date:** 2 December 2026 · **Amended:** 7 December 2026 · **Status:** Accepted (ARCH-021 … ARCH-025 and §5 physical goods / §3 categories are **Proposed** — ADR-011, ADR-012)
+**Version:** 1.2 · **Date:** 2 December 2026 · **Amended:** 8 December 2026 · **Status:** Accepted (ARCH-021 … ARCH-025 are **Proposed** — ADR-011, ADR-012; ARCH-026/027 amended — ADR-013 accepted)
 
 ---
 
@@ -32,7 +32,7 @@ Saa9vi is a multi-seller education marketplace — services, live learning and (
 | ARCH-006 | Seller and platform Razorpay credentials are strictly separated |
 | ARCH-007 | Prepaid uses Vendure Order/Payment with seller's Razorpay merchant |
 | ARCH-008 | Postpaid enquiry creates no Order/Payment/Fulfillment |
-| ARCH-009 | Checkout is single-seller per Order |
+| ARCH-009 | Checkout is single-seller per **split seller Order**. The Default Channel aggregate Order may contain lines from multiple sellers; `MvOrderSellerStrategy.splitOrder` enforces per-seller isolation when seller Orders are created |
 | ARCH-010 | ServiceEnquiry is the canonical postpaid enquiry entity |
 | ARCH-011 | Moderator/Trainer and Attendee are distinct roles in all records |
 | ARCH-012 | One free room per Channel, created at provisioning (45 min/day default, 1:1 session, recording disabled); daily reset at Asia/Kolkata boundary, timestamps UTC |
@@ -45,12 +45,12 @@ Saa9vi is a multi-seller education marketplace — services, live learning and (
 | ARCH-019 | No private BBB entities/tokens exposed in public Shop API |
 | ARCH-020 | Release completion requires test/migration/security/operational evidence |
 | ARCH-021 | *(Proposed, ADR-011)* Physical goods are prepaid-only shipped listings (`PHYSICAL_GOODS`); `serviceClassification` is the single source of truth for listing kind; classification fails closed |
-| ARCH-022 | *(Proposed, ADR-011, ADR-013)* Prepaid Orders (services and goods) are created, shipped and paid in the **seller Channel** context, determined by the storefront **host** (ARCH-026); a Channel token is a *selector*, never authorization. Current storefront gap documented in §5 |
-| ARCH-023 | The single-seller payment boundary is `singleSellerOrderProcess` (an `OrderProcess` guard on `ArrangingPayment`, `PaymentAuthorized`, `PaymentSettled`). `SingleSellerOrderInterceptor` (an `OrderInterceptor`) covers cart line add/adjust/remove **only** — it is not the payment control |
+| ARCH-022 | Prepaid Orders (services and goods) are created and paid in the **seller Channel** context. For marketplace checkout this is achieved via `OrderSellerStrategy` splitting: the aggregate stays in the Default Channel, and each resulting seller Order is in its seller Channel. For optional seller storefront checkout, the host resolves the seller Channel directly (ARCH-026). A Channel token is a *selector*, never authorization |
+| ARCH-023 | The single-seller payment boundary is `singleSellerOrderProcess` (an `OrderProcess` guard on `ArrangingPayment`, `PaymentAuthorized`, `PaymentSettled`). It applies to **split seller Channel Orders**, not to the Default Channel aggregate. `SingleSellerOrderInterceptor` (an `OrderInterceptor`) covers cart line add/adjust/remove on **seller Channel Orders only** (optional seller storefronts); it must not block mixed-seller adds in the Default Channel marketplace cart |
 | ARCH-024 | *(Proposed, ADR-012)* Seller category is chosen at registration, validated server-side, and drives assignment of platform-owned Collections and Facets to the seller Channel inside the provisioning transaction |
 | ARCH-025 | *(Proposed, ADR-012)* The Facet/Collection taxonomy is platform-owned: assigned master entities are shared rows, so seller Roles hold no Facet/Collection/Catalog write permission |
-| ARCH-026 | *(Proposed, ADR-013)* Two storefront deployments of one codebase: the **marketplace storefront** is fixed to the Default Channel (discovery only); the **shared seller storefront** resolves each request host through a trusted server-side allow-list to a seller Channel and uses the mapped token. Unknown or unmapped hosts fail closed with no request to Vendure. The browser never selects the Channel |
-| ARCH-027 | *(Proposed, ADR-013)* A shared deployment never shares cache entries across hosts: every cached read, cache tag and revalidation carries the Channel; sessions and cookies are host-only. Release gate **G-STORE** (hostname mapping, cache isolation, cart/session) must pass before any seller host serves buyers |
+| ARCH-026 | Two storefront deployments of one codebase: the **marketplace storefront** uses the Default Channel for discovery, cart, and checkout; the **shared seller storefront** (optional) resolves each request host through a trusted server-side allow-list to a seller Channel and uses the mapped token. Unknown or unmapped hosts fail closed with no request to Vendure. The browser never selects the Channel |
+| ARCH-027 | A shared seller storefront deployment never shares cache entries across hosts: every cached read, cache tag and revalidation carries the Channel code; sessions and cookies are host-only. Release gate **G-STORE** must pass before any seller host serves buyers. Marketplace checkout release gate **M-CHECKOUT** must pass before the marketplace cart is live |
 
 ---
 
@@ -172,16 +172,28 @@ Vendure Core
 - **LIVE_SESSION**: delivery mode (prepaid or postpaid), not a payment model
 
 The `serviceClassification` Product custom field is the single source of truth. Allowed delivery mode per classification is in ADR-011 §1; the allowed set per seller is further limited by the seller's categories (ADR-012 §8). Today the code treats an unset classification as `PREPAID_SERVICE`; ADR-011 requires failing closed for new listings.
-### Prepaid flow
+### Prepaid flow — marketplace
 
-1. Buyer discovers listing in marketplace/default Channel
-2. Buyer starts Order in seller Channel context
-3. Order contains products from one seller Channel only
-4. PaymentMethod uses `RazorpaySellerPaymentHandler`
-5. Credentials resolved from trusted Order Channel/PaymentMethod
-6. Webhook verified, persisted, processed idempotently
-7. Payment settled → fulfillment/booking created
-8. Commission: 0%
+1. Buyer discovers listings in the marketplace (Default Channel)
+2. Buyer adds items from one or more sellers to a Default Channel aggregate Order
+3. `MvOrderSellerStrategy.setOrderLineSellerChannel` tags each line with its seller Channel
+4. Buyer selects per-seller shipping methods; `SellerShippingLineAssignmentStrategy` maps each to the correct lines
+5. Buyer pays once through the marketplace `PaymentMethod` (Default Channel)
+6. `MvOrderSellerStrategy.splitOrder` creates one seller Channel Order per seller at `ArrangingPayment`
+7. Each seller Order: exactly one seller Channel, seller's Razorpay credentials, `RazorpayCommercePlugin` routes and reconciles payment
+8. Webhook verified, persisted, processed idempotently per seller Order
+9. Payment confirmed → fulfillment/booking created per seller Order
+10. Commission: 0%
+
+### Prepaid flow — optional seller storefront
+
+When a buyer is on a seller's own branded storefront (resolved via host→Channel mapping, ARCH-026, ADR-013 §6):
+
+1. Session is in the seller Channel from the first request
+2. Order contains only that seller's products (`SingleSellerOrderInterceptor` applies)
+3. Seller's own `RazorpaySellerPaymentHandler` is used directly
+4. `singleSellerOrderProcess` enforces the payment boundary
+5. Webhook and fulfillment as above; Commission: 0%
 
 ### Postpaid flow
 
@@ -197,32 +209,34 @@ The `serviceClassification` Product custom field is the single source of truth. 
 2. Variant has `trackInventory = TRUE`; stock sits in the seller's StockLocation (`MultiChannelStockLocationStrategy`)
 3. Buyer's cart is in the seller Channel; shipping methods are limited to that seller's (checker `seller-scoped-shipping-eligibility`)
 4. `singleSellerOrderProcess` requires a shipping line before payment when any `PHYSICAL_GOODS` line exists
-5. Payment via seller Razorpay → stock allocated → seller creates a Fulfillment with `trackingCode` (native `manual-fulfillment`) → `Shipped` → `Delivered`
-6. Review eligibility after `Delivered`; returns/refunds seller-managed in 1.x
+5. Payment via seller Razorpay → stock allocated → seller creates a Fulfillment with `trackingCode` (native `manual-fulfillment`) → `Shipped` → `Delivered` (seller-reported; `FulfillmentStateTransitionEvent` triggers review eligibility check in `BuyerEngagementPlugin`)
+6. Review eligibility: payment settled, line not cancelled, and full purchased quantity covered by FulfillmentLines in `Delivered`. Evaluated per OrderLine and quantity on the split seller Order, not the aggregate Order state. Partial fulfillment → eligible only for the delivered portion
+7. Returns/refunds seller-managed in 1.x
 
 ### Single-seller checkout
 
-Two distinct controls, both in `SellerMarketplacePlugin/checkout/`:
+Two distinct controls in `SellerMarketplacePlugin/checkout/`, each with a changed scope:
 
-| Control | Vendure hook | Scope | Role |
+| Control | Vendure hook | Applies to | Role |
 |---|---|---|---|
-| `SingleSellerOrderInterceptor` | `OrderInterceptor` | Add / adjust / remove order line only | Early, user-friendly rejection of mixed-seller carts |
-| `singleSellerOrderProcess` | `OrderProcess.onTransitionStart` | Entry to `ArrangingPayment`, `PaymentAuthorized`, `PaymentSettled` | **Payment boundary.** Rejects empty orders, any `POSTPAID_SERVICE` line, lines without exactly one seller Channel, sellers not `canAcceptPrepaidPayments`, and multi-seller Orders |
+| `SingleSellerOrderInterceptor` | `OrderInterceptor` | **Seller Channel Orders only** (optional seller storefronts). Must **not** apply to Default Channel aggregate Orders | Early rejection of mixed-seller carts on seller storefronts |
+| `singleSellerOrderProcess` | `OrderProcess.onTransitionStart` | Entry to `ArrangingPayment`, `PaymentAuthorized`, `PaymentSettled` on each **split seller Channel Order** | **Payment boundary.** Rejects empty orders, any `POSTPAID_SERVICE` line, lines without exactly one seller Channel, sellers not `canAcceptPrepaidPayments` |
 
-`OrderSellerStrategy` / `OrderLine.sellerChannelId` are **not** relied on: the default strategy does not split Orders, and Saa9vi defers multi-vendor splitting (ADR-003). If splitting is ever adopted, the payment boundary must be re-derived from `sellerChannelId`.
+Mixed-seller aggregate Default Channel Orders are expected and correct; `splitOrder` enforces per-seller isolation when seller Orders are created.
 
-> **Known gap (verified 7–8 Dec 2026):** this section and ADR-003 require prepaid Orders in the *seller Channel* context, but the storefront sends one process-wide token (default `__default_channel__`) for every call (`apps/storefront/src/platform/vendure/api.ts`; the `channelToken` override exists but no caller uses it, and it falls back to the default token with `||`). Seller Razorpay PaymentMethods and seller ShippingMethods are assigned to the seller Channel, so checkout cannot resolve them until the storefront maps the request host to the seller Channel (ARCH-026, ADR-013). This is the main prerequisite of ADR-011 and affects service checkout too.
+> **Known gap (verified 7–8 Dec 2026):** `SingleSellerOrderInterceptor` currently rejects mixed-seller adds unconditionally. It must be relaxed or scoped to seller Channel Orders. `singleSellerOrderProcess` currently checks the aggregate Order; it must be applied to split seller Orders instead.
 
-### Storefront topology *(Proposed, ADR-013)*
+### Storefront topology (ADR-013)
 
-| | Marketplace storefront | Shared seller storefront |
+| | Marketplace storefront | Shared seller storefront (optional) |
 |---|---|---|
 | Channel | Default Channel (fixed) | Per request host, from a server-side allow-list |
-| Scope | Discovery (home, search, collections, read-only seller/product pages, seller application) | Seller catalogue, account, cart, checkout, orders, reviews |
-| Cart | None — "Buy" hands off to the seller host | Seller Channel |
+| Scope | Discovery, cart, **full checkout** | Seller-branded catalogue, account, cart, checkout, orders, reviews |
+| Cart | **Yes — Default Channel aggregate Order** | Seller Channel Order |
 | Routing | Nginx → marketplace deployment | Nginx → one shared deployment for all seller hosts |
+| Payment | Marketplace `PaymentMethod`; `RazorpayCommercePlugin` routes per split seller Order | Seller's own `RazorpaySellerPaymentHandler` |
 
-Unknown host → 404, no Vendure call. Browser-supplied Channel tokens (header or `?vendure-token=`) are stripped; Vendure itself reads the query parameter before the header and treats an empty token as the Default Channel, so the guard must live in the storefront. Raw `/shop-api`, `/admin-api`, `/dashboard`, `/mailbox` and `/graphiql` pass-through does not exist on seller hosts. A Channel token selects request context; it does not authorize access.
+Unknown seller host → 404, no Vendure call. Browser-supplied Channel tokens (header or `?vendure-token=`) are stripped. Raw `/shop-api`, `/admin-api`, `/dashboard`, `/mailbox` and `/graphiql` pass-through is not active on seller hosts. Release gate **M-CHECKOUT** must pass before the marketplace cart is live; release gate **G-STORE** must pass before any seller host serves buyers.
 
 ---
 
@@ -262,8 +276,8 @@ Conditional on technical spike:
 - No seller notification
 
 ### Reviews
-- **Prepaid** (services): eligibility after verifiable fulfillment/completion
-- **Prepaid** (physical goods, ADR-011): eligibility after a Fulfillment reaches `Delivered`
+- **Prepaid services**: eligibility after service-specific completion evidence; completion workflow (seller-reported + buyer confirm/dispute) is an open gate (ADR-004)
+- **Prepaid physical goods (ADR-011)**: eligibility when payment is settled, line is not cancelled, and the full purchased quantity of the OrderLine is covered by FulfillmentLines in `Delivered`. Evaluated per line and quantity, not per aggregate Order state; for multi-seller checkout, evaluated on the split seller Order. In 1.x, `Delivered` represents seller-reported delivery via `manual-fulfillment`
 - **Postpaid**: eligibility after seller-reported completion + buyer confirmation via single-use expiring token
 - Postpaid review label: "Buyer-confirmed service completion — payment not verified by Saa9vi"
 
@@ -348,7 +362,7 @@ Verify API signatures against installed Vendure version.
 
 | Release | Scope | Exclusions |
 |---|---|---|
-| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel (ADR-008); seller category selection and Collection/Facet assignment (ADR-012, proposed); marketplace + shared seller storefront with host→Channel mapping and release gate G-STORE (ADR-013, proposed); admin suspend/delete; listings; single-seller prepaid; ServiceEnquiry; favorites; prepaid reviews; one free room (45 min/day default, 1:1, dashboard-configurable caps); single BBB server; usage ledger | Persistent rooms, grants, pools, recordings, postpaid reviews, phone OTP verification (deferred), onboarding payment (none) |
+| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel (ADR-008); seller category selection and Collection/Facet assignment (ADR-012, proposed); marketplace storefront with Default Channel cart and checkout, `MvOrderSellerStrategy`, per-seller shipping, marketplace `PaymentMethod`, release gate M-CHECKOUT (ADR-013); optional shared seller storefront with host→Channel mapping, release gate G-STORE (ADR-013); admin suspend/delete; listings; ServiceEnquiry; favorites; prepaid reviews; one free room (45 min/day default, 1:1, dashboard-configurable caps); single BBB server; usage ledger | Persistent rooms, grants, pools, recordings, postpaid reviews, phone OTP verification (deferred), onboarding payment (none), seller storefront is optional |
 | **1.1** | Physical goods (ADR-011, proposed; requires seller-Channel checkout); persistent rooms; prepaid grants; room types; group meetings; server pools; consent-controlled recordings; buyer-confirmed postpaid reviews | Mandatory subscription, auto-renewal, LMS, commission, live migration |
 | **1.2** | Dashboard operations UX; server/pool admin; seller room UX; trainer workspace; history/attendance; alerts; operational SLOs | Streaming/RTMP, mobile apps, public directory, calendar sync, LMS |
 
@@ -364,7 +378,9 @@ Status: `Planned → Implemented → Tested → Production`
 | ~~Preview duration and daily start caps~~ | 1.0 | **Closed 2026-12-05** — merged into the single free room (ADR-005) |
 | Free room polling, join grace, end buffer | 1.0 | Engineering/Operations |
 | Seller category list, maximum per seller | 1.0 | Product |
-| Seller-host → Channel storefront (ADR-013) and release gate G-STORE (prerequisite for all prepaid sales) | 1.0 | Engineering |
+| Marketplace aggregate checkout gate M-CHECKOUT (`MvOrderSellerStrategy`, per-seller shipping, marketplace `PaymentMethod`, split Order payment routing — ADR-013) | 1.0 | Engineering / Finance |
+| Marketplace payment design: routing to seller Razorpay, settlement, partial failures, refunds, webhook reconciliation, zero commission | 1.0 | Product / Finance / Engineering |
+| Optional seller storefront host→Channel mapping and release gate G-STORE | 1.0 | Engineering |
 | Custom-domain onboarding (DNS verification, TLS), host naming, cross-host SSO, canonical host | 1.0–1.1 | Operations/Product |
 | COD, GST invoicing/GSTIN, e-commerce consumer-rule display, returns/refunds, courier integration | 1.1 | Product/Legal/Finance |
 | Minor/guardian consent and DPDP responsibilities | 1.0 | Legal |

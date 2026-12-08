@@ -32,12 +32,24 @@ Buyer engagement has three distinct purposes: privately saving listings, asking 
 
 ### Review eligibility
 
-**Prepaid (services):**
-- Eligibility after verifiable fulfillment/completion
+**General rule:**
+- Review eligibility is evaluated per purchased order line and quantity, not per aggregate Order state.
+- A review requires a settled eligible purchase and evidence that the purchased quantity was delivered or completed.
+- Vendure's `Delivered` state is a workflow state transition, not independent proof of delivery. The release must specify who or what may set it and what evidence is required.
 
-**Prepaid (physical goods, [ADR-011](ADR-011-physical-goods.md) — Proposed):**
-- Eligibility after a Fulfillment of the Order reaches `Delivered`
-- Payment is Saa9vi-visible, so the "Verified Purchase" label is permitted
+**Prepaid services:**
+- Eligibility after service-specific completion evidence. A physical shipment's `Delivered` state is usually not the right completion signal for a lesson, tutoring session, or other service.
+- Define the completion workflow: session scheduled/completed, seller reports completion, buyer confirms or disputes it, and what Vendure entity records it.
+- If you represent service delivery with a Vendure Fulfillment, document what `Delivered` means for that service, who is allowed to set it, and what evidence is required.
+
+**Prepaid physical goods ([ADR-011](ADR-011-physical-goods.md) — Proposed):**
+- Eligibility when:
+  1. The relevant payment is settled and the line is not cancelled.
+  2. The full purchased quantity of the OrderLine is covered by FulfillmentLines whose Fulfillment is in `Delivered`.
+  3. For a multi-seller aggregate checkout (ADR-013), evaluate the split seller Order/line, not the aggregate Order state.
+- Decide whether seller/admin confirmation via `manual-fulfillment` is sufficient, or whether Saa9vi requires carrier tracking integration/webhook or buyer confirmation. A tracking code alone is not delivery proof.
+- Vendure's `manual-fulfillment` handler records a tracking code and shipping method but does not interact with external carriers. Admin/staff manually transition Shipped → Delivered from the Dashboard.
+- Label: **"Verified Purchase"** — payment is Saa9vi-visible.
 
 **Postpaid:**
 - Eligibility after seller reports completion + buyer confirms via single-use expiring token
@@ -78,3 +90,5 @@ Buyer engagement has three distinct purposes: privately saving listings, asking 
 - Postpaid confirmation token expiry
 - Dispute resolution procedure
 - Minor/guardian workflows legal review
+- **Physical goods review:** decide whether seller/admin `Delivered` transition via `manual-fulfillment` is sufficient for review eligibility, or whether a carrier-webhook-confirmed `Delivered` or buyer confirmation is required (ADR-011 §8)
+- **Prepaid service completion:** define the service-specific completion record (seller-reported completion + buyer confirm/dispute, or other workflow), who sets it, and how it is stored in Vendure (ADR-004 open)

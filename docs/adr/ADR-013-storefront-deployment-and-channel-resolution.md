@@ -1,186 +1,188 @@
 # ADR-013 — Storefront Deployment Model and Channel Resolution
 
-**Status:** Proposed  
-**Date:** 8 December 2026  
-**Owners:** Architecture / Engineering / Operations  
-**Releases:** 1.0 (development target and first sellers)  
-**Extends:** [ADR-001](ADR-001-seller-channel-tenancy.md), [ADR-003](ADR-003-service-commerce.md) · **Supersedes in part:** [ADR-011](ADR-011-physical-goods.md) §3 (the "resolve the seller Channel token per product on the marketplace storefront" direction) · **Related:** [ADR-008](ADR-008-seller-onboarding-auto-provision.md), [ADR-012](ADR-012-seller-category-taxonomy.md)
+**Status:** Accepted (amended 8 December 2026 — supersedes the Proposed draft of 8 December 2026)
+**Date:** 8 December 2026
+**Owners:** Architecture / Engineering / Operations
+**Releases:** 1.0 (development target and first sellers)
+**Extends:** [ADR-001](ADR-001-seller-channel-tenancy.md), [ADR-003](ADR-003-service-commerce.md)
+**Amends:** [ADR-011](ADR-011-physical-goods.md) §3 (seller Channel context is preserved; the mechanism changes from host-based to `OrderSellerStrategy`-based, retaining the host-based model for optional seller storefronts)
+**Related:** [ADR-008](ADR-008-seller-onboarding-auto-provision.md), [ADR-012](ADR-012-seller-category-taxonomy.md)
 
 ---
 
 ## Context
 
-Saa9vi needs two buyer experiences: **multi-seller discovery** (the marketplace, Default Channel) and **seller storefronts** where a buyer carts and pays one seller, optionally on the seller's own domain. Prepaid checkout must run in the seller Channel (ADR-003, ADR-011), because seller Razorpay PaymentMethods and ShippingMethods are assigned to the seller Channel.
+Saa9vi is a multi-seller education marketplace. Buyers need to discover services from many sellers, add items from different sellers to one cart, and complete a single checkout without switching hosts. Optionally, a seller may also offer their own branded storefront on a custom domain.
+
+The earlier proposed draft of this ADR chose "marketplace is discovery only; Buy hands off to the seller host" as a product decision. That decision is **not accepted**: it removes marketplace cart and checkout, which contradicts the multi-seller marketplace product goal.
+
+### Why the earlier draft rejected marketplace cart/checkout — and why that reasoning does not hold
+
+The draft cited Vendure's per-switch session behaviour (a DB write per Channel switch, lost guest carts, per-Channel active orders) as the reason to avoid switching Channel tokens in one session. That reasoning is correct as a description of what happens when you alternate tokens — but the solution is to **never switch tokens in the marketplace session**, not to remove the cart.
+
+Vendure's own multi-vendor example demonstrates the correct architecture: the marketplace storefront operates entirely in the **Default Channel**. Buyers add items from multiple sellers to one Default Channel order. `OrderSellerStrategy` associates each order line with a seller Channel at the time of addition (`setOrderLineSellerChannel`) and splits the aggregate into per-seller Channel orders at checkout (`splitOrder`). The session never switches channels; the Default Channel token is used throughout.
 
 ### What the repository does today (verified 8 Dec 2026, `apps/storefront`)
 
-| Area | Current state | Why it matters here |
+| Area | Current state | Consequence |
 |---|---|---|
-| Channel token source | One process-wide value: `VENDURE_CHANNEL_TOKEN` env, falling back to `NEXT_PUBLIC_VENDURE_CHANNEL_TOKEN`, then `'__default_channel__'` (`src/platform/vendure/api.ts`) | One deployment serves one Channel |
-| Per-call override | `query()`/`mutate()` accept `channelToken`, but resolve it as `channelToken \|\| VENDURE_CHANNEL_TOKEN` in **two** places (the query path and the header builder). `src/features/account/upload-avatar-action.ts` builds its own header from the env token. **No caller passes `channelToken`** | The override exists; routing and mapping do not. The `\|\|` fallback silently selects the Default Channel |
-| Cached reads | `getActiveChannel()` is `'use cache'` with `cacheLife('hours')` and **no arguments**; products, collections, countries and currency reads also use `'use cache'` with tags such as `products`, `cart`, `active-order` | In a shared deployment these entries would be shared by every host |
-| Revalidation | `platform/revalidation/handler.ts` expands tags to `${tag}-${locale}-${currency}` using the **Default Channel's** currencies | No Channel dimension in tags |
-| Gateway rewrites | `next.config.ts` rewrites `/shop-api`, `/admin-api`, `/dashboard`, `/mailbox`, `/graphiql` and `/health` to the local Vendure process | On a shared seller host these would expose Admin and Dashboard paths and a raw Shop API |
-| Auth cookie | `setAuthToken()` sets the cookie with no `httpOnly`, `secure` or `sameSite` options (`auth-token.ts`) | Must be hardened before multiple hosts share a deployment |
-| Proxy | `proxy.ts` only runs `next-intl` middleware; no host handling | Host→Channel mapping is not implemented |
-| Email links | One `STOREFRONT_URL` (`email.config.ts`) | Links point at one host |
-| Customer assignment | `MarketplaceChannelAssignmentStrategy` allows assignment only to Channels of `ACTIVE` sellers | Good: suspended sellers cannot gain new customers |
+| Channel token source | One process-wide `VENDURE_CHANNEL_TOKEN` env, falling back to `NEXT_PUBLIC_VENDURE_CHANNEL_TOKEN`, then `'__default_channel__'` | All calls today already use the Default Channel |
+| Cached reads | `getActiveChannel()` is `'use cache'` with `cacheLife('hours')` and no arguments | Cache entries are unsegmented; needs Channel argument for seller storefronts |
+| Revalidation | Tags are `${tag}-${locale}-${currency}` using Default Channel currencies | Adequate for the marketplace; needs Channel dimension for seller storefronts |
+| `SingleSellerOrderInterceptor` | Rejects adding a line from a different seller than any existing line | Must be adapted: mixed-seller aggregate Orders are **expected** in the marketplace; per-seller Order isolation is enforced after splitting |
+| `singleSellerOrderProcess` | Blocks `ArrangingPayment` / `PaymentAuthorized` / `PaymentSettled` unless exactly one seller Channel | Must be adapted: applies to **split seller Orders**, not the aggregate |
+| Auth cookie | `setAuthToken()` sets cookie with no `httpOnly`, `secure` or `sameSite` options | Must be hardened |
+| Gateway rewrites | `next.config.ts` rewrites `/shop-api`, `/admin-api`, `/dashboard`, `/mailbox`, `/graphiql` | Admin paths must not be exposed on seller-host deployments |
 
-### What Vendure does (verified against core `master`, `13b5a59`)
+### What Vendure provides
 
 | Behaviour | Source | Consequence |
 |---|---|---|
-| The Channel token is read from the **query string first**, then the request header (`vendure-token` by default); a missing token becomes `''` | `request-context.service.ts` `getChannelToken` | A client-supplied `?vendure-token=` overrides a header. Never pass client query strings through |
-| `''` (or a single-Channel database) resolves to the **Default Channel**; an unknown non-empty token throws `ChannelNotFoundError`; misses are cached | `channel.service.ts` `getChannelFromToken` | "Fail closed" must be implemented **in the storefront**, before the request: a missing mapping must never become an empty token |
-| Channel lookups are cached for `entityOptions.channelCacheTtl` (default 30 s) per instance, including misses | `channel.service.ts` | A newly provisioned Channel may be "not found" for up to ~30 s on another instance |
-| The Channel token only selects the request Channel; permissions come from the session user | `request-context.service.ts` | A token is a selector, not authorization (ADR-001) |
-| A session is **not** tied to one Channel. When a request's Channel differs from `session.activeChannelId`, the guard stores the new `activeChannel` on the session and, for an authenticated user, calls `customerChannelAssignmentService.tryAssignToActiveChannel` | `auth-guard.ts`, `session.service.ts` | Alternating tokens in one session causes a DB write each time and can assign the customer to Channels |
-| The session's `activeOrderId` is used only if that Order belongs to the **current** Channel; otherwise an authenticated Customer's active Order is looked up per Channel, and a guest gets a new Order | `default-active-order-strategy.ts`, `order.service.ts` `getActiveOrderForUser` | Logged-in customers keep one cart per Channel; guests lose the other Channel's cart |
-| Channel creation assigns the **Customer role** to the new Channel | `channel.service.ts` `assignDefaultRolesToChannel` | The same Customer credentials authenticate on every seller Channel |
+| `OrderSellerStrategy.setOrderLineSellerChannel(ctx, orderLine)` — called after a line is added to an Order — associates the line with a seller Channel | `order.service.ts` | Each line carries a `sellerChannelId`; no session Channel switch needed |
+| `OrderSellerStrategy.splitOrder(ctx, order)` — called at the start of `ArrangingPayment` — produces an array of `CreateOrderInput` for seller Channel Orders | `order-seller.strategy.ts` default | The aggregate stays in the Default Channel; seller Channel Orders are created by the strategy |
+| `ShippingEligibilityChecker.check(ctx, order, args, method)` receives the `method` argument | `shipping-eligibility-checker.ts` | A checker can limit a method to lines belonging to that method's seller |
+| `ShippingLineAssignmentStrategy.assignShippingLineToOrderLines(ctx, shippingLine, order)` — assigns a shipping line to the order lines it covers | `shipping-line-assignment.strategy.ts` | Enables per-seller shipping methods to apply only to that seller's lines in the aggregate order |
+| Channel token is read from the query string first, then `vendure-token` header; `''` resolves to Default Channel; unknown non-empty token throws `ChannelNotFoundError` | `request-context.service.ts` | A client-supplied `?vendure-token=` can override; must be stripped before forwarding |
+| A session does not switch Channels as long as the same Channel token is sent | `auth-guard.ts`, `session.service.ts` | Fixed Default Channel token in the marketplace = no session-switch side effects |
 
 ---
 
 ## Decision
 
-### 1. Two deployments of one codebase
+### 1. Marketplace storefront: full cart and checkout in the Default Channel
 
-| | **Marketplace storefront** | **Shared seller storefront** |
+The marketplace storefront (`saa9vi.com`) operates in the **Default Channel** for the entire buyer journey: discovery, cart, and checkout.
+
+- Buyers add items from multiple sellers to one Default Channel aggregate Order.
+- `OrderSellerStrategy` (a custom implementation, `MvOrderSellerStrategy`) associates each line with a seller Channel via `setOrderLineSellerChannel` and splits the aggregate into per-seller Channel Orders at `ArrangingPayment` via `splitOrder`.
+- The session never switches Channel tokens in the marketplace. The Default Channel token is used for every call.
+- This eliminates all of the session-switching side effects (per-switch DB writes, lost guest carts, per-Channel active orders) that the earlier draft cited as a reason to remove the cart.
+- Mixed-seller aggregate Orders are **expected and correct** in this model. The per-seller isolation invariant is enforced on the resulting **split seller Orders**, not on the aggregate.
+
+### 2. Payment: marketplace-level payment method in the Default Channel
+
+Seller Razorpay `PaymentMethod` entries are assigned to seller Channels and are **not** visible in the Default Channel. The aggregate Default Channel Order therefore needs a marketplace-level payment method.
+
+- A `MarketplacePaymentHandler` is defined in `RazorpayCommercePlugin` and assigned to the Default Channel.
+- At checkout the buyer pays once through the marketplace payment method against the aggregate Order.
+- After `splitOrder`, each resulting seller Order must be reconciled: payments are routed to the appropriate seller's Razorpay account (or settled via a platform-managed escrow step, depending on the payment design — see open gates).
+- Seller `PaymentMethod` entries in seller Channels remain active and are used when a buyer checks out on the **optional seller storefront** (§5).
+- The Vendure multi-vendor example's `connectedPaymentHandler` is a demonstration only. Saa9vi's `MarketplacePaymentHandler` must handle: multi-seller payment routing, Razorpay order/payment-link creation, webhook ingestion and idempotent reconciliation, settlement to each seller's merchant account, partial failures, refunds per seller Order, and zero commission (ADR-002). This is a significant engineering workload and is an open gate (§7).
+
+### 3. Order splitting and per-seller order management
+
+`MvOrderSellerStrategy` implements `OrderSellerStrategy`:
+
+- `setOrderLineSellerChannel(ctx, orderLine)`: resolves the seller Channel from `orderLine.productVariant.product.channels` (the channel whose `seller` relation is set) and writes `orderLine.sellerChannelId`.
+- `splitOrder(ctx, order)`: groups lines by `sellerChannelId`, produces one `CreateOrderInput` per seller Channel, and returns the array. Vendure creates seller Channel Orders from these inputs and links them to the aggregate via `Order.sellerOrders`.
+- Each resulting seller Order contains only that seller's lines (single-seller invariant preserved on split Orders).
+- Seller Channel Orders use the seller's `PaymentMethod` (for seller storefront checkout) or are funded by the marketplace payment reconciliation (for marketplace checkout).
+
+### 4. Shipping: per-seller methods in the aggregate order
+
+- A `SellerScopedShippingEligibilityChecker` returns `true` only when the ShippingMethod belongs to the seller Channel of **all** order lines in the method's scope.
+- A `SellerShippingLineAssignmentStrategy` assigns each shipping line to the lines belonging to its seller's Channel.
+- The buyer selects one shipping method per seller's group of lines during marketplace checkout. The aggregate Order carries multiple shipping lines; each maps to one seller.
+- This is the same pattern as Vendure's multi-vendor shipping eligibility checker and shipping-line assignment strategy.
+- After `splitOrder`, each seller Order inherits the relevant shipping line for that seller's lines.
+
+### 5. Single-seller checkout control changes
+
+The existing guards must be adapted:
+
+| Control | Current behaviour | Required change |
 |---|---|---|
-| Mode | `STOREFRONT_MODE=marketplace` | `STOREFRONT_MODE=seller` |
-| Channel | **Default Channel**, fixed by configuration | Mapped per request host (§2) |
-| Purpose | Discovery: home, search, collections, seller and product pages (read-only), seller application (`/become-a-seller`), static pages | Seller-branded catalogue, buyer account, **cart, checkout, orders, reviews** |
-| Hosts | `saa9vi.com` (marketplace host) | Platform seller hosts and seller custom domains |
-| Cart / checkout | **None** — "Buy" links hand off to the seller host | Yes — runs in the seller Channel |
+| `SingleSellerOrderInterceptor` (`OrderInterceptor`) | Rejects adding a line from a different seller than any existing line | **Remove** this restriction for Default Channel (marketplace) Orders. It may be retained for seller Channel Orders (optional seller storefronts), where a single-seller invariant at cart time is still appropriate |
+| `singleSellerOrderProcess` (`OrderProcess`) | Blocks `ArrangingPayment` etc. unless exactly one seller Channel on the aggregate | **Apply only to split seller Channel Orders**, not the Default Channel aggregate. The aggregate will have multiple seller Channels by design; `splitOrder` enforces per-seller isolation |
+| `autoServiceOrderProcess` / payment-boundary checks | Checks `canAcceptPrepaidPayments`, no `POSTPAID_SERVICE` lines, etc. | Retain these checks on each **split seller Order** |
 
-- Nginx routes marketplace hosts to the marketplace deployment and every seller host to the shared seller deployment. There is **no per-seller deployment** in 1.x.
-- **Why the marketplace has no cart:** prepaid checkout must run in the seller Channel (ADR-011). Giving the marketplace a cart would mean switching Channel tokens inside one browser session — see the Vendure session behaviour above (per-switch DB writes, lost guest carts, per-Channel carts to present). One host = one Channel removes that whole class of behaviour.
-- Product decision (to confirm): buyers log in on the seller host they buy from; accounts are shared in Vendure, sessions are not (§6).
+The result: the aggregate Default Channel Order may have lines from multiple sellers. Each resulting seller Order has lines from exactly one seller, is in the seller Channel, and is subject to the existing single-seller payment controls.
 
-### 2. Host → Channel mapping (trusted, server-side, allow-list)
+### 6. Optional seller storefronts (unchanged from earlier design)
 
-- The seller deployment resolves the request host against a **server-side allow-list** (`SellerHostMap`). The browser never supplies, selects or sees a mapping input other than its own `Host`.
-- Entry: `{ host, channelCode, channelToken, sellerCode, enabled }`. Hosts are exact strings; there is **no wildcard or suffix matching** at runtime. Platform hosts (`<seller-code>.<platform-domain>`) are generated entries, not patterns.
-- **Source, staged:**
-  - **Stage 0 (development and 1.0):** a JSON map loaded at server start from `SELLER_HOST_MAP_FILE` (a deployment secret/config file, never committed with real tokens). Operations add an entry when a seller is provisioned or a custom domain is approved.
-  - **Stage 1 (deferred, open gate):** a `SellerDomain` entity in SellerMarketplacePlugin (host, Channel, verified status, primary flag) with DNS-based ownership verification, read by the storefront over an authenticated server-to-server call with a short-TTL cache.
-- **Normalisation** (before lookup): take the host from `X-Forwarded-Host` **only because Nginx sets it** (§9), otherwise `Host`; lowercase; strip the port; strip a trailing dot; convert IDN to ASCII; reject empty, IP-literal, over-length or malformed values.
-- **Fail closed:**
-  - Unknown, unmapped or disabled host → HTTP 404 page, **no request to Vendure**.
-  - Mapped seller not `ACTIVE` (suspended, rejected, deleted) → "store unavailable" page, no Vendure catalogue calls.
-  - A missing `channelToken` can never reach Vendure (it would resolve to the Default Channel).
-- Dev: `STOREFRONT_MODE=seller` with `seller-a.localhost:3001`-style hosts in the map (browsers resolve `*.localhost` to loopback).
+Sellers may optionally operate a branded storefront on a custom domain or on a platform-generated seller subdomain (`<seller-code>.saa9vi.com`). This is an optional add-on and is **not required** for a buyer to purchase from that seller.
 
-### 3. Token handling in code
+When deployed:
 
-- The Channel token is computed **server-side only**, from the resolved host, once per request, and passed explicitly as `channelToken`.
-- `api.ts` changes: in `seller` mode `channelToken` is **required** and the call **throws** if it is missing; the `|| VENDURE_CHANNEL_TOKEN` fallback is removed from both code paths; `VENDURE_CHANNEL_TOKEN` is honoured only in `marketplace` mode; `NEXT_PUBLIC_VENDURE_CHANNEL_TOKEN` is removed; `upload-avatar-action.ts` uses the same resolver.
-- Any browser-originated request that is forwarded to Vendure has its `vendure-token` header **and** `?vendure-token=` query parameter stripped before the mapped token is injected.
-- A Channel token is a selector (ADR-001): not a secret, not authorization. Authorization still comes from the session and server-side ownership checks.
+- The seller storefront runs `STOREFRONT_MODE=seller`.
+- It resolves the request host against a **trusted server-side allow-list** (`SellerHostMap`) to the seller Channel token.
+- Unknown, unmapped, disabled or suspended seller hosts fail closed (HTTP 404, no Vendure call).
+- The seller's existing `PaymentMethod` and `ShippingMethods` resolve naturally because the session is in the seller Channel.
+- `SingleSellerOrderInterceptor` applies on seller Channel Orders (single-seller invariant at cart time).
+- Cache entries, tags and revalidation carry the Channel code as a key dimension so seller storefronts do not share cache with the marketplace or each other.
+- Raw `/shop-api`, `/admin-api`, `/dashboard`, `/mailbox` and `/graphiql` pass-through is not active on seller hosts.
+- Auth cookie is `httpOnly`, `secure` in production, `sameSite=lax`, no `Domain` attribute (host-only).
 
-### 4. No raw gateway on seller hosts
+### 7. Token handling
 
-- In `seller` mode the Shop API is reached only through server code (Server Components, Server Actions, route handlers) that inject the mapped token. The `next.config.ts` rewrites for `/shop-api`, `/admin-api`, `/dashboard`, `/mailbox` and `/graphiql` are **not** active in seller mode. For marketplace mode, `/admin-api`, `/dashboard`, `/mailbox` and `/graphiql` are removed in production and the `/shop-api` rewrite is kept only if a verified browser-side use remains (none was found in `apps/storefront/src` on 8 Dec 2026). Nginx also returns 404 for these paths on seller hosts.
-- Admin API and Dashboard stay on `core.saa9vi.com` only.
-
-### 5. Cache partitioning
-
-- Every cached read carries the Channel as an **explicit key**: resolve the host outside the cached scope and pass `channelCode` into the `'use cache'` function as an argument (request data is not read inside it). `getActiveChannel()` takes the Channel.
-- Cache tags gain a Channel dimension: `ch:<channelCode>:<tag>-<locale>-<currency>`. Revalidation webhooks carry the Channel and expand to that Channel's currencies and locales instead of the Default Channel's.
-- Static/ISR route output for seller hosts must be keyed by host/Channel (for example, `proxy.ts` rewrites seller-host requests under a host-keyed segment) or the route is dynamic. A route that is identical for two hosts must never share a cached entry.
-- Public catalogue reads send **no session token** (also required so they do not trigger the session Channel switch).
-- CDN/edge cache keys include the host.
-
-### 6. Sessions and cookies
-
-- The auth cookie is **host-only** (no `Domain` attribute), `httpOnly`, `secure` in production, `sameSite=lax`; use a `__Host-` prefix where the deployment allows.
-- One host = one Channel, so a Vendure session does not switch Channels in normal use. Mixing tokens inside one host's session is a defect.
-- A buyer logs in separately on each seller host in 1.x. Cross-host single sign-on is deferred.
-
-### 7. Customers
-
-- Customer accounts are shared; Vendure grants the Customer role to every Channel, so one set of credentials works everywhere.
-- On the first authenticated request on a seller host the Customer is assigned to that Channel, but only if the seller is `ACTIVE` (existing `MarketplaceChannelAssignmentStrategy`).
-
-### 8. Transactional email
-
-- Customer-facing links (verification, password reset, order links) must point at the **originating storefront host**. The single `STOREFRONT_URL` becomes the marketplace default; a per-Channel storefront base URL (from the host map) is used for seller-host customers. Exact EmailPlugin wiring is verified at implementation.
-
-### 9. Edge and trust
-
-- Nginx sets `Host` and `X-Forwarded-Host` and **overwrites** any client-supplied `X-Forwarded-Host`; the Next.js processes accept connections only from Nginx or the Cloudflare tunnel. If the origin were directly reachable, the allow-list still fails closed on unknown hosts, but spoofed hosts must not be trusted.
-- Cloudflare WAF and rate limits (DEC-028) extend to seller hosts.
-- TLS certificates and DNS ownership verification for custom domains are an **open gate** (certificate automation, validation method, renewal, revocation).
-
-### 10. Lifecycle
-
-- Provisioning (ADR-008) results in a platform-host entry. Because the Channel token exists only after provisioning and other instances may cache a "not found" for up to `channelCacheTtl` (30 s), activating the entry waits or retries.
-- Suspend, reject or delete disables the host entry (fail closed). Removing a custom domain disables only that entry.
-
-### 11. Checkout and shipping
-
-- On a seller host, cart, shipping eligibility and payment already run in the seller Channel, so seller Razorpay PaymentMethods and seller ShippingMethods are resolved by construction. This satisfies ADR-011 §3.
-- The `seller-scoped-shipping-eligibility` checker (ADR-011 §4) and the payment-boundary `singleSellerOrderProcess` remain as defence in depth.
-
-### 12. SEO and duplicate pages
-
-- Seller products are visible on the marketplace (read-only) and on the seller host. Which host is canonical is a product/SEO decision (open gate); until decided, each seller-host page sets `rel=canonical` to itself.
+- The Default Channel token (empty string or `__default_channel__`) is used for all marketplace calls. No caller passes `channelToken` in the marketplace storefront.
+- For seller storefronts, the channel token is computed server-side from the resolved host and is passed explicitly as `channelToken`. The `|| VENDURE_CHANNEL_TOKEN` fallback is removed in seller mode; the call throws if the token is missing.
+- Any browser-originated request forwarded to Vendure has its `vendure-token` header and `?vendure-token=` query parameter stripped before the mapped token is injected (seller mode) or before the Default Channel token is used (marketplace mode).
 
 ---
 
 ## Alternatives considered
 
-- **One deployment per seller with a fixed token:** works, but multiplies deployments and configuration per seller. Acceptable later for an enterprise single-seller case; not the 1.x target.
-- **Marketplace-hosted per-seller carts** (marketplace resolves the seller token per product): rejected for 1.x — alternates tokens within one session (session write per switch, guests lose carts), needs a multi-cart UI, and mixes seller checkouts on one origin and cookie jar.
-- **Path-based sellers on one host** (`/s/<seller>`): rejected for cart/checkout — all sellers would share one cookie jar and origin; no seller custom domains.
-- **Client-selected Channel (token in URL, header or cookie):** rejected — the browser must not choose the Channel.
-- **Wildcard host pattern resolution:** rejected — a pattern match would resolve non-existent sellers; the allow-list is the only source of truth.
+- **Marketplace is discovery-only; Buy hands off to seller host (previous proposed draft):** rejected — removes the multi-seller cart that is the core marketplace value; the session-switching problem it cited is avoided by keeping one Channel throughout, not by removing the cart.
+- **Alternate Channel tokens within one session per product:** rejected — per-switch DB writes, lost guest carts; the `OrderSellerStrategy` model avoids this entirely.
+- **One deployment per seller with a fixed token:** retains as an enterprise option for the future; not the 1.x seller storefront approach.
+- **Path-based sellers on one host (`/s/<seller>`):** rejected for checkout — shared cookie jar, no custom domains.
+- **Client-selected Channel (token in URL, header or cookie):** rejected — the browser must not select the Channel.
 
 ---
 
 ## Consequences
 
-- One mode switch and one resolver in `apps/storefront`; `api.ts`, `channel.ts`, cache tags, the revalidation handler, `proxy.ts`, `next.config.ts` and `auth-token.ts` change.
-- The marketplace has no cart in 1.x; "Buy" is a hand-off. This changes the buyer journey and needs product confirmation.
-- Operations own the host map until `SellerDomain` exists; custom-domain onboarding is manual and slow by design.
-- Every cached read now needs a Channel argument — a mechanical but wide change.
+- The marketplace storefront changes are minimal: it already uses the Default Channel. The main additions are `MvOrderSellerStrategy`, the shipping eligibility checker and shipping-line assignment strategy, the marketplace `PaymentMethod`, and adapting the two single-seller guards.
+- `SingleSellerOrderInterceptor` must be removed or relaxed for Default Channel Orders. This is a behavioural change to the existing order guards.
+- Marketplace payment handling (routing, reconciliation, refunds) is a substantial new component in `RazorpayCommercePlugin`. It is not a port of the Vendure example's `connectedPaymentHandler`.
+- Optional seller storefronts require the host-mapping, cache-partitioning and cookie-hardening changes described in §6, plus the release gate G-STORE below.
+- The release gate G-STORE (§Validation) must pass before any seller host serves buyers. Marketplace cart and checkout gate is separate and listed in the open gates below.
 
 ---
 
-## Validation — release gate **G-STORE**
-
-All of the following must pass (automated where possible) before any seller host serves buyers.
+## Validation — release gate **G-STORE** (seller storefronts only)
 
 **Hostname mapping**
-- Mapped host → that Channel's data only; unknown, unmapped, disabled, IP-literal, empty and over-length hosts → 404 and **zero** requests to Vendure.
+- Mapped host → that Channel's data only; unknown, unmapped, disabled, IP-literal, empty and over-length hosts → 404 and zero requests to Vendure.
 - Case, port, trailing-dot and IDN variants of a mapped host resolve identically; a look-alike host does not.
-- A spoofed `X-Forwarded-Host` from the internet is overwritten by Nginx; direct-to-origin access is blocked.
-- A mapped seller that is suspended/rejected/deleted fails closed.
-- A missing mapped token throws before any request is sent (no Default Channel fallback).
+- Spoofed `X-Forwarded-Host` from the internet is overwritten by Nginx; direct-to-origin is blocked.
+- Suspended/rejected/deleted seller → store unavailable, fail closed.
+- Missing mapped token throws before any request is sent (no Default Channel fallback in seller mode).
 
-**Cache isolation**
-- Two seller hosts requesting the same path return their own products, prices, currency and Channel configuration; neither is served from the other's cache entry (data cache, route cache and CDN).
+**Cache isolation (seller storefronts)**
+- Two seller hosts requesting the same path return their own products, prices and Channel configuration; neither is served from the other's cache.
 - A revalidation webhook for seller A does not invalidate or populate seller B's entries.
-- `getActiveChannel()` for two hosts returns two different Channels.
 
-**Cart and session**
-- A client-sent `vendure-token` header or `?vendure-token=` on seller-host traffic is ignored/stripped; the request still runs in the mapped Channel.
+**Cart and session (seller storefronts)**
+- Client-sent `vendure-token` header or `?vendure-token=` on seller-host traffic is stripped; the mapped Channel is used.
 - `/shop-api`, `/admin-api`, `/dashboard`, `/mailbox` and `/graphiql` are not reachable on seller hosts.
-- The same buyer logged in on two seller hosts has separate carts, each in its own Channel; the Customer is assigned to both Channels (when both sellers are `ACTIVE`).
-- A cart created on host A is not visible on host B; cookies are host-only.
-- Checkout on a seller host offers only that seller's PaymentMethod and ShippingMethods; seller B's methods are not eligible for seller A's Order.
-- Guest and authenticated flows, and logout, leave no session crossing hosts.
+- Checkout on a seller host offers only that seller's PaymentMethod and ShippingMethods.
+- Guest and authenticated flows and logout leave no cross-host session leakage.
 
-**Email**
-- Verification and password-reset links created from a seller host point at that host.
+**Marketplace aggregate checkout (separate gate — M-CHECKOUT)**
+- A buyer can add lines from two different sellers to one Default Channel Order.
+- Each line's `sellerChannelId` is set correctly by `MvOrderSellerStrategy.setOrderLineSellerChannel`.
+- `splitOrder` produces one seller Channel Order per seller; each contains only that seller's lines.
+- Each seller Order is subject to the single-seller payment boundary (`singleSellerOrderProcess`).
+- Per-seller ShippingMethods are eligible only for lines belonging to that seller; the assignment strategy maps each shipping line to the correct lines.
+- Marketplace `PaymentMethod` is available in the Default Channel and absent from individual seller Channels.
+- A `POSTPAID_SERVICE` line in the aggregate prevents marketplace checkout (carry-through of the existing rule to split Orders).
+- Webhook idempotency and seller credential resolution per seller Order.
+
+---
 
 ## Open gates
 
 | Gate | Owner |
 |---|---|
-| Confirm: marketplace has no cart in 1.x; "Buy" hands off to the seller host | Product |
+| **Marketplace payment design**: routing aggregate payment to seller Razorpay accounts; settlement flow; partial failures; refunds per seller Order; webhook reconciliation; zero commission | Product / Finance / Engineering |
+| Confirm `MvOrderSellerStrategy` interface against installed Vendure 3.8.2 (`setOrderLineSellerChannel`, `splitOrder` signatures) | Engineering |
+| `SingleSellerOrderInterceptor` relaxation scope: remove for Default Channel only, or retire entirely | Architecture |
+| Marketplace checkout gate M-CHECKOUT | Engineering |
 | Platform seller-host naming (`<seller-code>.<platform-domain>`) and reserved names | Product/Operations |
 | Custom-domain onboarding: DNS ownership verification, TLS issuance and renewal | Operations |
-| `SellerDomain` entity and storefront-to-server lookup (Stage 1) | Architecture |
+| `SellerDomain` entity and storefront-to-server lookup (Stage 1, replaces JSON host-map file) | Architecture |
 | Cross-host single sign-on | Product |
-| Canonical host for seller product pages | Product/SEO |
+| Canonical host for seller product pages (SEO) | Product/SEO |
 | Per-Channel email base URL wiring | Engineering |

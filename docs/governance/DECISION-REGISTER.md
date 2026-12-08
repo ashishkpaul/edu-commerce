@@ -14,7 +14,7 @@
 | DEC-004 | No mandatory recurring Channel subscription | [ADR-002](../adr/ADR-002-free-marketplace.md) | All |
 | DEC-005 | Prepaid uses seller's Razorpay merchant | [ADR-003](../adr/ADR-003-service-commerce.md) | 1.0+ |
 | DEC-006 | Postpaid = ServiceEnquiry, no Order/Payment | [ADR-003](../adr/ADR-003-service-commerce.md) | 1.0+ |
-| DEC-007 | Single-seller checkout per Order | [ADR-003](../adr/ADR-003-service-commerce.md) | 1.0+ |
+| DEC-007 | Single-seller checkout per **split seller Order**; Default Channel aggregate Order may contain multiple sellers; `MvOrderSellerStrategy.splitOrder` enforces per-seller isolation when seller Orders are created | [ADR-003](../adr/ADR-003-service-commerce.md) | 1.0+ |
 | DEC-008 | Favorites private; reviews require completion evidence | [ADR-004](../adr/ADR-004-buyer-engagement.md) | 1.0+ |
 | DEC-009 | Moderator and Attendee are distinct roles | [ADR-005](../adr/ADR-005-bbb-free-access.md) | All BBB |
 | DEC-010 | One free room per Channel, created at provisioning (45 min/day default, 1:1, recording disabled); all quota numbers are superadmin-configurable dashboard settings set at launch | [ADR-005](../adr/ADR-005-bbb-free-access.md) | 1.0+ |
@@ -37,20 +37,24 @@
 | DEC-027 | Google reCAPTCHA v3 required on `startSellerApplication`; verified server-side inside the mutation (token as input field, minimum-score threshold); no standalone public verify mutation | [ADR-008](../adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0+ |
 | DEC-028 | Cloudflare WAF + edge rate limiting in front of `core.saa9vi.com` (OWASP ruleset, tight limits on onboarding routes); Oracle Cloud WAF only if Cloudflare is dropped | [ADR-008](../adr/ADR-008-seller-onboarding-auto-provision.md) | 1.0 |
 | DEC-029 | One primary seller Channel per Seller in 1.x (`primaryChannelId`); application-enforced, not a DB constraint; supporting several Channels needs a superseding ADR | [ADR-001](../adr/ADR-001-seller-channel-tenancy.md) | 1.0+ |
+| DEC-031 | Prepaid Orders (services and goods) are created and paid in the seller Channel context: via `OrderSellerStrategy` splitting for marketplace checkout, and via host-resolved seller Channel for optional seller storefront checkout | [ADR-003](../adr/ADR-003-service-commerce.md), [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0+ |
+| DEC-035 | Two storefront deployments: marketplace (Default Channel, full cart and checkout using `OrderSellerStrategy`) and one shared seller storefront (optional, host→Channel mapped); no per-seller deployments in 1.x | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
+| DEC-036 | Seller storefront resolves the request host via a trusted server-side exact-match allow-list to the seller Channel token; unknown/unmapped/disabled/suspended hosts fail closed; browser never selects the Channel; no Default Channel fallback in seller mode | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
+| DEC-037 | Cache partitioning by Channel (explicit argument + Channel-scoped tags and revalidation), host-only hardened auth cookies, no raw gateway rewrites on seller hosts, Channel-aware email links | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
+| DEC-038 | Release gate **G-STORE** (hostname mapping, cache isolation, cart/session) must pass before any seller host serves buyers; release gate **M-CHECKOUT** must pass before the marketplace cart is live | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
+| DEC-039 | `MvOrderSellerStrategy` implements `OrderSellerStrategy`: `setOrderLineSellerChannel` tags each line; `splitOrder` creates one seller Channel Order per seller at `ArrangingPayment`; each split Order contains only that seller's lines | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
+| DEC-040 | `SingleSellerOrderInterceptor` applies to seller Channel Orders only (optional seller storefronts); it must not block mixed-seller adds in the Default Channel marketplace cart | [ADR-003](../adr/ADR-003-service-commerce.md), [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
+| DEC-041 | `singleSellerOrderProcess` applies to split seller Channel Orders; a marketplace-level `PaymentMethod` is defined in `RazorpayCommercePlugin` for the Default Channel aggregate Order; seller `RazorpaySellerPaymentHandler` entries remain in seller Channels for optional seller storefronts | [ADR-003](../adr/ADR-003-service-commerce.md), [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
+| DEC-042 | `SellerScopedShippingEligibilityChecker` and `SellerShippingLineAssignmentStrategy` implement per-seller shipping in the aggregate Order; each seller's methods apply only to their own lines | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
 
 ### 1a. Proposed decisions (awaiting acceptance)
 
 | ID | Decision | ADR | Releases |
 |---|---|---|---|
 | DEC-030 | `PHYSICAL_GOODS` listings: prepaid only, `SHIPPED` delivery mode, stock tracked, shipping line required; `serviceClassification` is the single source of truth and fails closed | [ADR-011](../adr/ADR-011-physical-goods.md) | 1.1+ |
-| DEC-031 | Prepaid Orders (services and goods) are created and paid in the seller Channel context; storefront must pass the seller Channel token (a selector, not a credential) | [ADR-011](../adr/ADR-011-physical-goods.md) | 1.0+ |
 | DEC-032 | Seller-scoped shipping eligibility checker; physical listings gated by `canListPhysicalGoods` (incl. explicit shipping configuration and ship-from postal code); native `manual-fulfillment`; `MixedFulfillmentPlugin` stays unregistered | [ADR-011](../adr/ADR-011-physical-goods.md) | 1.1+ |
 | DEC-033 | Seller category chosen at registration (`categoryCodes`, server-validated); provisioning assigns the category's platform-owned Facets and Collections to the seller Channel inside the provisioning transaction | [ADR-012](../adr/ADR-012-seller-category-taxonomy.md) | 1.0+ |
 | DEC-034 | Facet/Collection taxonomy is platform-owned: seller Role drops `*Catalog`, `*Collection` and `*Facet` write permissions; later taxonomy additions propagate via `syncChannel` job + nightly reconcile | [ADR-012](../adr/ADR-012-seller-category-taxonomy.md) | 1.0–1.1 |
-| DEC-035 | Two storefront deployments of one codebase: marketplace (Default Channel, discovery only, no cart) and one shared seller storefront; Nginx routes seller hosts to the shared deployment; no per-seller deployments in 1.x | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
-| DEC-036 | Seller storefront resolves the request host via a trusted server-side exact-match allow-list to the seller Channel token; unknown/unmapped/disabled/suspended hosts fail closed with no Vendure call; browser never selects the Channel; no Default Channel fallback in seller mode | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
-| DEC-037 | Cache partitioning by Channel (explicit argument + Channel-scoped tags and revalidation), host-only hardened auth cookies, no raw gateway rewrites on seller hosts, Channel-aware email links | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
-| DEC-038 | Release gate **G-STORE** (hostname mapping, cache isolation, cart/session) must pass before any seller host serves buyers | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
 
 ---
 
@@ -79,8 +83,11 @@
 | Dashboard SLOs, metrics retention | 1.2 | Engineering |
 | Phone OTP reintroduction (optional) | Later | Product |
 | Final seller category list; maximum categories per seller | 1.0 | Product |
-| Seller-Channel checkout in the storefront (prerequisite for DEC-031) | 1.0 | Engineering |
-| Confirm: marketplace has no cart in 1.x; "Buy" hands off to the seller host (ADR-013) | 1.0 | Product |
+| Confirm `MvOrderSellerStrategy` interface against installed Vendure 3.8.2 (`setOrderLineSellerChannel`, `splitOrder` signatures, `OrderSellerStrategy` import path) | 1.0 | Engineering |
+| Marketplace payment design: routing aggregate payment to seller Razorpay accounts; settlement flow; partial failures; refunds per seller Order; webhook reconciliation; zero commission | 1.0 | Product / Finance / Engineering |
+| Marketplace checkout gate M-CHECKOUT | 1.0 | Engineering |
+| `SingleSellerOrderInterceptor` relaxation scope: Default Channel only or retire entirely | 1.0 | Architecture |
+| ~~Confirm: marketplace has no cart in 1.x; Buy hands off to seller host (ADR-013)~~ | 1.0 | **Closed 2026-12-08** — ADR-013 accepted with full marketplace cart/checkout |
 | Platform seller-host naming and reserved names; custom-domain onboarding (DNS ownership verification, TLS issuance/renewal) | 1.0 | Product/Operations |
 | `SellerDomain` entity + storefront lookup (replaces the Stage 0 host-map file); cross-host SSO; canonical host for seller product pages | 1.1 | Architecture/Product |
 | COD policy; GSTIN / GST invoice / seller-of-record display; e-commerce consumer-rule display | 1.1 | Product/Legal/Finance |
@@ -110,7 +117,7 @@
 | 2026-12-06 | Production hardening in `vendure-config.ts` & storefront: `validateRequiredProdEnv()`, `HardenPlugin` (`maxQueryComplexity: 5000`), `IS_DEV`-gated `GraphiqlPlugin`/`dummyPaymentHandler`, hourly application expiry/purge job, security headers, non-prod `dangerouslyAllowLocalIP` | Security baseline |
 | 2026-12-07 | Documentation reconciled with code: README/ADR numbering, suspend/delete wording, two named single-seller controls, one-primary-Channel policy, Vendure-standard vs project-policy table (ARCHITECTURE §3) | ARCHITECTURE, ADR-001/003/008, DEC-029 |
 | 2026-12-07 | Physical goods and seller-category taxonomy proposed | ADR-011, ADR-012, DEC-030–034 |
-| 2026-12-08 | Storefront deployment model proposed: marketplace + shared seller storefront; ADR-011 §3 amended (host, not product, selects the Channel) | ADR-013, DEC-035–038 |
+| 2026-12-08 | Storefront deployment model accepted: marketplace has full Default Channel cart and checkout via `OrderSellerStrategy`; seller storefronts are optional; `SingleSellerOrderInterceptor` scoped to seller Channel Orders; `singleSellerOrderProcess` applied to split seller Orders; marketplace `PaymentMethod` in Default Channel; DEC-035–042 added; DEC-007 and DEC-031 updated | ADR-013, ADR-003 amended, DEC-035–042 |
 
 ---
 
@@ -120,7 +127,7 @@
 |---|---|---|---|
 | [ADR-001](../adr/ADR-001-seller-channel-tenancy.md) | Seller/Channel tenancy and plugin boundaries | Accepted | Partial (`SellerMarketplacePlugin`) |
 | [ADR-002](../adr/ADR-002-free-marketplace.md) | Free marketplace, zero commission, no mandatory subscription | Accepted | Aligned (no onboarding payment) |
-| [ADR-003](../adr/ADR-003-service-commerce.md) | Prepaid/postpaid service commerce | Accepted | Partial (classification, enquiries, single-seller order guards) |
+| [ADR-003](../adr/ADR-003-service-commerce.md) | Prepaid/postpaid service commerce; marketplace aggregate checkout | Accepted (amended 8 Dec 2026) | Partial (classification, enquiries, single-seller order guards; `MvOrderSellerStrategy` pending) |
 | [ADR-004](../adr/ADR-004-buyer-engagement.md) | ServiceEnquiry, favorites, reviews | Accepted | Partial (`ServiceEnquiry` + postpaid completion/dispute workflow) |
 | [ADR-005](../adr/ADR-005-bbb-free-access.md) | Free room and usage accounting | Accepted | Planned |
 | [ADR-006](../adr/ADR-006-bbb-rooms-grants.md) | Rooms, grants, pools, recordings | Accepted | Planned |
@@ -130,7 +137,7 @@
 | [ADR-010](../adr/ADR-010-admin-social-login.md) | Admin social login for sellers (post-provision only) | Accepted | Planned (after BBB/core stabilization) |
 | [ADR-011](../adr/ADR-011-physical-goods.md) | Physical goods: prepaid shipped listings | **Proposed** | Not started (code today: no `PHYSICAL_GOODS`; storefront checks out in default Channel) |
 | [ADR-012](../adr/ADR-012-seller-category-taxonomy.md) | Seller category taxonomy: Collections and Facets assigned at provisioning | **Proposed** | Not started (no category field, entity or provisioning step) |
-| [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | Storefront deployment model: marketplace + shared seller storefront, host→Channel resolution, release gate G-STORE | **Proposed** | Not started (one process-wide token; no host mapping; cache keys and tags have no Channel) |
+| [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | Storefront deployment model: marketplace Default Channel cart/checkout, `OrderSellerStrategy`, optional shared seller storefront, host→Channel resolution, release gates G-STORE + M-CHECKOUT | **Accepted** | Not started (`MvOrderSellerStrategy`, shipping strategies, marketplace `PaymentMethod`, guard adaptations, host mapping) |
 
 ---
 

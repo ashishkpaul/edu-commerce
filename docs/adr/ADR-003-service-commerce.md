@@ -1,16 +1,17 @@
-# ADR-003 — Service Commerce: Prepaid, Postpaid, and Single-Seller Checkout
+# ADR-003 — Service Commerce: Prepaid, Postpaid, and Marketplace Checkout
 
-**Status:** Accepted  
-**Date:** 2 December 2026  
-**Owners:** Product / Architecture  
-**Releases:** 1.0+  
-**Amended 7 December 2026:** payment-boundary wording made explicit; physical goods split out to [ADR-011](ADR-011-physical-goods.md)
+**Status:** Accepted (amended 8 December 2026 — adopts aggregate marketplace checkout via `OrderSellerStrategy`)
+**Date:** 2 December 2026
+**Owners:** Product / Architecture
+**Releases:** 1.0+
 
 ---
 
 ## Context
 
-Saa9vi sells education services but is not an LMS. Some listings require payment before delivery; others begin with buyer interest and direct seller follow-up. Zero-commission model means Saa9vi does not collect postpaid payments.
+Saa9vi sells education services but is not an LMS. Some listings require payment before delivery; others begin with buyer interest and direct seller follow-up. The zero-commission model means Saa9vi does not collect postpaid payments.
+
+Buyers on the marketplace need to be able to add items from multiple sellers to one cart and check out in a single flow. Each seller's payment must settle to the correct seller's Razorpay account.
 
 ---
 
@@ -22,33 +23,43 @@ Saa9vi sells education services but is not an LMS. Some listings require payment
 - **POSTPAID_SERVICE:** enquiry first; external settlement
 - **DIGITAL_DOWNLOAD:** downloadable resource via digital fulfillment
 - **LIVE_SESSION:** delivery mode (prepaid or postpaid), not payment model
-- **PHYSICAL_GOODS** *(Proposed, ADR-011)*: shipped goods, prepaid only
+- **PHYSICAL_GOODS** *(proposed, ADR-011)*: shipped goods, prepaid only
 
-### Prepaid
+### Prepaid — marketplace flow
 
-1. Vendure Order for actual purchase
-2. Order in seller Channel context throughout checkout *(target; delivered by the shared seller storefront that maps the request host to the seller Channel — [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md); not yet implemented, see ARCHITECTURE §5 known gap)*
-3. PaymentMethod uses `RazorpaySellerPaymentHandler`
-4. Credentials resolved from trusted Order Channel/PaymentMethod (server-side)
-5. Webhook verified and processed idempotently
-6. Payment settled → fulfillment/booking created
-7. Commission: 0%
+1. Buyer adds items from one or more sellers to a Default Channel aggregate Order.
+2. `MvOrderSellerStrategy.setOrderLineSellerChannel` associates each line with its seller's Channel.
+3. The buyer selects per-seller shipping methods during checkout (one method per seller group of lines); `SellerShippingLineAssignmentStrategy` maps each method to the correct lines.
+4. Buyer pays once through the marketplace `PaymentMethod` (Default Channel). Payment is routed and reconciled to each seller's Razorpay account by `RazorpayCommercePlugin`.
+5. At `ArrangingPayment`, `MvOrderSellerStrategy.splitOrder` produces one seller Channel Order per seller; each contains only that seller's lines and inherits its shipping line.
+6. Each seller Channel Order is subject to `singleSellerOrderProcess`: no `POSTPAID_SERVICE` lines, seller must be `canAcceptPrepaidPayments`, exactly one seller Channel per split Order.
+7. Webhook verified, persisted, and processed idempotently per seller Order.
+8. Payment confirmed → fulfillment/booking created per seller Order.
+9. Commission: 0%.
 
-### Single-seller checkout
+### Prepaid — seller storefront flow (optional seller storefronts only)
 
-- One Order = one seller Channel
-- Two controls, implemented separately:
-  - `SingleSellerOrderInterceptor` (`OrderInterceptor`) — rejects mixed-seller carts when a line is added/adjusted/removed. Cart-only; **not** a payment control.
-  - `singleSellerOrderProcess` (`OrderProcess.onTransitionStart`) — the **payment boundary**: blocks entry to `ArrangingPayment`, `PaymentAuthorized`, `PaymentSettled` for empty orders, `POSTPAID_SERVICE` lines, lines without exactly one seller Channel, sellers that cannot accept prepaid payments, and multi-seller Orders.
-- Do not adopt multi-vendor order splitting in initial release. Vendure's `OrderSellerStrategy` (`setOrderLineSellerChannel`, `splitOrder`) is optional and unused; `OrderLine.sellerChannelId` is not relied on.
+When a buyer is on a seller's own storefront (resolved via host→Channel mapping, ADR-013 §6):
+
+1. The session is in the seller Channel context from the start.
+2. The Order contains only that seller's products.
+3. The seller's own `RazorpaySellerPaymentHandler` is used directly.
+4. `SingleSellerOrderInterceptor` enforces single-seller at cart time.
+5. `singleSellerOrderProcess` enforces the payment boundary.
+6. Steps 3–9 above (webhook, fulfillment, commission) apply unchanged.
 
 ### Postpaid
 
-- `ServiceEnquiry` is canonical entity
-- Persist before notification; derive seller Channel from Product/listing
+- `ServiceEnquiry` is the canonical entity.
+- Persist before notification; derive seller Channel from Product/listing.
 - States: `NEW → ACKNOWLEDGED → CONTACTED → CONVERTED | CLOSED`
-- Creates no Order/Payment/Fulfillment
-- Display notice: payment agreed/settled outside Saa9vi
+- Creates no Order/Payment/Fulfillment.
+- Display notice: payment agreed/settled outside Saa9vi.
+- A `POSTPAID_SERVICE` line in a marketplace aggregate Order blocks checkout (the check is carried through to the split-Order validation in `singleSellerOrderProcess`).
+
+### Mixed-seller aggregate Orders
+
+Mixed-seller aggregate Orders are **expected and correct** in the Default Channel marketplace cart. The single-seller isolation invariant applies to the **split seller Channel Orders**, not the aggregate. `SingleSellerOrderInterceptor` must not reject mixed-seller carts in the Default Channel.
 
 ### LMS boundary
 
@@ -58,21 +69,30 @@ No course authoring, quizzes, gradebooks, or learner progress tracking. BBB meet
 
 ## Alternatives considered
 
-- **Zero-value Orders for postpaid:** rejected — contaminates reporting
-- **Collect postpaid through Saa9vi:** rejected — violates zero-commission
-- **Aggregate multi-seller Orders:** deferred — incompatible with single-seller merchant handling
+- **Zero-value Orders for postpaid:** rejected — contaminates reporting.
+- **Collect postpaid through Saa9vi:** rejected — violates zero-commission model.
+- **Marketplace is discovery-only; Buy hands off to seller host:** rejected (ADR-013 amended 8 Dec 2026) — removes the multi-seller cart that is the core marketplace value; the session-switching problem is avoided by keeping one Channel (Default) throughout.
+- **Alternate Channel tokens per product in marketplace session:** rejected — per-switch DB writes, lost guest carts; `OrderSellerStrategy` avoids this entirely.
 
 ---
 
 ## Consequences
 
-- Prepaid and postpaid have distinct flows and reporting
-- `ServiceEnquiry` separate from Orders
-- Buyer favorites are not enquiries
+- `MvOrderSellerStrategy` is the new required component; it replaces the "no order splitting" deferral from earlier versions of this ADR.
+- `SingleSellerOrderInterceptor` must not apply to Default Channel aggregate Orders; it may be retained or relaxed for seller Channel Orders (seller storefronts).
+- `singleSellerOrderProcess` applies to split seller Channel Orders.
+- Marketplace payment handling (routing, reconciliation, partial failures, refunds) is a substantial new workload in `RazorpayCommercePlugin` (open gate — ADR-013 §7).
+- Existing `PREPAID_SERVICE` seller-storefront behaviour is unchanged; the seller's own `PaymentMethod` is used when checking out from the seller's own host.
 
 ---
 
 ## Validation
 
-- Test mixed-seller cart rejection at add-to-cart (interceptor) **and** at each guarded payment transition (order process)
-- Test webhook idempotency and seller credential resolution
+- Test that a Default Channel Order can contain lines from two different sellers.
+- Test `setOrderLineSellerChannel` sets the correct `sellerChannelId` on each line.
+- Test `splitOrder` produces one Order per seller with only that seller's lines.
+- Test `singleSellerOrderProcess` blocks a split Order with mixed sellers, any `POSTPAID_SERVICE` line, or a seller not ready for prepaid payments.
+- Test that `SingleSellerOrderInterceptor` does not block adding a second seller's line to a Default Channel aggregate Order.
+- Test webhook idempotency and seller credential resolution per seller Order.
+- Test that a `POSTPAID_SERVICE` line blocks checkout for the whole aggregate Order.
+- Marketplace checkout release gate M-CHECKOUT (ADR-013 Validation).
