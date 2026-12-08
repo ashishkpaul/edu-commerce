@@ -57,9 +57,9 @@ One codebase, two deployments selected by `STOREFRONT_MODE`:
 
 | Route group | `marketplace` (Default Channel) | `seller` (Channel from host) |
 |---|---|---|
-| Home, search, collections, product pages | Yes, multi-seller, read-only | Yes, that seller's catalogue only |
+| Home, search, collections, product pages | Yes, multi-seller | Yes, that seller's catalogue only |
 | `/[locale]/become-a-seller`, seller-application status | Yes | No |
-| `/[locale]/cart`, `/[locale]/checkout`, `/[locale]/account/*`, orders, reviews | **No** ("Buy" links to the seller host) | Yes |
+| `/[locale]/cart`, `/[locale]/checkout`, `/[locale]/account/*`, orders, reviews | **Yes** — multi-seller cart and one checkout in the Default Channel (`OrderSellerStrategy`, gate M-CHECKOUT, payment design open) | Yes, that seller only |
 | `/shop-api`, `/admin-api`, `/dashboard`, `/mailbox`, `/graphiql` rewrites | Admin-side paths removed in production; `/shop-api` only if a browser use is verified | **None** (Nginx also returns 404) |
 | Unknown / unmapped / suspended host | n/a | 404 / "store unavailable"; no Vendure call |
 

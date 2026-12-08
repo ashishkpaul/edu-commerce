@@ -61,10 +61,10 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 
 ### 3. Checkout runs in the seller Channel
 
-- Orders for any prepaid listing (service or physical) **must** be created and paid in the owning seller Channel context. This is already ADR-003's stated rule; it is not yet implemented.
-- Reason: `PaymentMethod` is `ChannelAware` and seller Razorpay methods are assigned to the seller Channel only, so default-channel checkout cannot resolve the seller's merchant. The same applies to shipping (§4).
-- Implementation direction *(amended 8 Dec 2026 by [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md))*: for marketplace checkout, the seller Channel context is achieved via `MvOrderSellerStrategy` — the aggregate Order stays in the Default Channel, and `splitOrder` creates a seller Channel Order per seller at `ArrangingPayment`. The earlier idea of the marketplace resolving a seller token per product was dropped. For optional seller storefronts, the host resolves the seller Channel directly. A Channel token is a *selector*, not a credential (ADR-001).
-- `singleSellerOrderProcess` stays the payment-boundary control. It is extended (not replaced) for physical goods: entry to `ArrangingPayment` additionally requires a shipping line when any `PHYSICAL_GOODS` line exists, and `SellerReadinessPolicy.canListPhysicalGoods` for the seller.
+- Prepaid orders are paid either (a) in the Default Channel against the aggregate Order, which is then split into seller Channel Orders (marketplace checkout, ADR-013), or (b) directly in the seller Channel on an optional seller storefront. The earlier rule that every prepaid order is created and paid in the seller Channel is superseded for marketplace checkout.
+- Reason: `PaymentMethod` is `ChannelAware` and seller Razorpay methods are assigned to the seller Channel only, so a Default Channel aggregate cannot resolve a seller's merchant; marketplace checkout therefore needs a marketplace `PaymentMethod` in the Default Channel (ADR-013 §2). The same applies to shipping (§4).
+- Implementation direction *(amended 8 Dec 2026 by [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md))*: for marketplace checkout, the seller Channel context is achieved via `MvOrderSellerStrategy` — the aggregate Order stays in the Default Channel, and, after the aggregate is paid, core's `OrderSplitter` creates a seller Channel Order per seller from the `splitOrder` result. The earlier idea of the marketplace resolving a seller token per product was dropped. For optional seller storefronts, the host resolves the seller Channel directly. A Channel token is a *selector*, not a credential (ADR-001).
+- `singleSellerOrderProcess` stays the payment-boundary control, evaluated on the aggregate per seller group before payment (ADR-013 §5). It is extended (not replaced) for physical goods: entry to `ArrangingPayment` additionally requires a shipping line when any `PHYSICAL_GOODS` line exists, and `SellerReadinessPolicy.canListPhysicalGoods` for the seller.
 
 ### 4. Shipping
 
@@ -74,7 +74,7 @@ Shipping has two distinct layers that must not be conflated:
 - Each seller owns ShippingMethods in their own Channel; the platform does not operate a shared courier method.
 - Checkers (`SellerScopedShippingEligibilityChecker`) enforce seller scoping; calculators determine rates. Checkers may additionally enforce destination zone, weight, facets, or other seller-defined constraints.
 - The Pinelab Shipping Extensions plugin (weight, country, facets, distance checkers) is an **implementation reference only**, not a required dependency or a carrier-dispatch integration.
-- **Defence in depth:** `SellerScopedShippingEligibilityChecker` uses the `method` argument and returns `false` unless the method belongs to the seller Channel of every order line. This prevents a Default Channel request from offering seller B's methods on seller A's order.
+- **Defence in depth:** `SellerScopedShippingEligibilityChecker` uses the `method` argument and returns `false` unless the method's seller Channel matches the `sellerChannelId` of at least one order line (ADR-013 §4), and the shipping-line assignment strategy limits the line to that seller's lines. For an order that holds one seller's lines this prevents a Default Channel request from offering seller B's methods on seller A's order.
 - Provisioned default (rate 0, `default-shipping-calculator`) is a *placeholder*. A seller cannot publish a `PHYSICAL_GOODS` listing until they set `shippingConfiguredAt` (explicit confirmation that rates are intentional, including "free shipping").
 
 **Carrier fulfillment (1.x — seller-managed only):**
@@ -105,7 +105,7 @@ Shipping has two distinct layers that must not be conflated:
 **`Delivered` state semantics:**
 - Vendure's `Delivered` is a workflow state transition, not independent proof of real-world delivery. In 1.x with `manual-fulfillment`, it represents **seller-reported delivery**.
 - Review eligibility based on `Delivered` must be understood as: "the seller has recorded delivery in Saa9vi, using the installed fulfillment handler." This does not preclude a future carrier-confirmed `Delivered` state if a carrier integration is added.
-- For review eligibility, eligibility is evaluated per OrderLine and quantity: the full purchased quantity of the OrderLine must be covered by FulfillmentLines whose Fulfillment is in `Delivered`. Use Vendure's `order-utils.ts` fulfillment-line coverage utilities for this check. Do not use the aggregate Order state alone.
+- For review eligibility, eligibility is evaluated per OrderLine and quantity: the full purchased quantity of the OrderLine must be covered by FulfillmentLines whose Fulfillment is in `Delivered`. Vendure's `order-utils.ts` helpers (`orderItemsAreDelivered`, `orderItemsArePartiallyDelivered`) work at whole-Order level, so per-line coverage must be implemented in `BuyerEngagementPlugin`: for each OrderLine, sum `FulfillmentLine.quantity` over non-cancelled Fulfillments in `Delivered` and compare with the quantity purchased. Do not use the aggregate Order state.
 - For a multi-seller aggregate checkout (ADR-013), evaluate the split seller Order/line, not the aggregate Default Channel Order state.
 - Whether buyer confirmation of delivery is required before review eligibility is an **open gate** (ADR-004).
 
@@ -131,7 +131,7 @@ Shipping has two distinct layers that must not be conflated:
 
 ## Alternatives considered
 
-- **Default-channel checkout with a shipping/payment resolver:** rejected — seller PaymentMethods are not visible in the default Channel and cannot be removed from it; would require overriding native payment resolution.
+- **Default-channel checkout by overriding native payment/shipping resolution:** rejected — seller PaymentMethods are not visible in the Default Channel and cannot be removed from it. ADR-013 keeps native resolution instead: a marketplace `PaymentMethod` in the Default Channel, and per-seller ShippingMethods assigned to both the Default Channel and the seller Channel.
 - **Adopt Vendure's multi-vendor order splitting (`OrderSellerStrategy`):** adopted via ADR-013. `setOrderLineSellerChannel` / `splitOrder` are used; the earlier "deferred" position is superseded.
 - **Register `MixedFulfillmentPlugin` now:** rejected — duplicates classification, unverified auto-fulfillment trigger.
 - **Platform-operated shipping:** rejected — conflicts with zero-commission, seller-merchant model.
@@ -153,7 +153,7 @@ Shipping has two distinct layers that must not be conflated:
 
 - Unit: validator matrix (every classification × delivery mode); fail-closed on missing classification for new listings.
 - Unit: `singleSellerOrderProcess` blocks a physical order with no shipping line, a mixed-seller order, and a seller without `canListPhysicalGoods`.
-- Integration: from the Default Channel, seller B's ShippingMethod is not eligible for seller A's order (checker); from seller A's Channel only A's methods are listed.
+- Integration: from the Default Channel, seller B's ShippingMethod is not eligible for an order containing only seller A's lines (checker), and on a mixed aggregate each method is assigned only to its seller's lines; from seller A's Channel only A's methods are listed.
 - Integration: stock is allocated at the seller's StockLocation on payment; out-of-stock variants cannot be added.
 - Integration: `FulfillmentStateTransitionEvent` with `Delivered` triggers `BuyerEngagementPlugin` review eligibility check; check uses FulfillmentLine quantity coverage, not aggregate Order state.
 - Integration: partial fulfillment — only the delivered quantity's lines are review-eligible; the unfulfilled portion is not.

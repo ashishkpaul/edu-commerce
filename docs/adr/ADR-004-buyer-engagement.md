@@ -46,7 +46,7 @@ Buyer engagement has three distinct purposes: privately saving listings, asking 
 - Eligibility when:
   1. The relevant payment is settled and the line is not cancelled.
   2. The full purchased quantity of the OrderLine is covered by FulfillmentLines whose Fulfillment is in `Delivered`.
-  3. For a multi-seller aggregate checkout (ADR-013), evaluate the split seller Order/line, not the aggregate Order state.
+  3. For a multi-seller aggregate checkout (ADR-013), evaluate the split seller Order/line, not the aggregate Order state. Fulfillments are created on seller Orders, whose OrderLines are copies of the aggregate's with different IDs, so reviews must reference the seller Order line.
 - Decide whether seller/admin confirmation via `manual-fulfillment` is sufficient, or whether Saa9vi requires carrier tracking integration/webhook or buyer confirmation. A tracking code alone is not delivery proof.
 - Vendure's `manual-fulfillment` handler records a tracking code and shipping method but does not interact with external carriers. Admin/staff manually transition Shipped → Delivered from the Dashboard.
 - Label: **"Verified Purchase"** — payment is Saa9vi-visible.

@@ -9,7 +9,7 @@
 | `architecture/ARCHITECTURE.md` | Canonical architecture, invariants, plugins, commerce model, releases |
 | `architecture/flows/seller-onboarding.md` | Seller onboarding end-to-end (application → OTP → auto-provision → dashboard) |
 | `governance/DECISION-REGISTER.md` | Accepted decisions, conditional gates, open items, ADR index |
-| `adr/` | ADR-001 … ADR-013 (index in `adr/README.md`; ADR-011 physical goods, ADR-012 seller categories and ADR-013 storefront deployment are **Proposed**) |
+| `adr/` | ADR-001 … ADR-013 (index in `adr/README.md`; ADR-011 physical goods and ADR-012 seller categories are **Proposed**; ADR-013 storefront deployment is **Accepted** as a direction with open gates) |
 | `storefront/ROUTES.md` | Storefront route inventory (existing + Phase 2 seller pages) |
 | `implementation/AI-GUIDE.md` | Step-by-step instructions for completing Phases 1–3 with AI coding agents (prompt templates, acceptance criteria, review checklist) |
 | `testing/seller-verification-e2e.md` | Onboarding verification guide: automated suite, live smoke test, category-assignment checks |
@@ -21,7 +21,7 @@
 - **Conditional:** design selected; blocked pending spike/validation
 - **Open gate:** requires owner decision before release
 - **Deferred:** intentionally postponed (e.g. phone OTP)
-- **Proposed:** written and under review; does not authorise implementation (ADR-011, ADR-012, ADR-013)
+- **Proposed:** written and under review; does not authorise implementation (ADR-011, ADR-012)
 - **Implemented / Planned / Not started:** code status as verified against the repository on the stated date, kept separate from decision status
 
 ## Governance

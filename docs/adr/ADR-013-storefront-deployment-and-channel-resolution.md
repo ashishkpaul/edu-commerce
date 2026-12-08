@@ -2,6 +2,7 @@
 
 **Status:** Accepted (amended 8 December 2026 — supersedes the Proposed draft of 8 December 2026)
 **Date:** 8 December 2026
+**Source corrections:** 8 December 2026 — checked against Vendure `master` (`order-seller-strategy.ts`, `order-splitter.ts`, `default-order-process.ts`, multivendor example plugin): split timing, `splitOrder` return type, payment-boundary placement, shipping-method channel assignment, stock allocation, §8 added
 **Owners:** Architecture / Engineering / Operations
 **Releases:** 1.0 (development target and first sellers)
 **Extends:** [ADR-001](ADR-001-seller-channel-tenancy.md), [ADR-003](ADR-003-service-commerce.md)
@@ -20,7 +21,7 @@ The earlier proposed draft of this ADR chose "marketplace is discovery only; Buy
 
 The draft cited Vendure's per-switch session behaviour (a DB write per Channel switch, lost guest carts, per-Channel active orders) as the reason to avoid switching Channel tokens in one session. That reasoning is correct as a description of what happens when you alternate tokens — but the solution is to **never switch tokens in the marketplace session**, not to remove the cart.
 
-Vendure's own multi-vendor example demonstrates the correct architecture: the marketplace storefront operates entirely in the **Default Channel**. Buyers add items from multiple sellers to one Default Channel order. `OrderSellerStrategy` associates each order line with a seller Channel at the time of addition (`setOrderLineSellerChannel`) and splits the aggregate into per-seller Channel orders at checkout (`splitOrder`). The session never switches channels; the Default Channel token is used throughout.
+Vendure's own multi-vendor example demonstrates the correct architecture: the marketplace storefront operates entirely in the **Default Channel**. Buyers add items from multiple sellers to one Default Channel order. `OrderSellerStrategy` associates each order line with a seller Channel at the time of addition (`setOrderLineSellerChannel`) and, once the aggregate has been paid, core's `OrderSplitter` creates per-seller Channel orders from the strategy's `splitOrder` result. The session never switches channels; the Default Channel token is used throughout.
 
 ### What the repository does today (verified 8 Dec 2026, `apps/storefront`)
 
@@ -38,8 +39,11 @@ Vendure's own multi-vendor example demonstrates the correct architecture: the ma
 
 | Behaviour | Source | Consequence |
 |---|---|---|
-| `OrderSellerStrategy.setOrderLineSellerChannel(ctx, orderLine)` — called after a line is added to an Order — associates the line with a seller Channel | `order.service.ts` | Each line carries a `sellerChannelId`; no session Channel switch needed |
-| `OrderSellerStrategy.splitOrder(ctx, order)` — called at the start of `ArrangingPayment` — produces an array of `CreateOrderInput` for seller Channel Orders | `order-seller.strategy.ts` default | The aggregate stays in the Default Channel; seller Channel Orders are created by the strategy |
+| `OrderSellerStrategy.setOrderLineSellerChannel(ctx, orderLine)` is called by `OrderModifier` when a **new** OrderLine is created. It **returns** the seller `Channel`; core stores it as `OrderLine.sellerChannel` (`sellerChannelId`) | `order-modifier.ts`, `order-seller-strategy.ts` | The strategy does not write `sellerChannelId` itself. No session Channel switch is needed |
+| `OrderSellerStrategy.splitOrder(ctx, order)` returns `SplitOrderContents[]` (`channelId`, `state`, `lines`, `shippingLines`). Core's `OrderSplitter` (not the strategy) creates the seller Orders (type `Seller`, `aggregateOrderId` set, lines and shipping lines **duplicated** as new rows), marks the original `Aggregate`, then calls `afterSellerOrdersCreated`. It runs from `OrderProcess.onTransitionEnd` when `OrderPlacedStrategy.shouldSetAsPlaced` is true — by default `ArrangingPayment → PaymentAuthorized/PaymentSettled`, i.e. **after the aggregate has been paid** | `order-seller-strategy.ts`, `order-splitter.ts`, `default-order-process.ts`, `default-order-placed-strategy.ts` | The buyer is charged once against the Default Channel aggregate **before** the split. Readiness and payment-boundary checks must pass on the aggregate before the charge; nothing can reject a seller Order "before payment" |
+| `OrderSellerStrategy.afterSellerOrdersCreated(ctx, aggregate, sellerOrders)` is the hook for platform surcharges and per-seller payment processing. The Vendure example calls `addPaymentToOrder` on each seller Order here (a transfer to the seller's connected account) | `order-seller-strategy.ts`, multivendor example `mv-order-seller-strategy.ts` | Seller settlement belongs here. The buyer charge (aggregate Payment) and seller settlement (seller-Order Payments) are separate records |
+| `ShippingMethod` and `PaymentMethod` resolution is Channel-scoped. The splitter deliberately does not recalculate seller-Order shipping, because a method not assigned to the seller Channel would be dropped | `order-splitter.ts` | To be offered on the Default Channel aggregate, a seller's ShippingMethod must be assigned to **both** the Default Channel and its seller Channel. The example's checker and assignment strategy assume "exactly two Channels: Default + seller" |
+| `DefaultStockAllocationStrategy` allocates on `ArrangingPayment → PaymentAuthorized/PaymentSettled` for any order and has no aggregate exclusion; seller Orders hold **duplicated** OrderLines | `default-stock-allocation-strategy.ts`, `default-order-process.ts` | Depending on the `state` that `splitOrder` gives seller Orders, stock can be allocated for the aggregate lines and again for the seller lines. A custom `StockAllocationStrategy` is needed and must be tested (§8) |
 | `ShippingEligibilityChecker.check(ctx, order, args, method)` receives the `method` argument | `shipping-eligibility-checker.ts` | A checker can limit a method to lines belonging to that method's seller |
 | `ShippingLineAssignmentStrategy.assignShippingLineToOrderLines(ctx, shippingLine, order)` — assigns a shipping line to the order lines it covers | `shipping-line-assignment.strategy.ts` | Enables per-seller shipping methods to apply only to that seller's lines in the aggregate order |
 | Channel token is read from the query string first, then `vendure-token` header; `''` resolves to Default Channel; unknown non-empty token throws `ChannelNotFoundError` | `request-context.service.ts` | A client-supplied `?vendure-token=` can override; must be stripped before forwarding |
@@ -54,7 +58,7 @@ Vendure's own multi-vendor example demonstrates the correct architecture: the ma
 The marketplace storefront (`saa9vi.com`) operates in the **Default Channel** for the entire buyer journey: discovery, cart, and checkout.
 
 - Buyers add items from multiple sellers to one Default Channel aggregate Order.
-- `OrderSellerStrategy` (a custom implementation, `MvOrderSellerStrategy`) associates each line with a seller Channel via `setOrderLineSellerChannel` and splits the aggregate into per-seller Channel Orders at `ArrangingPayment` via `splitOrder`.
+- `OrderSellerStrategy` (a custom implementation, `MvOrderSellerStrategy`) associates each line with a seller Channel via `setOrderLineSellerChannel` and describes how the aggregate is split (`splitOrder`). Core's `OrderSplitter` then creates the per-seller Channel Orders **after the aggregate is paid** (`ArrangingPayment → PaymentAuthorized/PaymentSettled` with the default `OrderPlacedStrategy`).
 - The session never switches Channel tokens in the marketplace. The Default Channel token is used for every call.
 - This eliminates all of the session-switching side effects (per-switch DB writes, lost guest carts, per-Channel active orders) that the earlier draft cited as a reason to remove the cart.
 - Mixed-seller aggregate Orders are **expected and correct** in this model. The per-seller isolation invariant is enforced on the resulting **split seller Orders**, not on the aggregate.
@@ -65,7 +69,7 @@ Seller Razorpay `PaymentMethod` entries are assigned to seller Channels and are 
 
 - A `MarketplacePaymentHandler` is defined in `RazorpayCommercePlugin` and assigned to the Default Channel.
 - At checkout the buyer pays once through the marketplace payment method against the aggregate Order.
-- After `splitOrder`, each resulting seller Order must be reconciled: payments are routed to the appropriate seller's Razorpay account (or settled via a platform-managed escrow step, depending on the payment design — see open gates).
+- Sequence: (1) the buyer pays once against the aggregate; (2) on `PaymentAuthorized/PaymentSettled` core places the Order and runs `OrderSplitter`; (3) `afterSellerOrdersCreated` is the hook for platform surcharges (none, ADR-002) and per-seller payment processing — routing to each seller's Razorpay account or a platform-managed settlement step (see open gates). Because the buyer is charged **before** the split, every readiness and payment-boundary check (§5) must pass on the aggregate before the charge is created.
 - Seller `PaymentMethod` entries in seller Channels remain active and are used when a buyer checks out on the **optional seller storefront** (§5).
 - The Vendure multi-vendor example's `connectedPaymentHandler` is a demonstration only. Saa9vi's `MarketplacePaymentHandler` must handle: multi-seller payment routing, Razorpay order/payment-link creation, webhook ingestion and idempotent reconciliation, settlement to each seller's merchant account, partial failures, refunds per seller Order, and zero commission (ADR-002). This is a significant engineering workload and is an open gate (§7).
 
@@ -73,18 +77,19 @@ Seller Razorpay `PaymentMethod` entries are assigned to seller Channels and are 
 
 `MvOrderSellerStrategy` implements `OrderSellerStrategy`:
 
-- `setOrderLineSellerChannel(ctx, orderLine)`: resolves the seller Channel from `orderLine.productVariant.product.channels` (the channel whose `seller` relation is set) and writes `orderLine.sellerChannelId`.
-- `splitOrder(ctx, order)`: groups lines by `sellerChannelId`, produces one `CreateOrderInput` per seller Channel, and returns the array. Vendure creates seller Channel Orders from these inputs and links them to the aggregate via `Order.sellerOrders`.
+- `setOrderLineSellerChannel(ctx, orderLine)`: resolves the seller Channel from the variant's Channels (the non-Default Channel that has a `seller`; Saa9vi's one-primary-Channel-per-Seller rule, ADR-001, makes this unambiguous) and **returns** it. Core stores it as `OrderLine.sellerChannel`. Lines whose variant has no seller Channel (unexpected) must fail the payment-boundary check rather than be silently left out of the split.
+- `splitOrder(ctx, order)`: groups lines by `sellerChannelId` and returns one `SplitOrderContents` (`channelId`, `state`, `lines`, `shippingLines`) per seller, with the shipping lines whose `shippingLineId` the seller's lines carry. Core's `OrderSplitter` creates the seller Orders from this, links them through `Order.sellerOrders` / `aggregateOrderId`, recalculates line prices and promotions in the seller Channel, and does **not** recalculate shipping price or tax. The initial `state` chosen here decides whether the seller Order later passes through payment transitions (see §8).
 - Each resulting seller Order contains only that seller's lines (single-seller invariant preserved on split Orders).
 - Seller Channel Orders use the seller's `PaymentMethod` (for seller storefront checkout) or are funded by the marketplace payment reconciliation (for marketplace checkout).
 
 ### 4. Shipping: per-seller methods in the aggregate order
 
-- A `SellerScopedShippingEligibilityChecker` returns `true` only when the ShippingMethod belongs to the seller Channel of **all** order lines in the method's scope.
+- A `SellerScopedShippingEligibilityChecker` returns `true` when the ShippingMethod's seller Channel matches the `sellerChannelId` of **at least one** order line (the Vendure example's semantics); `SellerShippingLineAssignmentStrategy` then assigns the shipping line to exactly that seller's lines. "Every order line" would make every seller method ineligible on a mixed-seller aggregate, so ADR-011's single-seller wording applies only to orders that contain one seller's lines.
+- Each seller ShippingMethod must be assigned to **both** the Default Channel and its seller Channel. `provisionSellerShippingMethod` currently documents "appears in that channel only" and uses `default-shipping-eligibility-checker`; verify what `shippingMethodService.create(ctx)` assigns and change provisioning so the exactly-two-Channels invariant holds and the seller-scoped checker is installed.
 - A `SellerShippingLineAssignmentStrategy` assigns each shipping line to the lines belonging to its seller's Channel.
 - The buyer selects one shipping method per seller's group of lines during marketplace checkout. The aggregate Order carries multiple shipping lines; each maps to one seller.
 - This is the same pattern as Vendure's multi-vendor shipping eligibility checker and shipping-line assignment strategy.
-- After `splitOrder`, each seller Order inherits the relevant shipping line for that seller's lines.
+- Every order line needs a shipping line before `ArrangingPayment` (the Vendure example's `OrderProcess` rejects the transition otherwise); service-only sellers keep the zero-rate method. `SplitOrderContents.shippingLines` must carry each seller's shipping lines; the splitter duplicates them with the aggregate's price and tax.
 
 ### 5. Single-seller checkout control changes
 
@@ -93,10 +98,10 @@ The existing guards must be adapted:
 | Control | Current behaviour | Required change |
 |---|---|---|
 | `SingleSellerOrderInterceptor` (`OrderInterceptor`) | Rejects adding a line from a different seller than any existing line | **Remove** this restriction for Default Channel (marketplace) Orders. It may be retained for seller Channel Orders (optional seller storefronts), where a single-seller invariant at cart time is still appropriate |
-| `singleSellerOrderProcess` (`OrderProcess`) | Blocks `ArrangingPayment` etc. unless exactly one seller Channel on the aggregate | **Apply only to split seller Channel Orders**, not the Default Channel aggregate. The aggregate will have multiple seller Channels by design; `splitOrder` enforces per-seller isolation |
-| `autoServiceOrderProcess` / payment-boundary checks | Checks `canAcceptPrepaidPayments`, no `POSTPAID_SERVICE` lines, etc. | Retain these checks on each **split seller Order** |
+| `singleSellerOrderProcess` (`OrderProcess`) | Blocks `ArrangingPayment` etc. unless exactly one seller Channel on the aggregate | **Replace with an aggregate-level payment boundary.** On the Default Channel aggregate, `onTransitionStart` for `AddingItems → ArrangingPayment` (and the payment transitions) evaluates **every seller group**: each line has a seller Channel, each seller is `canAcceptPrepaidPayments` (and `canListPhysicalGoods` where relevant), no `POSTPAID_SERVICE` line, a shipping line on every line. It cannot be deferred to split seller Orders, which exist only after the buyer is charged. The existing single-seller form stays in force on seller-Channel Orders (optional seller storefronts) |
+| `autoServiceOrderProcess` / payment-boundary checks | Checks `canAcceptPrepaidPayments`, no `POSTPAID_SERVICE` lines, etc. | Run on the aggregate, per seller group, **before** payment. Re-running them on split seller Orders is only a consistency check; it cannot prevent a charge |
 
-The result: the aggregate Default Channel Order may have lines from multiple sellers. Each resulting seller Order has lines from exactly one seller, is in the seller Channel, and is subject to the existing single-seller payment controls.
+The result: the aggregate Default Channel Order may have lines from multiple sellers, and is checked per seller group before it can be paid. Each resulting seller Order has lines from exactly one seller and is in the seller Channel.
 
 ### 6. Optional seller storefronts (unchanged from earlier design)
 
@@ -118,6 +123,14 @@ When deployed:
 - The Default Channel token (empty string or `__default_channel__`) is used for all marketplace calls. No caller passes `channelToken` in the marketplace storefront.
 - For seller storefronts, the channel token is computed server-side from the resolved host and is passed explicitly as `channelToken`. The `|| VENDURE_CHANNEL_TOKEN` fallback is removed in seller mode; the call throws if the token is missing.
 - Any browser-originated request forwarded to Vendure has its `vendure-token` header and `?vendure-token=` query parameter stripped before the mapped token is injected (seller mode) or before the Default Channel token is used (marketplace mode).
+
+### 8. Aggregate versus seller Orders: state, lines, stock, refunds
+
+- **Fulfillments live on seller Orders.** The aggregate has none. The Vendure example's `OrderProcess` skips fulfillment-state checks for `Aggregate` Orders and rolls seller-Order states up to the aggregate. Saa9vi needs the equivalent, or must document that the aggregate state is not managed.
+- **Seller-Order lines are copies with new IDs.** Everything keyed on an OrderLine — reviews and eligibility (ADR-004), FulfillmentLine coverage, stock allocations, refunds — must use the seller Order's lines, not the aggregate's.
+- **Stock.** Choose one allocation point and test it: allocate on the aggregate only, or on seller Orders only. A custom `StockAllocationStrategy` returns `false` for the other (`order.type` is `Aggregate` when the aggregate's own `shouldAllocateStock` runs, because `OrderSplitter` sets it first). `stockAllocated` must rise once per purchased unit.
+- **Refunds.** Vendure refunds act on a Payment of the same Order. The buyer's charge is on the aggregate; if seller Orders carry settlement Payments, a buyer refund must reverse the buyer charge (partially, per seller Order) and the seller settlement. This is part of the marketplace payment gate.
+- **Regulatory.** Collecting buyer funds on a platform account and paying sellers out is a payments-intermediary model. Whether Razorpay's marketplace/linked-account product, and its terms, fit the zero-commission model (ADR-002) is a Finance/Legal question, not decided here.
 
 ---
 
@@ -162,9 +175,12 @@ When deployed:
 
 **Marketplace aggregate checkout (separate gate — M-CHECKOUT)**
 - A buyer can add lines from two different sellers to one Default Channel Order.
-- Each line's `sellerChannelId` is set correctly by `MvOrderSellerStrategy.setOrderLineSellerChannel`.
-- `splitOrder` produces one seller Channel Order per seller; each contains only that seller's lines.
-- Each seller Order is subject to the single-seller payment boundary (`singleSellerOrderProcess`).
+- Each line's `sellerChannel` is set correctly (returned by `MvOrderSellerStrategy.setOrderLineSellerChannel`).
+- After payment, the splitter produces one seller Channel Order per seller (from `SplitOrderContents`); each contains only that seller's lines and shipping line, and `aggregateOrderId` links back to the aggregate.
+- If one seller is not `canAcceptPrepaidPayments`, or any line is `POSTPAID_SERVICE`, the aggregate cannot reach `ArrangingPayment`/payment: no charge is created.
+- Stock is allocated exactly once per purchased unit (no aggregate plus seller double allocation).
+- Fulfilling a seller Order does not require the aggregate to have fulfillments; the aggregate state behaves as decided in §8.
+- Every seller ShippingMethod is assigned to both the Default Channel and its seller Channel.
 - Per-seller ShippingMethods are eligible only for lines belonging to that seller; the assignment strategy maps each shipping line to the correct lines.
 - Marketplace `PaymentMethod` is available in the Default Channel and absent from individual seller Channels.
 - A `POSTPAID_SERVICE` line in the aggregate prevents marketplace checkout (carry-through of the existing rule to split Orders).
@@ -177,7 +193,8 @@ When deployed:
 | Gate | Owner |
 |---|---|
 | **Marketplace payment design**: routing aggregate payment to seller Razorpay accounts; settlement flow; partial failures; refunds per seller Order; webhook reconciliation; zero commission | Product / Finance / Engineering |
-| Confirm `MvOrderSellerStrategy` interface against installed Vendure 3.8.2 (`setOrderLineSellerChannel`, `splitOrder` signatures) | Engineering |
+| ~~Confirm `OrderSellerStrategy` signatures~~ Checked against Vendure `master` source on 8 Dec 2026 (Vendure behaviour table). Re-confirm against the installed 3.8.2 type definitions when coding | Engineering |
+| Seller-Order initial `state`, stock allocation strategy, aggregate state roll-up and buyer-refund model (§8) | Architecture / Engineering |
 | `SingleSellerOrderInterceptor` relaxation scope: remove for Default Channel only, or retire entirely | Architecture |
 | Marketplace checkout gate M-CHECKOUT | Engineering |
 | Platform seller-host naming (`<seller-code>.<platform-domain>`) and reserved names | Product/Operations |

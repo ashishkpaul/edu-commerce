@@ -147,4 +147,4 @@ After `PROVISIONED`, the seller needs a storefront host before buyers can cart a
 3. Custom domains are added later, after DNS ownership verification and TLS.
 4. Suspend, reject or delete disables the entry, so the host fails closed.
 
-The marketplace storefront lists the seller's catalogue read-only; "Buy" links to the seller host.
+The marketplace storefront lists the seller's catalogue and sells it through the Default Channel cart and checkout (ADR-013); the seller host is optional and is not needed to buy from that seller.
