@@ -51,13 +51,27 @@ src/features/seller-registration/
 
 Route entry points under `src/app/[locale]/become-a-seller/page.tsx`, `src/app/[locale]/verify-otp/page.tsx`, and `src/app/[locale]/seller-welcome/page.tsx` re-export from `src/features/seller-registration/routes/*`.
 
+## Storefront modes and hosts *(Proposed — ADR-013, not implemented)*
+
+One codebase, two deployments selected by `STOREFRONT_MODE`:
+
+| Route group | `marketplace` (Default Channel) | `seller` (Channel from host) |
+|---|---|---|
+| Home, search, collections, product pages | Yes, multi-seller, read-only | Yes, that seller's catalogue only |
+| `/[locale]/become-a-seller`, seller-application status | Yes | No |
+| `/[locale]/cart`, `/[locale]/checkout`, `/[locale]/account/*`, orders, reviews | **No** ("Buy" links to the seller host) | Yes |
+| `/shop-api`, `/admin-api`, `/dashboard`, `/mailbox`, `/graphiql` rewrites | Admin-side paths removed in production; `/shop-api` only if a browser use is verified | **None** (Nginx also returns 404) |
+| Unknown / unmapped / suspended host | n/a | 404 / "store unavailable"; no Vendure call |
+
+Rules: the browser never sends or chooses a Channel token (header or `?vendure-token=` is stripped); cached reads and tags carry the Channel; auth cookies are host-only, `httpOnly`, `secure`, `sameSite=lax`. Host mapping, cache partitioning and the G-STORE release gate are specified in [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md).
+
 ## Proposed routes and behaviour (ADR-011 / ADR-012 — not implemented)
 
 | Item | Purpose |
 |---|---|
 | Category multi-select on `/[locale]/become-a-seller` | Sends `categoryCodes`; options from `sellerCategories`; no Collection/Facet IDs in the browser |
 | `/[locale]/collection/[slug]` | Unchanged route; navigation must be built from platform-owned top-level Collections only |
-| Seller-Channel cart and checkout | `/[locale]/cart` and `/[locale]/checkout` must send the **seller Channel token** (resolved server-side for the product being added) for cart, shipping and payment calls. Today every call uses the default-channel token (`src/platform/vendure/api.ts`); carts become per seller Channel |
+| Seller-Channel cart and checkout | `/[locale]/cart` and `/[locale]/checkout` exist **only on seller hosts**, where the request host selects the seller Channel (ADR-013). Today every call uses one process-wide token (`src/platform/vendure/api.ts`) |
 | Shipping step on `/[locale]/checkout` | Address + eligible shipping methods, required when the cart has a `PHYSICAL_GOODS` line |
 | `/[locale]/account/orders` | Shows Fulfillment state and `trackingCode` (`Shipped` / `Delivered`) |
 

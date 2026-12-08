@@ -135,3 +135,16 @@ Why this step exists: the default Channel holds every entity assigned from any s
 **Listing consequence:** `ServiceListingPolicy` rejects a classification that none of the seller's categories allows (e.g. a coaching-only seller cannot list `PHYSICAL_GOODS`, ADR-011).
 
 **Failure modes to test:** unknown/inactive code; deleted master Facet; category with a child Collection whose parent is not linked; duplicate codes; re-application changing codes while `PENDING_OTP`.
+
+---
+
+## Storefront host activation *(Proposed — ADR-013)*
+
+After `PROVISIONED`, the seller needs a storefront host before buyers can cart and pay:
+
+1. A platform host entry (`<seller-code>.<platform-domain>`) maps to the seller's Channel in the server-side allow-list (Stage 0: operator edits `SELLER_HOST_MAP_FILE`; later a `SellerDomain` entity).
+2. Because other Vendure instances cache Channel lookups, including misses, for `channelCacheTtl` (default 30 s), activation waits or retries before the first smoke test.
+3. Custom domains are added later, after DNS ownership verification and TLS.
+4. Suspend, reject or delete disables the entry, so the host fails closed.
+
+The marketplace storefront lists the seller's catalogue read-only; "Buy" links to the seller host.

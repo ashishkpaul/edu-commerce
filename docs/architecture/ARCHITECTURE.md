@@ -45,10 +45,12 @@ Saa9vi is a multi-seller education marketplace — services, live learning and (
 | ARCH-019 | No private BBB entities/tokens exposed in public Shop API |
 | ARCH-020 | Release completion requires test/migration/security/operational evidence |
 | ARCH-021 | *(Proposed, ADR-011)* Physical goods are prepaid-only shipped listings (`PHYSICAL_GOODS`); `serviceClassification` is the single source of truth for listing kind; classification fails closed |
-| ARCH-022 | *(Proposed, ADR-011)* Prepaid Orders (services and goods) are created, shipped and paid in the **seller Channel** context; a Channel token is a *selector*, never authorization. Current storefront gap documented in §5 |
+| ARCH-022 | *(Proposed, ADR-011, ADR-013)* Prepaid Orders (services and goods) are created, shipped and paid in the **seller Channel** context, determined by the storefront **host** (ARCH-026); a Channel token is a *selector*, never authorization. Current storefront gap documented in §5 |
 | ARCH-023 | The single-seller payment boundary is `singleSellerOrderProcess` (an `OrderProcess` guard on `ArrangingPayment`, `PaymentAuthorized`, `PaymentSettled`). `SingleSellerOrderInterceptor` (an `OrderInterceptor`) covers cart line add/adjust/remove **only** — it is not the payment control |
 | ARCH-024 | *(Proposed, ADR-012)* Seller category is chosen at registration, validated server-side, and drives assignment of platform-owned Collections and Facets to the seller Channel inside the provisioning transaction |
 | ARCH-025 | *(Proposed, ADR-012)* The Facet/Collection taxonomy is platform-owned: assigned master entities are shared rows, so seller Roles hold no Facet/Collection/Catalog write permission |
+| ARCH-026 | *(Proposed, ADR-013)* Two storefront deployments of one codebase: the **marketplace storefront** is fixed to the Default Channel (discovery only); the **shared seller storefront** resolves each request host through a trusted server-side allow-list to a seller Channel and uses the mapped token. Unknown or unmapped hosts fail closed with no request to Vendure. The browser never selects the Channel |
+| ARCH-027 | *(Proposed, ADR-013)* A shared deployment never shares cache entries across hosts: every cached read, cache tag and revalidation carries the Channel; sessions and cookies are host-only. Release gate **G-STORE** (hostname mapping, cache isolation, cart/session) must pass before any seller host serves buyers |
 
 ---
 
@@ -209,7 +211,18 @@ Two distinct controls, both in `SellerMarketplacePlugin/checkout/`:
 
 `OrderSellerStrategy` / `OrderLine.sellerChannelId` are **not** relied on: the default strategy does not split Orders, and Saa9vi defers multi-vendor splitting (ADR-003). If splitting is ever adopted, the payment boundary must be re-derived from `sellerChannelId`.
 
-> **Known gap (verified 7 Dec 2026):** this section and ADR-003 require prepaid Orders in the *seller Channel* context, but the storefront sends the default-channel token for every call (`apps/storefront/src/platform/vendure/api.ts`). Seller Razorpay PaymentMethods and seller ShippingMethods are assigned to the seller Channel, so storefront checkout cannot resolve them until the storefront passes the seller Channel token for cart/shipping/payment. This is the main prerequisite of ADR-011 and affects service checkout too.
+> **Known gap (verified 7–8 Dec 2026):** this section and ADR-003 require prepaid Orders in the *seller Channel* context, but the storefront sends one process-wide token (default `__default_channel__`) for every call (`apps/storefront/src/platform/vendure/api.ts`; the `channelToken` override exists but no caller uses it, and it falls back to the default token with `||`). Seller Razorpay PaymentMethods and seller ShippingMethods are assigned to the seller Channel, so checkout cannot resolve them until the storefront maps the request host to the seller Channel (ARCH-026, ADR-013). This is the main prerequisite of ADR-011 and affects service checkout too.
+
+### Storefront topology *(Proposed, ADR-013)*
+
+| | Marketplace storefront | Shared seller storefront |
+|---|---|---|
+| Channel | Default Channel (fixed) | Per request host, from a server-side allow-list |
+| Scope | Discovery (home, search, collections, read-only seller/product pages, seller application) | Seller catalogue, account, cart, checkout, orders, reviews |
+| Cart | None — "Buy" hands off to the seller host | Seller Channel |
+| Routing | Nginx → marketplace deployment | Nginx → one shared deployment for all seller hosts |
+
+Unknown host → 404, no Vendure call. Browser-supplied Channel tokens (header or `?vendure-token=`) are stripped; Vendure itself reads the query parameter before the header and treats an empty token as the Default Channel, so the guard must live in the storefront. Raw `/shop-api`, `/admin-api`, `/dashboard`, `/mailbox` and `/graphiql` pass-through does not exist on seller hosts. A Channel token selects request context; it does not authorize access.
 
 ---
 
@@ -335,7 +348,7 @@ Verify API signatures against installed Vendure version.
 
 | Release | Scope | Exclusions |
 |---|---|---|
-| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel (ADR-008); seller category selection and Collection/Facet assignment (ADR-012, proposed); admin suspend/delete; listings; single-seller prepaid; ServiceEnquiry; favorites; prepaid reviews; one free room (45 min/day default, 1:1, dashboard-configurable caps); single BBB server; usage ledger | Persistent rooms, grants, pools, recordings, postpaid reviews, phone OTP verification (deferred), onboarding payment (none) |
+| **1.0** | Email-verified seller application → auto-provisioned Seller/Channel (ADR-008); seller category selection and Collection/Facet assignment (ADR-012, proposed); marketplace + shared seller storefront with host→Channel mapping and release gate G-STORE (ADR-013, proposed); admin suspend/delete; listings; single-seller prepaid; ServiceEnquiry; favorites; prepaid reviews; one free room (45 min/day default, 1:1, dashboard-configurable caps); single BBB server; usage ledger | Persistent rooms, grants, pools, recordings, postpaid reviews, phone OTP verification (deferred), onboarding payment (none) |
 | **1.1** | Physical goods (ADR-011, proposed; requires seller-Channel checkout); persistent rooms; prepaid grants; room types; group meetings; server pools; consent-controlled recordings; buyer-confirmed postpaid reviews | Mandatory subscription, auto-renewal, LMS, commission, live migration |
 | **1.2** | Dashboard operations UX; server/pool admin; seller room UX; trainer workspace; history/attendance; alerts; operational SLOs | Streaming/RTMP, mobile apps, public directory, calendar sync, LMS |
 
@@ -351,7 +364,8 @@ Status: `Planned → Implemented → Tested → Production`
 | ~~Preview duration and daily start caps~~ | 1.0 | **Closed 2026-12-05** — merged into the single free room (ADR-005) |
 | Free room polling, join grace, end buffer | 1.0 | Engineering/Operations |
 | Seller category list, maximum per seller | 1.0 | Product |
-| Seller-Channel checkout in the storefront (prerequisite for all prepaid sales) | 1.0 | Engineering |
+| Seller-host → Channel storefront (ADR-013) and release gate G-STORE (prerequisite for all prepaid sales) | 1.0 | Engineering |
+| Custom-domain onboarding (DNS verification, TLS), host naming, cross-host SSO, canonical host | 1.0–1.1 | Operations/Product |
 | COD, GST invoicing/GSTIN, e-commerce consumer-rule display, returns/refunds, courier integration | 1.1 | Product/Legal/Finance |
 | Minor/guardian consent and DPDP responsibilities | 1.0 | Legal |
 | Option B platform purchase identity spike | 1.1 | Engineering |
@@ -383,7 +397,7 @@ Status: `Planned → Implemented → Tested → Production`
 1. This document is the canonical architecture
 2. Material changes require ADR before implementation
 3. Do not reopen accepted decisions without superseding ADR
-4. ADRs are numbered sequentially from ADR-001 (renumbered 2026-12-04; the old DRAFT set and the external ADR-058 reference were removed). Next available: ADR-013
+4. ADRs are numbered sequentially from ADR-001 (renumbered 2026-12-04; the old DRAFT set and the external ADR-058 reference were removed). Next available: ADR-014
 5. `ARCH-xxx` identifiers are invariants **inside this document**, not separate files. ADR text cites them; they are not independently versioned
 
 ---

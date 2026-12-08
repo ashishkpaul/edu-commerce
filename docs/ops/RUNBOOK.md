@@ -7,6 +7,8 @@
 | Surface | URL | Backend |
 |---|---|---|
 | Storefront | `https://storefront.saa9vi.com` | Next.js |
+| *(Proposed, ADR-013)* Marketplace storefront | marketplace host(s) | Next.js, `STOREFRONT_MODE=marketplace`, Default Channel |
+| *(Proposed, ADR-013)* Shared seller storefront | seller platform hosts + approved custom domains | One Next.js deployment, `STOREFRONT_MODE=seller`, host → Channel allow-list |
 | Vendure server + dashboard | `https://core.saa9vi.com` | Vendure |
 | Dashboard (tunnel dev override) | `https://core.saa9vi.com/dashboard` | Proxied to Vite :5173 in local tunnel dev |
 
@@ -82,7 +84,9 @@ curl -s -H "vendure-token: dz9zzxfkxn2ejnim09do" \
 | `NEXT_PUBLIC_SITE_NAME` / `NEXT_PUBLIC_SITE_URL` | Public storefront brand name and URL |
 | `NEXT_PUBLIC_VENDURE_SHOP_API_URL` / `VENDURE_SHOP_API_URL` | Shop API URL (e.g. `http://localhost:3000/shop-api` via rewrite, or `https://core.saa9vi.com/shop-api`) |
 | `VENDURE_INTERNAL_PORT` | Internal Vendure port used by Next.js `rewrites()` (default `3002`) |
-| `VENDURE_CHANNEL_TOKEN` | Default marketplace channel token (local SQLite dev: `dz9zzxfkxn2ejnim09do`; prod: generated channel token) |
+| `VENDURE_CHANNEL_TOKEN` | Default marketplace channel token (local SQLite dev: `dz9zzxfkxn2ejnim09do`; prod: generated channel token). *(Proposed, ADR-013)* honoured only when `STOREFRONT_MODE=marketplace`; **must not be set** on the seller deployment |
+| `STOREFRONT_MODE` *(Proposed, ADR-013)* | `marketplace` or `seller` |
+| `SELLER_HOST_MAP_FILE` *(Proposed, ADR-013)* | Path to the server-side host → Channel allow-list (JSON: `host`, `channelCode`, `channelToken`, `sellerCode`, `enabled`). Deployment config; never committed with real tokens, never exposed to the browser |
 | `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | Google reCAPTCHA v3 public site key |
 | `NEXT_PUBLIC_SELLER_DASHBOARD_URL` | Target URL for seller dashboard CTA buttons (defaults to `/dashboard`) |
 | `NEXT_PUBLIC_ASSET_HOST` | Optional production asset hostname added to Next.js `images.remotePatterns` |
@@ -91,6 +95,13 @@ curl -s -H "vendure-token: dz9zzxfkxn2ejnim09do" \
 ### Per-seller channel tokens
 
 Each provisioned seller Channel receives a unique generated token at provisioning time. Never hardcode channel tokens in source files. A Channel token is a **selector, not a secret or credential** (ADR-001): treat it as non-secret identification, never as proof of access.
+
+### Seller storefront hosts *(Proposed — ADR-013)*
+
+- Nginx routes marketplace hosts to the marketplace deployment and **all** seller hosts to the single shared seller deployment. Nginx sets `Host` and `X-Forwarded-Host`, **overwrites** any client-sent `X-Forwarded-Host`, and returns 404 for `/shop-api`, `/admin-api`, `/dashboard`, `/mailbox` and `/graphiql` on seller hosts. Next.js listens only to Nginx / the Cloudflare tunnel.
+- Adding a seller host (Stage 0): after the seller is `PROVISIONED`, add an entry to `SELLER_HOST_MAP_FILE` (exact host, `channelCode`, token, `enabled: true`), reload the seller deployment, wait at least `channelCacheTtl` (default 30 s) for other Vendure instances, then smoke-test the host. Custom domains additionally need DNS ownership verification and a TLS certificate before the entry is enabled.
+- Suspending, rejecting or deleting a seller: set the entry to `enabled: false` (the host then fails closed) in the same change window.
+- An unknown host returning 404 is the **expected** behaviour, not an incident.
 
 ### Operator rules for seller Channels
 
@@ -115,11 +126,14 @@ Each provisioned seller Channel receives a unique generated token at provisionin
 - [ ] Run a reconcile report: any Seller with more than one Channel (should be none)
 - [ ] Decide and document suspension behaviour: today it sets status + audit only (no session revocation / Role disabling)
 
-*Proposed (after ADR-012 / ADR-011 are accepted):*
+*Proposed (after ADR-012 / ADR-011 / ADR-013 are accepted):*
+
+- [ ] **Release gate G-STORE passed** (ADR-013): hostname mapping, cache isolation between two seller hosts, cart/session behaviour, no raw gateway paths on seller hosts, email links point at the originating host
+- [ ] Seller deployment has no `VENDURE_CHANNEL_TOKEN` and no `NEXT_PUBLIC_VENDURE_CHANNEL_TOKEN`; an unmapped host returns 404 and produces no Vendure request in logs
 
 - [ ] Seed the approved seller-category taxonomy (Facets, Collections, `SellerCategory` rows) via the reviewed bootstrap script or superadmin page
 - [ ] Narrow the seller-owner Role (remove `*Catalog`, `*Collection`, `*Facet` write permissions) and run the Role reconcile for already-provisioned sellers **before** assigning any master Facet/Collection to a seller Channel
 - [ ] Provision a test seller per category; confirm Facets (with values) and Collections are in the seller Channel and still in the default Channel
-- [ ] Storefront passes the seller Channel token for cart/shipping/payment; verify seller A cannot see seller B's shipping methods from the default Channel
+- [ ] On a seller host, cart/shipping/payment run in the mapped seller Channel; verify seller A's Order never offers seller B's shipping or payment methods
 - [ ] Physical goods: StockLocation present, `trackInventory = TRUE` on goods variants, shipping explicitly configured, ship-from postal code set, one end-to-end test order through `Shipped` → `Delivered`
 - [ ] Legal sign-off: GST/invoice, e-commerce consumer-rule display, returns policy, COD stance

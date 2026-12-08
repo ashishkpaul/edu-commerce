@@ -11,7 +11,7 @@ Grounded in [Vendure's AI-assisted development guide](https://docs.vendure.io/cu
 Core Phase 2 seller onboarding (`ADR-008`) and production hardening (`Phase 3` code controls) are **implemented and verified**:
 - **Implemented:** `SellerApplication` + partial unique active email index (`1796500000000-seller-application-hardening.ts`), `startSellerApplication` / `verifySellerApplicationOtp` / `resendSellerApplicationOtp` / `sellerApplicationStatus`, encrypted OTP emails (`SellerApplicationOtpHandler` + `SellerApplicationOtpEvent`), single-transaction `SellerProvisioningService.provisionFromApplication()`, storefront flow (`apps/storefront/src/features/seller-registration/` at `/[locale]/become-a-seller`, `/[locale]/verify-otp`, `/[locale]/seller-welcome`), hourly `applicationExpiryScheduledTask`, `HardenPlugin` + strict prod startup guard in `vendure-config.ts`, `SellerProvisionedHandler`, `LoginAttemptSecuritySubscriber`, and `36` passing unit/security tests.
 - **Security refinements over original task templates:** password is collected at `verifySellerApplicationOtp` (not `startSellerApplication`) to prevent pre-hijack and validate via `DefaultPasswordValidationStrategy`; public status/verify/resend mutations authenticate via an opaque 256-bit `publicToken` stored in an `httpOnly` cookie instead of numeric `applicationId`; failed OTP attempts persist outside `@Transaction()` rollback via `rawConnection.transaction`; legacy `registerMarketplaceSeller`/`verifySellerEmailToken` are disabled by default (`enableLegacySellerRegistration: false`).
-- **Proposed, not started:** ADR-012 seller categories (Phase 4) and ADR-011 physical goods (Phase 5). Neither authorises coding until accepted.
+- **Proposed, not started:** ADR-012 seller categories (Phase 4), ADR-011 physical goods (Phase 5) and ADR-013 storefront deployment (Phase 6). None authorises coding until accepted. Phase 6 is a prerequisite for Phase 5.
 - **Remaining:** Free trial BBB room provisioning inside `provisionFromApplication` (with `BigBlueButtonPlugin`), superadmin `deleteSeller` + UI quota controls (`Task 2.7`), `AdminSocialAuthPlugin` (`Task 2.9`), final deletion of retired `SellerReviewRequiredHandler` (`Task 2.6`), and Cloudflare WAF deployment (`Task 3.3`).
 
 ---
@@ -203,9 +203,9 @@ Order matters: **4.1 must land before 4.4**, otherwise sellers would receive wri
 
 ## Phase 5 — Physical goods (ADR-011) — only after ADR-011 is Accepted
 
-### Task 5.1: Seller-Channel checkout in the storefront (spike first)
+### Task 5.1: Seller-Channel checkout in the storefront — *superseded by Phase 6 (ADR-013)*
 
-> Spike: prove how session `activeOrderId` behaves when the storefront switches `vendure-token` per seller Channel. Then pass the seller Channel token (resolved server-side per product) for cart, shipping and payment calls in `apps/storefront/src/platform/vendure/api.ts` callers. This also unblocks seller Razorpay PaymentMethods for service checkout.
+> Not implemented as originally written. The seller Channel is selected by the storefront **host** (ADR-013), so there is no per-product token resolution and no marketplace cart. Implement Phase 6 (Tasks 6.1–6.5) first; Phase 5 depends on it.
 
 ### Task 5.2: Classification and validator
 
@@ -222,6 +222,40 @@ Order matters: **4.1 must land before 4.4**, otherwise sellers would receive wri
 ### Task 5.5: Payment boundary, fulfillment, review eligibility
 
 > Extend `singleSellerOrderProcess` (do not replace): require a shipping line and `canListPhysicalGoods` when a `PHYSICAL_GOODS` line exists. Configure `arrangingPaymentRequiresShipping: false` only together with that guard. Use native `manual-fulfillment` with `trackingCode`; make review eligibility depend on a `Delivered` Fulfillment. Do not register `MixedFulfillmentPlugin`.
+
+## Phase 6 — Storefront deployment and Channel resolution (ADR-013) — only after ADR-013 is Accepted
+
+Do **not** implement per-product seller-token resolution on the marketplace storefront (the earlier Task 5.1 idea); the request **host** selects the Channel.
+
+### Task 6.1: Mode, host resolver and fail-closed `api.ts`
+
+> In `apps/storefront`, add `STOREFRONT_MODE` (`marketplace` | `seller`) and a server-only `resolveSellerHost()` that loads `SELLER_HOST_MAP_FILE` and implements the ADR-013 §2 normalisation (trusted `X-Forwarded-Host`, lowercase, strip port and trailing dot, IDN→ASCII, reject IP literals/empty/over-length, exact match only). In `src/platform/vendure/api.ts`: remove both `channelToken || VENDURE_CHANNEL_TOKEN` fallbacks, make `channelToken` required (throw) in seller mode, drop `NEXT_PUBLIC_VENDURE_CHANNEL_TOKEN`, and make `upload-avatar-action.ts` use the same resolver. Unknown/disabled host → 404 with **no** Vendure call; suspended seller → "store unavailable".
+
+**Acceptance:** unit tests for normalisation and mapping (case, port, trailing dot, IDN, look-alike, IP, empty); a test proving no HTTP request is made for an unmapped host; no code path sends an empty token.
+
+### Task 6.2: Strip client-supplied Channel tokens; remove raw gateway paths
+
+> Strip `vendure-token` headers and `?vendure-token=` query parameters from browser-originated traffic before forwarding (Vendure reads the query parameter first — verified in `request-context.service.ts`). Make the `next.config.ts` rewrites mode-aware: none in seller mode; remove `/admin-api`, `/dashboard`, `/mailbox`, `/graphiql` in production; keep `/shop-api` for marketplace only if a browser use is verified.
+
+**Acceptance:** requests with a spoofed token still run in the mapped Channel; the removed paths return 404 on seller hosts.
+
+### Task 6.3: Cache partitioning
+
+> Pass `channelCode` (resolved outside the cached scope) as an explicit argument to every `'use cache'` function, including `getActiveChannel()`. Prefix tags `ch:<channelCode>:`. Make `platform/revalidation/handler.ts` Channel-aware (expand tags with that Channel's currencies and locales, not the Default Channel's) and have the Vendure-side webhook send the Channel. Ensure seller-host route output is keyed by host/Channel (host-keyed rewrite segment or dynamic rendering). Public catalogue reads send no session token.
+
+**Acceptance:** two seller hosts requesting the same path never share a cache entry; revalidating seller A leaves seller B's entries untouched.
+
+### Task 6.4: Cookies, hand-off and email links
+
+> Harden `auth-token.ts` (`httpOnly`, `secure` in production, `sameSite=lax`, no `Domain`, `__Host-` prefix where possible). On the marketplace, replace cart/checkout entry points with a "Buy" link to the seller host. Make customer-facing email links (verification, password reset, order) use the originating storefront base URL instead of the single `STOREFRONT_URL`; verify the EmailPlugin wiring against Vendure's docs before implementing.
+
+### Task 6.5: Release gate G-STORE test suite
+
+> Implement the ADR-013 validation list (hostname mapping, cache isolation, cart/session) as automated tests where possible and a staging checklist for the rest. It must run in CI before any seller host is enabled.
+
+### Task 6.6: Edge runbook
+
+> Produce the Nginx and Cloudflare configuration and the operator procedures in `docs/ops/RUNBOOK.md` (header handling, blocked paths, host-map change procedure, custom-domain TLS). This is configuration/ops work, not application code.
 
 ## Reviewing AI output (checklist for you, per task)
 
@@ -254,3 +288,4 @@ Order matters: **4.1 must land before 4.4**, otherwise sellers would receive wri
 | 3.x | RUNBOOK pre-launch checklist |
 | 4.1–4.5 | ADR-012, ADR-008 §5, flow doc (category assignment), RUNBOOK |
 | 5.1–5.5 | ADR-011, ADR-003, ADR-004, ARCHITECTURE §5 |
+| 6.1–6.6 | ADR-013, ARCHITECTURE §5 (Storefront topology), ROUTES, RUNBOOK |

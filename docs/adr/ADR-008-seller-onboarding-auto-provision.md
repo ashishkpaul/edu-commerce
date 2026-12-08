@@ -78,6 +78,7 @@ On claiming `PENDING_OTP → PROVISIONING`, in one atomic `withTransaction(super
 7. *(Proposed, ADR-012)* Assign the selected seller categories' Facets (with their values) and Collections (ancestors first) to the Channel; store `categoryCodes` on the Seller
 8. `SellerLifecycleAudit` entry (includes the assigned Facet/Collection IDs once step 7 lands)
 9. Update `SellerApplication` → `PROVISIONED`, link `provisionedChannelId`
+10. *(Proposed, ADR-013; outside the transaction)* Activate the seller's platform storefront host entry (host → Channel allow-list). Operators add the entry in Stage 0; other server instances may report the new Channel as "not found" for up to `channelCacheTtl` (30 s), so activation waits or retries
 *(Target addition once `BigBlueButtonPlugin` is built: free trial room for the seller Channel — 45 min/day, `record=false`, per ADR-005.)*
 
 ShippingMethod and StockLocation are retained — the multi-vendor reference implementation creates both, and Vendure's fulfillment/inventory paths expect them.

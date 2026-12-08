@@ -27,7 +27,7 @@ Saa9vi sells education services but is not an LMS. Some listings require payment
 ### Prepaid
 
 1. Vendure Order for actual purchase
-2. Order in seller Channel context throughout checkout *(target; the storefront does not yet pass the seller Channel token — see ARCHITECTURE §5 known gap)*
+2. Order in seller Channel context throughout checkout *(target; delivered by the shared seller storefront that maps the request host to the seller Channel — [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md); not yet implemented, see ARCHITECTURE §5 known gap)*
 3. PaymentMethod uses `RazorpaySellerPaymentHandler`
 4. Credentials resolved from trusted Order Channel/PaymentMethod (server-side)
 5. Webhook verified and processed idempotently
