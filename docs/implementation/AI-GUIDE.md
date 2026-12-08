@@ -11,7 +11,7 @@ Grounded in [Vendure's AI-assisted development guide](https://docs.vendure.io/cu
 Core Phase 2 seller onboarding (`ADR-008`) and production hardening (`Phase 3` code controls) are **implemented and verified**:
 - **Implemented:** `SellerApplication` + partial unique active email index (`1796500000000-seller-application-hardening.ts`), `startSellerApplication` / `verifySellerApplicationOtp` / `resendSellerApplicationOtp` / `sellerApplicationStatus`, encrypted OTP emails (`SellerApplicationOtpHandler` + `SellerApplicationOtpEvent`), single-transaction `SellerProvisioningService.provisionFromApplication()`, storefront flow (`apps/storefront/src/features/seller-registration/` at `/[locale]/become-a-seller`, `/[locale]/verify-otp`, `/[locale]/seller-welcome`), hourly `applicationExpiryScheduledTask`, `HardenPlugin` + strict prod startup guard in `vendure-config.ts`, `SellerProvisionedHandler`, `LoginAttemptSecuritySubscriber`, and `36` passing unit/security tests.
 - **Security refinements over original task templates:** password is collected at `verifySellerApplicationOtp` (not `startSellerApplication`) to prevent pre-hijack and validate via `DefaultPasswordValidationStrategy`; public status/verify/resend mutations authenticate via an opaque 256-bit `publicToken` stored in an `httpOnly` cookie instead of numeric `applicationId`; failed OTP attempts persist outside `@Transaction()` rollback via `rawConnection.transaction`; legacy `registerMarketplaceSeller`/`verifySellerEmailToken` are disabled by default (`enableLegacySellerRegistration: false`).
-- **Proposed, not started:** ADR-012 seller categories (Phase 4), ADR-011 physical goods (Phase 5) and ADR-013 storefront deployment (Phase 6). None authorises coding until accepted. Phase 6 is a prerequisite for Phase 5.
+- **Proposed, not started:** ADR-012 seller categories (Phase 4), ADR-011 physical goods (Phase 5) and ADR-013 storefront deployment (Phase 6). ADR-013 is Accepted as a direction (marketplace cart/checkout through `OrderSellerStrategy`, optional seller storefronts) but its marketplace payment design is an open gate; ADR-011 and ADR-012 are still Proposed and do not authorise coding. Phase 6 is a prerequisite for Phase 5.
 - **Remaining:** Free trial BBB room provisioning inside `provisionFromApplication` (with `BigBlueButtonPlugin`), superadmin `deleteSeller` + UI quota controls (`Task 2.7`), `AdminSocialAuthPlugin` (`Task 2.9`), final deletion of retired `SellerReviewRequiredHandler` (`Task 2.6`), and Cloudflare WAF deployment (`Task 3.3`).
 
 ---
@@ -205,7 +205,7 @@ Order matters: **4.1 must land before 4.4**, otherwise sellers would receive wri
 
 ### Task 5.1: Seller-Channel checkout in the storefront — *superseded by Phase 6 (ADR-013)*
 
-> Not implemented as originally written. The seller Channel is selected by the storefront **host** (ADR-013), so there is no per-product token resolution and no marketplace cart. Implement Phase 6 (Tasks 6.1–6.5) first; Phase 5 depends on it.
+> Not implemented as originally written. Marketplace checkout stays in the Default Channel and the seller Channel comes from `OrderSellerStrategy` (ADR-013 §1, §3); optional seller storefronts select it by **host** (ADR-013 §6). There is no per-product token resolution. Implement Phase 6 (Task 6.0 and 6.1–6.5) first; Phase 5 depends on it.
 
 ### Task 5.2: Classification and validator
 
@@ -217,15 +217,21 @@ Order matters: **4.1 must land before 4.4**, otherwise sellers would receive wri
 
 ### Task 5.4: Seller-scoped shipping eligibility
 
-> Add `seller-scoped-shipping-eligibility` (`ShippingEligibilityChecker`; uses the `method` argument) and attach it to provisioned seller ShippingMethods. Test from the default Channel and from each seller Channel.
+> Add `seller-scoped-shipping-eligibility` (`ShippingEligibilityChecker`; uses the `method` argument; eligible when the method's seller Channel matches at least one line's `sellerChannelId`, ADR-013 §4) and attach it to provisioned seller ShippingMethods, which must be assigned to both the Default Channel and the seller Channel. Test on a single-seller order and on a mixed aggregate.
 
 ### Task 5.5: Payment boundary, fulfillment, review eligibility
 
-> Extend `singleSellerOrderProcess` (do not replace): require a shipping line and `canListPhysicalGoods` when a `PHYSICAL_GOODS` line exists. Configure `arrangingPaymentRequiresShipping: false` only together with that guard. Use native `manual-fulfillment` with `trackingCode`; make review eligibility depend on a `Delivered` Fulfillment. Do not register `MixedFulfillmentPlugin`.
+> Extend the aggregate-level payment boundary (ADR-013 §5; do not replace it): require a shipping line and `canListPhysicalGoods` when a `PHYSICAL_GOODS` line exists. Configure `arrangingPaymentRequiresShipping: false` only together with that guard. Use native `manual-fulfillment` with `trackingCode`; make review eligibility depend on per-line `Delivered` FulfillmentLine quantity coverage on the seller Order (ADR-004, ADR-011 §7). Do not register `MixedFulfillmentPlugin`.
 
 ## Phase 6 — Storefront deployment and Channel resolution (ADR-013) — only after ADR-013 is Accepted
 
-Do **not** implement per-product seller-token resolution on the marketplace storefront (the earlier Task 5.1 idea); the request **host** selects the Channel.
+Do **not** implement per-product seller-token resolution on the marketplace storefront (the earlier Task 5.1 idea). Marketplace checkout stays in the Default Channel (Task 6.0); only optional seller storefronts use host-based Channel selection (Tasks 6.1–6.5).
+
+### Task 6.0: Marketplace aggregate checkout (ADR-013 §1–§5, §8; gate M-CHECKOUT)
+
+> Build only after the marketplace payment design gate is closed. Implement `MvOrderSellerStrategy` (`setOrderLineSellerChannel` returns the seller Channel; `splitOrder` returns `SplitOrderContents[]`; `afterSellerOrdersCreated` for seller settlement), `SellerScopedShippingEligibilityChecker`, `SellerShippingLineAssignmentStrategy`, a Default Channel marketplace `PaymentMethod`, an aggregate-level payment boundary evaluated per seller group **before** payment, a `StockAllocationStrategy` that allocates once, and the aggregate/seller state roll-up decided in ADR-013 §8. Relax `SingleSellerOrderInterceptor` for the Default Channel. Core's `OrderSplitter` creates the seller Orders after payment; do not try to create them yourself. Verify the interface against the installed Vendure 3.8.2 types first.
+
+**Acceptance:** the ADR-013 M-CHECKOUT list passes, including: no charge when any seller group fails the boundary; stock allocated once per unit; seller ShippingMethods assigned to both Channels.
 
 ### Task 6.1: Mode, host resolver and fail-closed `api.ts`
 
@@ -247,7 +253,7 @@ Do **not** implement per-product seller-token resolution on the marketplace stor
 
 ### Task 6.4: Cookies, hand-off and email links
 
-> Harden `auth-token.ts` (`httpOnly`, `secure` in production, `sameSite=lax`, no `Domain`, `__Host-` prefix where possible). On the marketplace, replace cart/checkout entry points with a "Buy" link to the seller host. Make customer-facing email links (verification, password reset, order) use the originating storefront base URL instead of the single `STOREFRONT_URL`; verify the EmailPlugin wiring against Vendure's docs before implementing.
+> Harden `auth-token.ts` (`httpOnly`, `secure` in production, `sameSite=lax`, no `Domain`, `__Host-` prefix where possible). On the marketplace, keep Default Channel cart/checkout (Task 6.0) and send no per-product Channel token. Make customer-facing email links (verification, password reset, order) use the originating storefront base URL instead of the single `STOREFRONT_URL`; verify the EmailPlugin wiring against Vendure's docs before implementing.
 
 ### Task 6.5: Release gate G-STORE test suite
 

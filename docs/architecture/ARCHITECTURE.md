@@ -32,7 +32,7 @@ Saa9vi is a multi-seller education marketplace — services, live learning and (
 | ARCH-006 | Seller and platform Razorpay credentials are strictly separated |
 | ARCH-007 | Prepaid uses Vendure Order/Payment with seller's Razorpay merchant |
 | ARCH-008 | Postpaid enquiry creates no Order/Payment/Fulfillment |
-| ARCH-009 | Checkout is single-seller per **split seller Order**. The Default Channel aggregate Order may contain lines from multiple sellers; `MvOrderSellerStrategy.splitOrder` enforces per-seller isolation when seller Orders are created |
+| ARCH-009 | Checkout is single-seller per **split seller Order**. The Default Channel aggregate Order may contain lines from multiple sellers; the payment boundary is checked per seller group on the aggregate **before** payment, and core's `OrderSplitter` creates the seller Orders after payment |
 | ARCH-010 | ServiceEnquiry is the canonical postpaid enquiry entity |
 | ARCH-011 | Moderator/Trainer and Attendee are distinct roles in all records |
 | ARCH-012 | One free room per Channel, created at provisioning (45 min/day default, 1:1 session, recording disabled); daily reset at Asia/Kolkata boundary, timestamps UTC |
@@ -178,8 +178,8 @@ The `serviceClassification` Product custom field is the single source of truth. 
 2. Buyer adds items from one or more sellers to a Default Channel aggregate Order
 3. `MvOrderSellerStrategy.setOrderLineSellerChannel` tags each line with its seller Channel
 4. Buyer selects per-seller shipping methods; `SellerShippingLineAssignmentStrategy` maps each to the correct lines
-5. Buyer pays once through the marketplace `PaymentMethod` (Default Channel)
-6. `MvOrderSellerStrategy.splitOrder` creates one seller Channel Order per seller at `ArrangingPayment`
+5. The aggregate-level payment boundary checks every seller group; the buyer then pays once through the marketplace `PaymentMethod` (Default Channel)
+6. After payment, core's `OrderSplitter` creates one seller Channel Order per seller from `MvOrderSellerStrategy.splitOrder`; `afterSellerOrdersCreated` routes payment to each seller
 7. Each seller Order: exactly one seller Channel, seller's Razorpay credentials, `RazorpayCommercePlugin` routes and reconciles payment
 8. Webhook verified, persisted, processed idempotently per seller Order
 9. Payment confirmed → fulfillment/booking created per seller Order
@@ -222,9 +222,9 @@ Two distinct controls in `SellerMarketplacePlugin/checkout/`, each with a change
 | `SingleSellerOrderInterceptor` | `OrderInterceptor` | **Seller Channel Orders only** (optional seller storefronts). Must **not** apply to Default Channel aggregate Orders | Early rejection of mixed-seller carts on seller storefronts |
 | `singleSellerOrderProcess` | `OrderProcess.onTransitionStart` | Entry to `ArrangingPayment`, `PaymentAuthorized`, `PaymentSettled` on each **split seller Channel Order** | **Payment boundary.** Rejects empty orders, any `POSTPAID_SERVICE` line, lines without exactly one seller Channel, sellers not `canAcceptPrepaidPayments` |
 
-Mixed-seller aggregate Default Channel Orders are expected and correct; `splitOrder` enforces per-seller isolation when seller Orders are created.
+Mixed-seller aggregate Default Channel Orders are expected and correct; the payment boundary runs on the aggregate per seller group before payment, and the split into seller Orders happens after payment.
 
-> **Known gap (verified 7–8 Dec 2026):** `SingleSellerOrderInterceptor` currently rejects mixed-seller adds unconditionally. It must be relaxed or scoped to seller Channel Orders. `singleSellerOrderProcess` currently checks the aggregate Order; it must be applied to split seller Orders instead.
+> **Known gap (verified 7–8 Dec 2026):** `SingleSellerOrderInterceptor` currently rejects mixed-seller adds unconditionally. It must be relaxed or scoped to seller Channel Orders. `singleSellerOrderProcess` currently requires exactly one seller on the Order; it must become a per-seller-group check on the aggregate (the split happens only after payment), keeping the single-seller form for seller-Channel Orders.
 
 ### Storefront topology (ADR-013)
 

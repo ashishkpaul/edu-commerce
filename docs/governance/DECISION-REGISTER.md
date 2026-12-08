@@ -14,7 +14,7 @@
 | DEC-004 | No mandatory recurring Channel subscription | [ADR-002](../adr/ADR-002-free-marketplace.md) | All |
 | DEC-005 | Prepaid uses seller's Razorpay merchant | [ADR-003](../adr/ADR-003-service-commerce.md) | 1.0+ |
 | DEC-006 | Postpaid = ServiceEnquiry, no Order/Payment | [ADR-003](../adr/ADR-003-service-commerce.md) | 1.0+ |
-| DEC-007 | Single-seller checkout per **split seller Order**; Default Channel aggregate Order may contain multiple sellers; `MvOrderSellerStrategy.splitOrder` enforces per-seller isolation when seller Orders are created | [ADR-003](../adr/ADR-003-service-commerce.md) | 1.0+ |
+| DEC-007 | Default Channel aggregate Order may contain multiple sellers; the payment boundary is checked per seller group on the aggregate before payment; seller Orders (one seller each) are created by core's `OrderSplitter` after payment | [ADR-003](../adr/ADR-003-service-commerce.md) | 1.0+ |
 | DEC-008 | Favorites private; reviews require completion evidence | [ADR-004](../adr/ADR-004-buyer-engagement.md) | 1.0+ |
 | DEC-009 | Moderator and Attendee are distinct roles | [ADR-005](../adr/ADR-005-bbb-free-access.md) | All BBB |
 | DEC-010 | One free room per Channel, created at provisioning (45 min/day default, 1:1, recording disabled); all quota numbers are superadmin-configurable dashboard settings set at launch | [ADR-005](../adr/ADR-005-bbb-free-access.md) | 1.0+ |
@@ -42,7 +42,7 @@
 | DEC-036 | Seller storefront resolves the request host via a trusted server-side exact-match allow-list to the seller Channel token; unknown/unmapped/disabled/suspended hosts fail closed; browser never selects the Channel; no Default Channel fallback in seller mode | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
 | DEC-037 | Cache partitioning by Channel (explicit argument + Channel-scoped tags and revalidation), host-only hardened auth cookies, no raw gateway rewrites on seller hosts, Channel-aware email links | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
 | DEC-038 | Release gate **G-STORE** (hostname mapping, cache isolation, cart/session) must pass before any seller host serves buyers; release gate **M-CHECKOUT** must pass before the marketplace cart is live | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
-| DEC-039 | `MvOrderSellerStrategy` implements `OrderSellerStrategy`: `setOrderLineSellerChannel` tags each line; `splitOrder` creates one seller Channel Order per seller at `ArrangingPayment`; each split Order contains only that seller's lines | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
+| DEC-039 | `MvOrderSellerStrategy` implements `OrderSellerStrategy`: `setOrderLineSellerChannel` returns each line's seller Channel; `splitOrder` returns the per-seller contents and core's `OrderSplitter` creates one seller Channel Order per seller after the aggregate is paid; each split Order contains only that seller's lines | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
 | DEC-040 | `SingleSellerOrderInterceptor` applies to seller Channel Orders only (optional seller storefronts); it must not block mixed-seller adds in the Default Channel marketplace cart | [ADR-003](../adr/ADR-003-service-commerce.md), [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
 | DEC-041 | `singleSellerOrderProcess` applies to split seller Channel Orders; a marketplace-level `PaymentMethod` is defined in `RazorpayCommercePlugin` for the Default Channel aggregate Order; seller `RazorpaySellerPaymentHandler` entries remain in seller Channels for optional seller storefronts | [ADR-003](../adr/ADR-003-service-commerce.md), [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
 | DEC-042 | `SellerScopedShippingEligibilityChecker` and `SellerShippingLineAssignmentStrategy` implement per-seller shipping in the aggregate Order; each seller's methods apply only to their own lines | [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md) | 1.0 |
@@ -83,7 +83,8 @@
 | Dashboard SLOs, metrics retention | 1.2 | Engineering |
 | Phone OTP reintroduction (optional) | Later | Product |
 | Final seller category list; maximum categories per seller | 1.0 | Product |
-| Confirm `MvOrderSellerStrategy` interface against installed Vendure 3.8.2 (`setOrderLineSellerChannel`, `splitOrder` signatures, `OrderSellerStrategy` import path) | 1.0 | Engineering |
+| ~~Confirm `OrderSellerStrategy` signatures~~ Checked against Vendure `master` on 8 Dec 2026; re-confirm against installed 3.8.2 types when coding | 1.0 | Engineering |
+| Seller-Order initial state, stock allocation strategy, aggregate state roll-up, buyer-refund model (ADR-013 §8) | 1.0 | Architecture / Engineering |
 | Marketplace payment design: routing aggregate payment to seller Razorpay accounts; settlement flow; partial failures; refunds per seller Order; webhook reconciliation; zero commission | 1.0 | Product / Finance / Engineering |
 | Marketplace checkout gate M-CHECKOUT | 1.0 | Engineering |
 | `SingleSellerOrderInterceptor` relaxation scope: Default Channel only or retire entirely | 1.0 | Architecture |

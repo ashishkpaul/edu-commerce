@@ -30,9 +30,9 @@ Buyers on the marketplace need to be able to add items from multiple sellers to 
 1. Buyer adds items from one or more sellers to a Default Channel aggregate Order.
 2. `MvOrderSellerStrategy.setOrderLineSellerChannel` associates each line with its seller's Channel.
 3. The buyer selects per-seller shipping methods during checkout (one method per seller group of lines); `SellerShippingLineAssignmentStrategy` maps each method to the correct lines.
-4. Buyer pays once through the marketplace `PaymentMethod` (Default Channel). Payment is routed and reconciled to each seller's Razorpay account by `RazorpayCommercePlugin`.
-5. At `ArrangingPayment`, `MvOrderSellerStrategy.splitOrder` produces one seller Channel Order per seller; each contains only that seller's lines and inherits its shipping line.
-6. Each seller Channel Order is subject to `singleSellerOrderProcess`: no `POSTPAID_SERVICE` lines, seller must be `canAcceptPrepaidPayments`, exactly one seller Channel per split Order.
+4. Before any charge, the aggregate-level payment boundary checks every seller group (seller `canAcceptPrepaidPayments`, no `POSTPAID_SERVICE` line, shipping line on every line). The buyer then pays once through the marketplace `PaymentMethod` (Default Channel) against the aggregate.
+5. When the aggregate reaches `PaymentAuthorized/PaymentSettled`, core's `OrderSplitter` creates one seller Channel Order per seller from `MvOrderSellerStrategy.splitOrder`; each contains only that seller's lines and shipping line. `afterSellerOrdersCreated` routes payment to each seller through `RazorpayCommercePlugin` (payment design: ADR-013 open gate).
+6. Single-seller isolation holds on each split Order. The payment-boundary checks (no `POSTPAID_SERVICE`, seller `canAcceptPrepaidPayments`) have already run on the aggregate, per seller group, because the split happens only after payment.
 7. Webhook verified, persisted, and processed idempotently per seller Order.
 8. Payment confirmed → fulfillment/booking created per seller Order.
 9. Commission: 0%.
@@ -89,9 +89,9 @@ No course authoring, quizzes, gradebooks, or learner progress tracking. BBB meet
 ## Validation
 
 - Test that a Default Channel Order can contain lines from two different sellers.
-- Test `setOrderLineSellerChannel` sets the correct `sellerChannelId` on each line.
-- Test `splitOrder` produces one Order per seller with only that seller's lines.
-- Test `singleSellerOrderProcess` blocks a split Order with mixed sellers, any `POSTPAID_SERVICE` line, or a seller not ready for prepaid payments.
+- Test `setOrderLineSellerChannel` returns the correct seller Channel for each line (core stores it as `sellerChannel` / `sellerChannelId`).
+- Test that after payment the splitter produces one Order per seller with only that seller's lines and shipping line.
+- Test the aggregate payment boundary blocks `ArrangingPayment` when any seller is not ready for prepaid payments, any line is `POSTPAID_SERVICE`, or a line has no seller Channel or no shipping line; no charge is created in those cases.
 - Test that `SingleSellerOrderInterceptor` does not block adding a second seller's line to a Default Channel aggregate Order.
 - Test webhook idempotency and seller credential resolution per seller Order.
 - Test that a `POSTPAID_SERVICE` line blocks checkout for the whole aggregate Order.
