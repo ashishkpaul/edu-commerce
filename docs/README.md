@@ -7,6 +7,7 @@
 | Document | Purpose |
 |---|---|
 | `architecture/ARCHITECTURE.md` | Canonical architecture, invariants, plugins, commerce model, releases |
+| `architecture/VENDURE-ALIGNMENT.md` | Which parts are Vendure-native, extension-point, custom or project policy; claims corrected against Vendure source |
 | `architecture/flows/seller-onboarding.md` | Seller onboarding end-to-end (application → OTP → auto-provision → dashboard) |
 | `governance/DECISION-REGISTER.md` | Accepted decisions, conditional gates, open items, ADR index |
 | `adr/` | ADR-001 … ADR-013 (index in `adr/README.md`; ADR-011 physical goods and ADR-012 seller categories are **Proposed**; ADR-013 storefront deployment is **Accepted** as a direction with open gates) |
