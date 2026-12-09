@@ -11,7 +11,7 @@ Grounded in [Vendure's AI-assisted development guide](https://docs.vendure.io/cu
 Core Phase 2 seller onboarding (`ADR-008`) and production hardening (`Phase 3` code controls) are **implemented and verified**:
 - **Implemented:** `SellerApplication` + partial unique active email index (`1796500000000-seller-application-hardening.ts`), `startSellerApplication` / `verifySellerApplicationOtp` / `resendSellerApplicationOtp` / `sellerApplicationStatus`, encrypted OTP emails (`SellerApplicationOtpHandler` + `SellerApplicationOtpEvent`), single-transaction `SellerProvisioningService.provisionFromApplication()`, storefront flow (`apps/storefront/src/features/seller-registration/` at `/[locale]/become-a-seller`, `/[locale]/verify-otp`, `/[locale]/seller-welcome`), hourly `applicationExpiryScheduledTask`, `HardenPlugin` + strict prod startup guard in `vendure-config.ts`, `SellerProvisionedHandler`, `LoginAttemptSecuritySubscriber`, and `36` passing unit/security tests.
 - **Security refinements over original task templates:** password is collected at `verifySellerApplicationOtp` (not `startSellerApplication`) to prevent pre-hijack and validate via `DefaultPasswordValidationStrategy`; public status/verify/resend mutations authenticate via an opaque 256-bit `publicToken` stored in an `httpOnly` cookie instead of numeric `applicationId`; failed OTP attempts persist outside `@Transaction()` rollback via `rawConnection.transaction`; legacy `registerMarketplaceSeller`/`verifySellerEmailToken` are disabled by default (`enableLegacySellerRegistration: false`).
-- **Proposed, not started:** ADR-012 seller categories (Phase 4), ADR-011 physical goods (Phase 5) and ADR-013 storefront deployment (Phase 6). ADR-013 is Accepted as a direction (marketplace cart/checkout through `OrderSellerStrategy`, optional seller storefronts) but its marketplace payment design is an open gate; ADR-011 and ADR-012 are still Proposed and do not authorise coding. Phase 6 is a prerequisite for Phase 5.
+- **Proposed, not started:** ADR-012 seller categories (Phase 4), ADR-011 physical goods (Phase 5), ADR-013 storefront deployment (Phase 6) and ADR-014 optional portal revenue services (Phase 7). ADR-013 is Accepted as a direction (marketplace cart/checkout through `OrderSellerStrategy`, optional seller storefronts) but its marketplace payment design is an open gate; ADR-011 and ADR-012 are still Proposed and do not authorise coding. Phase 6 is a prerequisite for Phase 5.
 - **Remaining:** Free trial BBB room provisioning inside `provisionFromApplication` (with `BigBlueButtonPlugin`), superadmin `deleteSeller` + UI quota controls (`Task 2.7`), `AdminSocialAuthPlugin` (`Task 2.9`), final deletion of retired `SellerReviewRequiredHandler` (`Task 2.6`), and Cloudflare WAF deployment (`Task 3.3`).
 
 ---
@@ -262,6 +262,28 @@ Do **not** implement per-product seller-token resolution on the marketplace stor
 ### Task 6.6: Edge runbook
 
 > Produce the Nginx and Cloudflare configuration and the operator procedures in `docs/ops/RUNBOOK.md` (header handling, blocked paths, host-map change procedure, custom-domain TLS). This is configuration/ops work, not application code.
+
+## Phase 7 — Optional portal revenue services (ADR-014) — only after ADR-014 is Accepted
+
+> Every service ships behind a runtime flag, off by default. Order of work follows ADR-014 §8. Verify Vendure interfaces against the installed 3.8.2 types first.
+
+### Task 7.1: Foundation
+`PortalServicesPlugin` with `PortalPrice`, `SellerPriceOverride`, append-only `SellerLedgerEntry` (unique `idempotencyKey`), `SellerInvoice`, `PortalEntitlement`; permissions `ManagePortalRevenue`/`ReadPortalRevenue`; Super Admin Dashboard section (ADR-007). Migrations via `npx vendure migrate` only. **Acceptance:** all flags off changes nothing; duplicate keys are no-ops.
+
+### Task 7.2: Purchases and entitlements
+Platform-owned catalogue paid with the platform Razorpay merchant; entitlement issued by a `FulfillmentHandler` (units and validity days as arguments), once per OrderLine, auto-fulfilled on `PaymentSettled`. Blocked until ADR-013 handles platform-owned lines.
+
+### Task 7.3: BBB monthly (ADR-014 §2)
+Extension-on-repurchase rule, renewal reminder, rate-card pricing. No auto-renewal.
+
+### Task 7.4: Per-order seller fee (ADR-014 §3)
+Fee mode setting `SHADOW | NETTED | INVOICED`, start in `SHADOW`. Ledger entry `ORDER_FEE:<sellerOrderId>` written idempotently by a job, with a nightly reconcile. `NETTED` (only after Finance/Legal approval): negative fixed `Surcharge` on the split seller Order inside `afterSellerOrdersCreated`, adjustments re-applied before the seller payment; the hook must be retryable and never deduct twice. Never add a `Surcharge` to a buyer-paid Order. `INVOICED`: monthly invoice, listing hold only.
+
+### Task 7.5: Hosting plans (ADR-014 §5)
+`SellerHostBinding`, DNS TXT verification, generated host map, certificate allow-list callback, expiry and grace. Requires ADR-013 seller-host work and G-STORE.
+
+### Task 7.6: Reach and ads (ADR-014 §4)
+Do in steps. (1) `StockLocation` coordinate custom fields, projection of seller status/location/tier, `marketplaceSearch` (Elasticsearch community plugin if adopted, else private `reach` Facet tokens), seller-edit rejection in `ServiceListingPolicy`, enforcement via `OrderInterceptor` (add and adjust) plus an `OrderProcess` guard, using the same distance metric as discovery. (2) paid reach tiers. (3) campaigns with fixed capped boost levels and placements; lifecycle active only from a settled payment; scoped reindex. (4) budget/CPC only through a new ADR. Verify the Elasticsearch plugin API against the installed version first. Needs its own pilot.
 
 ## Reviewing AI output (checklist for you, per task)
 

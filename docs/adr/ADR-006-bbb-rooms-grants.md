@@ -19,7 +19,7 @@ Sellers who need group teaching require reusable rooms and higher capacity. Saa9
 
 - `BbbRoomGrant`: prepaid, fixed-term, non-auto-renewing entitlement to one persistent room slot
 - Assigned to one seller Channel; claimed by at most one persistent room
-- Proposed 30-day term from payment settlement (pricing/tax pending approval)
+- Proposed 30-day term from payment settlement (pricing/tax pending approval); extension on repurchase, rate-card pricing and renewal reminders: ADR-014 §2
 - Originates from: paid platform Order, portal complimentary, promotion, migration
 - Grant issuance follows verified Saa9vi platform payment (never browser redirect alone)
 - Uses Saa9vi's Razorpay merchant, not seller credentials

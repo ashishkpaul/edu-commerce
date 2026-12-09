@@ -19,6 +19,7 @@
 | [ADR-011](ADR-011-physical-goods.md) | Physical goods: prepaid shipped listings | Proposed | 1.1+ |
 | [ADR-012](ADR-012-seller-category-taxonomy.md) | Seller category taxonomy: Collections and Facets assigned at provisioning | Proposed | 1.0–1.1 |
 | [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md) | Storefront deployment model: marketplace Default Channel cart/checkout (`OrderSellerStrategy`), optional seller storefronts, host→Channel resolution | Accepted (direction; payment design open) | 1.0 |
+| [ADR-014](ADR-014-portal-revenue-services.md) | Optional portal revenue services: BBB monthly, per-order seller fee, reach and ads, hosting plans | Proposed | 1.1+ |
 
 ---
 
@@ -36,7 +37,7 @@ Each ADR contains:
 
 ## Numbering
 
-ADRs are numbered sequentially from 001. The temporary `ADR-DRAFT-*` set was retired on 2026-12-04 when this repository's numbering was finalized. Next available number: 014.
+ADRs are numbered sequentially from 001. The temporary `ADR-DRAFT-*` set was retired on 2026-12-04 when this repository's numbering was finalized. Next available number: 015.
 
 ---
 
