@@ -32,8 +32,9 @@ PILOS provides mature BBB administration with rooms, members, files, history, at
 ### Extension points
 
 Verify against installed Vendure version:
-- `navSections`, `routes`, `navMenuItem`, `pageBlocks`, `actionBarItems`
+- `routes` (each route may carry a `navMenuItem`), `navSections`, `pageBlocks`, `actionBarItems`
 - `alerts`, `widgets`, `dataTables`, `detailForms`, `customFormComponents`
+- also available (checked against Vendure `master`): `login` (`beforeForm`/`afterForm` components), `historyEntries`, `insights`, `toolbarItems`, `customProviders`
 
 ### PILOS adaptation
 

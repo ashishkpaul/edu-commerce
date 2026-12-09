@@ -3,7 +3,7 @@
 **ADR-008** · Verify-then-provision · Email OTP only · Auto-provision · Hardened (6 Dec 2026) · Amended 7 Dec 2026 with the proposed category step (**ADR-012**; items marked *(Proposed)* are not implemented)
 
 Reference patterns from Vendure docs:
-- Customer verification: hashed `verificationToken`, AES-256-GCM encrypted payload decrypted in worker — see <https://docs.vendure.io/current/framework/core-concepts/customers/>
+- Customer verification: register, then verify with a token before the account is usable (Vendure stores the token as generated; the HMAC hashing and AES-256-GCM payload encryption used here are Saa9vi hardening, not Vendure behaviour) — see <https://docs.vendure.io/current/core/core-concepts/customers/>
 - Multi-vendor provisioning: Seller → Channel → Role → Administrator (+ ShippingMethod, StockLocation) — see <https://docs.vendure.io/current/framework/how-to/multi-vendor-marketplaces/>
 
 ---

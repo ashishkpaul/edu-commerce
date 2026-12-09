@@ -29,7 +29,7 @@ Saa9vi offers a free BBB experience to help trainers try before buying infrastru
 
 ### Admin-controlled caps (superadmin dashboard)
 
-All quota numbers are **runtime settings managed from the superadmin dashboard**, persisted via the Vendure settings store, and enforced server-side. **Launch values are set by the superadmin in the dashboard UI at launch — not pre-decided in ADRs** (gate closed 2026-12-05):
+All quota numbers are **runtime settings managed from the superadmin dashboard**, persisted via the Vendure settings store (`settingsStoreFields`, with a scope function such as per-Channel and read/write permissions; seller Roles must not be able to write the cap fields), and enforced server-side. **Launch values are set by the superadmin in the dashboard UI at launch — not pre-decided in ADRs** (gate closed 2026-12-05):
 
 | Setting | Initial UI default | Scope |
 |---|---|---|

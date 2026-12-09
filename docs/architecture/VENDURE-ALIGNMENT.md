@@ -1,0 +1,51 @@
+# Vendure alignment map
+
+**Date:** 9 December 2026 · **Checked against:** Vendure `master` source (`packages/core`, `dashboard`, `email-plugin`, multivendor example plugin) and docs.vendure.io. Re-confirm against the installed 3.8.2 types when coding.
+
+Purpose: say, for each part of Saa9vi, how it lands on Vendure at ground level, so nobody mistakes project policy or custom code for Vendure standard.
+
+## 1. The four ground-level tiers
+
+| Tier | Meaning | Rule |
+|---|---|---|
+| **A. Vendure native** | Used as Vendure ships it (Seller, Channel, Role, Administrator, `assignFacetsToChannel`, `manual-fulfillment`, fulfillment states, `OrderSellerStrategy` + core `OrderSplitter`) | Cite Vendure behaviour; do not re-describe it as ours |
+| **B. Vendure extension point** | Our code plugged into a documented strategy, process, event or Dashboard API (`OrderProcess`, `ShippingEligibilityChecker`, `StockAllocationStrategy`, `AuthenticationStrategy`, `settingsStoreFields`, `defineDashboardExtension`, job queue, scheduled tasks) | Must match the extension signature; verify against installed types |
+| **C. Custom domain** | New entities, services, GraphQL in our plugins (SellerApplication, SellerCategory, listing-facet rules, BBB grants, reviews, `ServiceListingPolicy`) | Vendure has no opinion; ADRs are the only authority; migrations via `npx vendure migrate` |
+| **D. Project policy / outside Vendure** | Decisions Vendure neither provides nor enforces (one primary Channel per Seller, `Seller.customFields.status` lifecycle, single-seller orders on seller storefronts, verify-then-provision, HMAC/AES hardening, host→Channel allow-list, Razorpay Route settlement) | Label as policy; enforce in code and tests |
+
+## 2. Document by document
+
+| Doc | Mostly | Vendure-standard? | Notes |
+|---|---|---|---|
+| ADR-001 Seller/Channel tenancy | A + D | Yes for Seller/Channel/Role mechanics (`ChannelService.create` assigns the new Channel to the Super Admin and Customer Roles; verified). One Channel per Seller is policy (D) | |
+| ADR-002 Free marketplace | D | n/a (business model) | Payment line aligned with ADR-013/DEC-005 |
+| ADR-003 Service commerce | B + C | Yes for `OrderSellerStrategy` usage after corrections (split is by core's `OrderSplitter`, after payment) | Several Vendure payment claims corrected |
+| ADR-004 Buyer engagement | C | Vendure has no reviews. Uses Fulfillment states and `FulfillmentStateTransitionEvent` (A/B); `Delivered` is a workflow record | Per-line coverage is custom, `order-utils.ts` is order-level |
+| ADR-005 BBB free access | C + B | Settings via `settingsStoreFields` (B) | Scope and permissions must keep sellers from writing caps |
+| ADR-006 BBB rooms/grants | C | Custom domain | |
+| ADR-007 Dashboard operations | B | Yes, React Dashboard `defineDashboardExtension`; no Angular Admin UI | Extension list corrected |
+| ADR-008 Seller onboarding | D + B | **Verify-then-provision is policy**, not Vendure's multi-vendor default | Token hashing and AES payload encryption are our hardening; Vendure stores `verificationToken` plain |
+| ADR-009 Lifecycle notifications | B | Email plugin handlers and job queue | |
+| ADR-010 Admin social login | B | `AuthenticationStrategy` is standard; Dashboard login hosting needs a spike | Linking an existing Administrator is manual |
+| ADR-011 Physical goods | A + B + C | Native `manual-fulfillment`, stock, shipping checker (B). Classification matrix and readiness are ours | |
+| ADR-012 Seller categories | A + C | Native Facet/Collection channel assignment; taxonomy, rules and enforcement are ours | Rules are per category, enforced server-side |
+| ADR-013 Storefront/checkout | A + B + D | Marketplace checkout follows Vendure's multi-vendor pattern; host allow-list and fail-closed rules are policy | Payment design and §8 open |
+| ARCHITECTURE, flows, RUNBOOK, ROUTES, AI-GUIDE, testing | derived | Only as accurate as the ADRs above | RUNBOOK `DashboardPlugin` proxy detail not checked here |
+
+## 3. Claims corrected in this audit
+
+| Was stated | Source says |
+|---|---|
+| Vendure hashes verification tokens; job payloads are AES-256-GCM encrypted (ADR-008, onboarding flow) | `verificationToken` is stored as generated; `EncryptionStrategy` covers `secret` custom fields and config args only. The hardening is ours |
+| A Vendure Order resolves a single `PaymentMethod` (ADR-003, ADR-013) | Orders can hold several Payments (`amountToPay = total − covered`); the real constraint is separate gateway journeys and the Default Channel not resolving seller `PaymentMethod`s |
+| Split moves to `ArrangingPayment` as a fallback (ADR-013) | Default `OrderPlacedStrategy` places and splits only after `PaymentAuthorized`/`PaymentSettled`; the fallback needs a spike |
+| `navMenuItem` is a top-level Dashboard option (ADR-007) | It belongs to a route definition |
+| Seller ShippingMethod "appears in that channel only" (code comment) | Created in the Default Channel context, then assigned: it is in both (ADR-008 is right, the comment is stale) |
+| ADR-002 "payments go directly to the seller" | True only on seller storefronts; marketplace uses Default Channel `PaymentMethod` plus split settlement |
+
+## 4. Not verified here (treat as assumptions)
+
+- Razorpay Route / linked-account behaviour, terms and regulatory fit (Finance/Legal gate).
+- RUNBOOK's `DashboardPlugin` health-check and proxy behaviour.
+- Dashboard login extension actually completing a social sign-in (ADR-010 spike).
+- Double stock allocation between aggregate and seller Orders (ADR-013 §8: needs a test).

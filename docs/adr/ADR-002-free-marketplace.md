@@ -18,7 +18,7 @@ Mandatory recurring Channel fees would create a registration barrier for tutors,
 1. Seller registration is free — **no payment is involved in onboarding** (see ADR-008 for the onboarding flow itself)
 2. Marketplace listing and participation are free
 3. Zero commission on seller-to-buyer transactions
-4. Prepaid payments go directly to seller's Razorpay account
+4. Prepaid payments settle to the seller's Razorpay merchant account with no platform commission: directly on a seller's own storefront, and in the marketplace cart through the Default Channel `PaymentMethod` with automatic split settlement to each seller's linked account (ADR-013 §2, DEC-005; Finance/Legal gate open)
 5. Postpaid payments agreed/settled outside Saa9vi
 6. One free room per seller account (45 min/day default, 1:1, recording disabled, created at provisioning; caps dashboard-configurable) is the free entry capability
 7. Optional group-room capacity sold as prepaid, fixed-term, non-auto-renewing grants
