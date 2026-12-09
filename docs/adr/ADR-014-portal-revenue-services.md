@@ -4,6 +4,7 @@
 **Date:** 9 December 2026  
 **Owners:** Product / Finance / Architecture / Operations  
 **Releases:** 1.1+ (see Release plan)  
+**Reference (study only):** BuyLits (`ashishkpaul/buylits`), not a dependency  
 **Related:** ADR-002 (zero commission), ADR-005/006 (BBB), ADR-007 (Dashboard), ADR-011 (physical goods), ADR-012 (taxonomy), ADR-013 (storefronts and checkout)
 
 ---
@@ -19,20 +20,39 @@ ADR-002 keeps registration, listing and seller-to-buyer sales free of percentage
 
 The platform has no delivery system, so a seller can only serve buyers they can reach themselves; the 5 km default reflects that.
 
+### Reference implementation studied: BuyLits
+
+`ashishkpaul/buylits` (Vendure 3.5.x with Elasticsearch 9, Juspay) already built much of this and is used here as a **design reference only**: no code is copied and it is not a dependency (same stance as the Pinelab plugins). Files read: `src/es9-config/es9.ts`, `SEARCH-PIPELINE.md`, and the plugins `seller-geo`, `seller-promotion`, `multivendor-plugin`, `search-sync`, `bigbluebutton-plugin`.
+
+| BuyLits practice | Adopted here? |
+|---|---|
+| Elasticsearch reads only **projected** fields (seller status, geo point, promotion boost on Product/variant custom fields); it never queries Seller or StockLocation tables at search time | **Yes**, as the rule for any search index (§4.3) |
+| Geo point of the seller's `StockLocation`, buyer `customerLat/customerLon` on the search input, `geo_distance` filter in `mapQuery`, `mapSort` by distance, `function_score` for promotion ranking | **Yes** (option A, §4.3), with changes below |
+| Buyer coordinates in the search input are a *visibility hint*; enforcement uses server-side persisted coordinates (shipping address, then session) | **Yes**, mandatory |
+| `StockLocation` custom fields `latitude`, `longitude`, `postalCode`, `city`; per-seller radius override as a Seller custom field | **Yes** |
+| No buyer coordinates returns no results | **No**. Right for a pure local-goods marketplace, wrong for a mixed catalog with online services; we return national-reach listings and prompt for a location |
+| Radius enforced by a Nest interceptor matching GraphQL field names `addItemToOrder` and `transitionOrderToState` | **No**. Use Vendure's `OrderInterceptor` and an `OrderProcess` guard (§4.3); the field-name interceptor does not cover `adjustOrderLine` |
+| A circuity factor (1.4) applied at enforcement but not in the ES filter, so a product can be visible and then rejected at add-to-cart | **No**. One metric for both (straight-line, factor 1.0 by default) |
+| Campaign state machine `DRAFT → PENDING_PAYMENT → ACTIVE ↔ PAUSED → EXPIRED/CANCELLED`, campaign changes projected to Product fields and reindexed in scope by a worker job, expiry cron every 10 minutes | **Yes** (§4.4) |
+| Bid and quality weighted ranking, CPC/CPM/budget billing, double-entry ad ledger with INTENT/HOLD/DEBIT/RELEASE entries, seller top-up accounts, attribution | **Later, separately** (§4.4): needs a stored balance |
+| Marketplace fee as a **negative `Surcharge` on the split seller Order** in `afterSellerOrdersCreated`, then the seller's connected payment for the reduced total, plus payout records and a refund listener | **Yes** as the netting option (§3), fixed amount instead of a percentage |
+| BBB capacity sold as a Vendure product whose `FulfillmentHandler` (`bbb-access-fulfillment`, args hours and validity days) creates the grant idempotently per OrderLine | **Yes** (§1) |
+
 ### What Vendure gives us, and what it does not (checked against Vendure `master`, 9 Dec 2026)
 
 | Vendure behaviour | Source | Consequence here |
 |---|---|---|
-| `Surcharge` is an Order-level modification of the **buyer's** total (`addSurchargeToOrder`) | `order.entity.ts`, `order.service.ts` | Not usable for a seller-borne fee: it would change what the buyer pays. The seller fee lives in a separate ledger |
+| `Surcharge` changes the total of the Order it is on. On an Order the buyer pays (the aggregate, or an Order on a seller storefront) that changes the buyer's price. On a **split seller Order** it changes only what that Order is worth; the Vendure multivendor example and BuyLits add a negative platform-fee Surcharge there in `afterSellerOrdersCreated` before creating the seller's payment | `order.entity.ts`, multivendor example `mv-order-seller-strategy.ts` | Not on buyer-paid Orders. On split seller Orders it is the Vendure-native way to net a seller-borne fee (§3), subject to Finance/Legal |
 | `OrderSellerStrategy.afterSellerOrdersCreated` runs after the buyer has been charged and seller Orders exist | `order-seller-strategy.ts`, `order-splitter.ts` (ADR-013 §3) | The natural trigger for per-order fee accrual, but it must never throw or block: the buyer is already charged |
 | `SearchInput` has `term`, facet filters, collection filters, sort by name/price, paging. No geo, seller or channel filter | `common-types.graphql` | Distance and seller reach cannot be expressed natively; a custom layer is required |
 | The default search strategy is chosen by database type and is not a public configuration point | `search-strategy/*`, `default-search-plugin.ts` | We cannot swap in a geo-aware strategy inside the default plugin |
+| `ElasticsearchPlugin` is no longer in the Vendure monorepo: it is the **community** package `@vendure-community/elasticsearch-plugin` (`vendurehq/community-plugins`), and implements the same Shop `search` schema as the default plugin | `docs/guides/core-concepts/search` | Option A in §4.3 depends on a community-supported plugin; its extension points (`mapQuery`, `mapSort`, `scriptFields`, custom variant mappings) are observed in BuyLits, not verified in its source here |
 | Private Facet values are indexed in `facetValueIds`, are usable in `facetValueFilters`, and are hidden from the Shop API facet list (`isPrivate` filtered in the search resolver) | `indexer.controller.ts`, `fulltext-search.resolver.ts` | A private "reach" Facet can carry visibility tokens through the **native** search, keeping relevance, paging and counts |
 | `StockLocation` is ChannelAware, has `name`, `description` and supports custom fields; it has no coordinates | `stock-location.entity.ts` | Latitude, longitude and pincode are added as custom fields; the repository has no geo code today |
 | `ShippingEligibilityChecker.check(ctx, order, args, method)` can read the order's shipping address | `shipping-eligibility-checker.ts` | Purchase eligibility for location-bound listings can be enforced at checkout |
 | Orders may hold several Payments; Dashboard has `routes`, `navSections`, `pageBlocks`, `dataTables`, `detailForms`, `widgets`, `alerts` | `order.service.ts`, `extension-api-types.ts` | Super Admin controls are Dashboard extensions (ADR-007) |
 
-Not verified here: the official Elasticsearch plugin's geo-query support (relevant only to the scaling path), Razorpay product behaviour, and tax treatment (Finance/Legal).
+Not verified here: the Elasticsearch community plugin's API against the version we would install, Razorpay product behaviour, and tax treatment (Finance/Legal).
 
 ---
 
@@ -42,9 +62,9 @@ Not verified here: the official Elasticsearch plugin's geo-query support (releva
 
 1. **Every service is optional and off by default.** A runtime flag per service (settings store, ADR-005) gates UI, accrual and enforcement. With a flag off there is no charge and no behaviour change.
 2. **The free path is unchanged.** Registration, listing, seller storefront on a platform subdomain and 0% percentage commission stay as in ADR-002.
-3. **Sellers are charged, buyers are not.** No buyer-facing line, no `Surcharge`, no change to Order totals, Payments or refunds.
+3. **Sellers are charged, buyers are not.** No buyer-facing line and no change to what the buyer pays. No `Surcharge` on any Order the buyer pays; a negative `Surcharge` on a split seller Order is allowed only as the netting mechanism in §3.
 4. **Money records are append-only.** Charges, credits and reversals are ledger entries with idempotency keys; corrections are new entries.
-5. **No stored-value wallet.** Optional services are sold as fixed-term prepaid purchases, and per-order fees are invoiced in arrears. This avoids holding seller balances; whether a balance model would be acceptable is a Finance/Legal question.
+5. **No stored-value balance in v1.** Optional services are sold as fixed-term prepaid purchases, and the per-order fee is netted at settlement or invoiced in arrears. A budget, bid or pay-per-click model needs a seller balance (BuyLits uses top-ups and hold/release ledger entries); that is a later, separate decision with Finance/Legal.
 6. **Prices and rates are data, not code.** Rate card, defaults and per-seller overrides are edited by Super Admin in the Dashboard with an audit trail.
 
 ### 1. Shared foundation: `PortalServicesPlugin` (proposed fifth plugin)
@@ -59,7 +79,7 @@ The services share catalog, entitlement, ledger and invoice logic. Putting that 
 | `SellerInvoice` (+ lines) | Monthly statement for arrears items: period, amount, tax lines, status, payment reference |
 | `PortalEntitlement` | What a seller currently holds: service, plan, `startsAt`, `endsAt`, source (purchase Order line, complimentary, migration). Consumed by BBB, hosting and reach |
 
-**Purchases (prepaid items).** Fixed-term items (BBB capacity, reach tiers, ad placements, hosting plans) are bought through a platform-owned catalogue in the Default Channel and paid with the platform's own Razorpay merchant, as ADR-006 already specifies for room grants. When the Order reaches `PaymentSettled` a subscriber issues the entitlement, idempotently, keyed by the OrderLine. Browser redirects never grant entitlements.
+**Purchases (prepaid items).** Fixed-term items (BBB capacity, reach tiers, ad placements, hosting plans) are bought through a platform-owned catalogue in the Default Channel and paid with the platform's own Razorpay merchant, as ADR-006 already specifies for room grants. Entitlements are issued by a Vendure `FulfillmentHandler` (the BuyLits `bbb-access-fulfillment` pattern: arguments for units and validity days, one entitlement per OrderLine, idempotent), with an automatic fulfillment created when the Order reaches `PaymentSettled`. This keeps Vendure's Fulfillment record as the audit trail and matches the services fulfillment handler already planned in ADR-011. Browser redirects never grant entitlements.
 
 Dependency: ADR-013 §3 treats a line with no seller Channel as a boundary failure. Platform-owned lines need an explicit "platform" owner that `setOrderLineSellerChannel` and `splitOrder` leave in the aggregate and do not route to a seller. Until that is designed, portal purchases cannot use the marketplace cart (open gate).
 
@@ -76,20 +96,22 @@ This is the existing `BbbRoomGrant` of ADR-006 (30-day term, paid platform Order
 
 **Scope.** The fee applies only to split seller Orders created by marketplace (Default Channel) checkout. Orders on a seller's own storefront never touch the marketplace and carry no fee. Interpretation to confirm: "multi-seller storefront" means the marketplace storefront, not "an order that contains several sellers".
 
-**Unit.** One fixed amount per **seller Order** (not per aggregate, not per line). A cart with three sellers creates three seller Orders and three separate charges, each to its own seller. Initial default ₹5, a rate-card value that can be set to ₹0; zero-total and non-prepaid items (postpaid enquiries) carry no fee.
+**Unit.** One fixed amount per **seller Order** (not per aggregate, not per line). A cart with three sellers creates three seller Orders and three separate fees, each charged to its own seller. Initial default ₹5, a rate-card value that can be ₹0; zero-total and non-prepaid items (postpaid enquiries) carry no fee.
 
-**Rate control.** Effective rate = active `SellerPriceOverride` for the seller if any, else the rate-card default. The rate used is copied onto the ledger entry. The Super Admin UI (section 7) shows the default, every override, history, and who changed it and why.
+**Rate control.** Effective rate = active `SellerPriceOverride` for the seller if any, else the rate-card default. The rate used is copied onto the ledger entry. The Super Admin UI (section 7) shows the default, every override, its history, and who changed it and why.
 
-**Accrual.**
-- A subscriber on `afterSellerOrdersCreated` enqueues a job; the job writes `CHARGE` with key `ORDER_FEE:<sellerOrderId>`.
-- The hook must not throw and must not do slow work: the buyer is already charged. A nightly reconcile job finds seller Orders without a fee entry and creates it, so a lost job cannot lose revenue or double-charge.
-- Cancellation or full refund before fulfilment writes a `REVERSAL`. The exact rule is an open gate.
+**Fee mode** (a runtime setting): `SHADOW`, `NETTED` or `INVOICED`.
 
-**Collection.** Monthly `SellerInvoice` in arrears, payable through the platform Razorpay merchant (payment link or platform Order). Netting the fee out of the Razorpay Route transfer is **deferred**: it changes the "pass-through" settlement described in ADR-013 §2 and is a Finance/Legal decision.
+| Mode | What happens | Notes |
+|---|---|---|
+| `SHADOW` (start here) | Ledger entry only; nothing is deducted or invoiced | Validates volumes and reconciliation before anyone is charged |
+| `NETTED` (recommended default once approved) | In `afterSellerOrdersCreated`, a negative fixed-amount `Surcharge` (SKU `PLATFORM-ORDER-FEE`) is added to the **seller Order**, adjustments are re-applied, and the seller's payment is created for the reduced total. The aggregate and the buyer's charge are untouched. A ledger entry records the fee for reporting and the tax invoice | This is the Vendure multivendor example and BuyLits mechanism, with a fixed amount instead of a percentage. No receivable, so no overdue handling. It means the platform retains the fee from settlement, which changes the "pass-through" description in ADR-013 §2, so it needs Finance/Legal approval |
+| `INVOICED` (fallback) | Ledger entry; monthly `SellerInvoice` in arrears, payable through the platform Razorpay merchant | For sellers not on connected settlement, or if netting is rejected. Needs overdue handling: reminder, then a *marketplace listing hold* (seller's products leave marketplace search); never account suspension, never blocking existing Orders, never touching the seller's own storefront |
 
-**Non-payment.** Escalation is reminder, then a *marketplace listing hold* (the seller's products stop appearing in marketplace search). It never suspends the account, blocks existing Orders, or touches a seller's own storefront. Thresholds are an open gate.
-
-**Rollout.** Start in **shadow mode**: accrue entries and show statements without invoicing, to check volumes and reconcile before charging anyone.
+**Accrual rules (all modes).**
+- Ledger key `ORDER_FEE:<sellerOrderId>`, written idempotently by a job. A nightly reconcile finds seller Orders without an entry and creates it once, so a lost job cannot lose revenue or double-charge.
+- The hook runs after the buyer has been charged. In `NETTED` mode the Surcharge step is part of the seller-payment step, which must be retryable and idempotent; BuyLits throws an `InternalServerError` from this hook on failure, which leaves a paid aggregate with incomplete seller Orders. Failure handling for the seller-payment step is part of the ADR-013 §8 gate.
+- Refunds: a refund of a seller Order must account for the fee (BuyLits' refund listener computes the seller's share as the line total minus the fee). The rule for fee refund on cancellation before fulfilment is an open gate; the default proposal is to reverse it.
 
 ### 4. Service C: reach and advertising
 
@@ -104,35 +126,47 @@ The 5 km rule is right for what it protects (a seller serving buyers they can re
 
 #### 4.2 Model
 
-- **Seller location** is the seller's `StockLocation` coordinates: new custom fields `latitude`, `longitude`, `pincode`. They are set at registration (validated and geocoded server-side) and changing them is an audited, rate-limited action, otherwise a seller could move the pin into a busy area.
-- **Seller reach radius** is a seller-level value, default 5 km. Paid tiers (for example 15, 50 km, or national) are entitlements from the rate card. Radius is per seller, not per product, which keeps the query simple.
+- **Seller location** is the seller's `StockLocation` coordinates: new custom fields `latitude`, `longitude`, `postalCode`, `city` (as in BuyLits `seller-geo`). They are set at registration (validated and geocoded server-side) and changing them is an audited, rate-limited action, otherwise a seller could move the pin into a busy area.
+- **Seller reach radius** is a seller-level custom field (BuyLits uses `deliveryRadiusKm`), default 5 km, driven by entitlements. Paid tiers (for example 15 km, 50 km, national) come from the rate card. Radius is per seller, not per product. Because tiers are a small fixed set, the search can express them as one clause per tier.
 - **Promoted national reach** is product-level: a paid campaign makes one product nationally visible for a period.
-- **Buyer location** comes from, in order: a saved address, a pincode the buyer enters, or browser geolocation (explicit consent). It is held in the session or a cookie and is not stored unless the buyer saves an address. With no location, the marketplace shows nationally-reachable listings and prompts for a pincode. The pincode-to-coordinates dataset and its licence are an open gate.
+- **Buyer location** comes from, in order: a saved address, a pincode the buyer enters, or browser geolocation (explicit consent). It is held server-side in the session (set through a mutation that geocodes server-side and validates) and is not stored unless the buyer saves an address. With no location, the marketplace shows nationally-reachable listings and prompts for a pincode. The pincode-to-coordinates dataset, the geocoding provider and its usage terms are an open gate; BuyLits wraps the provider behind a strategy with a cache.
 
-#### 4.3 Implementation on Vendure: reach tokens in native search
+#### 4.3 Implementation on Vendure
 
-Because native search cannot filter by distance or seller (see table above), visibility is expressed as **private FacetValues** and filtered natively:
+Two ways to build the marketplace search. The shared rules come first.
 
-- A system Facet `reach` with `isPrivate: true`, owned by the platform. Values: `seller:<sellerId>` (one per seller, assigned to all that seller's products) and `national`.
-- A Shop query `marketplaceSearch(input, location)` resolves sellers whose circle contains the buyer (bounding-box prefilter, then haversine; PostGIS only if already available), then calls the **native** search with `facetValueFilters` = the buyer's own filters AND (`seller:<id>` for the reachable sellers OR `national`). Relevance, paging, totals and facet counts remain native.
-- Products get `national` automatically when their classification defaults to national, or while a paid campaign is active. A scheduled task removes expired tokens and the change is reindexed, so a campaign ends in search within one task interval (target 5 minutes). Product pages, direct links and the seller's own storefront are unaffected.
-- **Sellers must never set reach tokens.** They are written only by a system service under a platform context. The ADR-012 `ServiceListingPolicy` rejects any seller-supplied value of the `reach` Facet, and the seller Role has no permission to edit it. This is a privilege-escalation boundary, not a UX detail.
-- **Scale.** The reachable-seller list grows with the seller count. This design is for the launch range (thousands of sellers). A threshold is set; past it, move search to the official Elasticsearch plugin with a native geo query (to be verified at that time). The Shop query contract does not change.
+**Shared rules (both options).**
+- **Projection, not joins.** The search index holds only projected fields: seller operational status, marketplace hold flag, location point, reach tier, national-reach flag, promotion boost. Search never reads Seller or StockLocation tables. Projections update on events and trigger a **scoped** reindex of the affected products in the worker, not a full reindex (BuyLits `search-sync` pattern).
+- **Discovery is a hint, enforcement is authoritative.** Buyer coordinates in a search input only filter what is shown. Enforcement uses persisted server-side coordinates (order shipping address, else the session value) and never a request argument.
+- **Enforcement with Vendure extension points:** `OrderInterceptor` for add, adjust and remove of lines; an `OrderProcess` guard for the move to `ArrangingPayment` on the aggregate, per seller group (ADR-013 §5); and the seller-scoped shipping eligibility checker (ADR-011). One distance metric (straight line, factor 1.0 by default) in discovery and enforcement, so nothing is visible and then rejected.
+- **Sellers must never set reach fields.** They are written only by a system service under a platform context. `ServiceListingPolicy` (ADR-012) rejects any seller-supplied reach value, and seller Roles cannot edit the fields. A seller who could set them could grant themselves national visibility.
+- **Distance is computed once per search in the index** (a script field or sort), not per result in application code; BuyLits' per-result lookups are an N+1 to avoid.
 
-#### 4.4 Paid placements
+**Option A, recommended for the reach phase: Elasticsearch (community plugin) with a projection.**
+- `mapQuery`: filter on seller eligibility (active, not on hold) AND (national-reach flag OR one `geo_distance` clause per radius tier, each also requiring the product's seller tier to be at least that tier). No buyer location gives national-reach listings only.
+- `mapSort`: relevance by default, distance on request. Sponsored boost through `function_score` with a capped weight, so paid boost cannot fully override relevance (§4.4).
+- Gives rank boosting, distance sorting and scale. Costs: an Elasticsearch cluster to operate, a reindex pipeline, and a community-supported plugin whose API must be verified against the installed version. BuyLits is the proof that it runs; it was built on Vendure 3.5.x, and Saa9vi is on 3.8.2.
 
-Search ranking cannot be boosted natively (sort is name and price only). So "promoted in search" is a **separate sponsored slot**, not a rank change:
+**Option B, stopgap if Elasticsearch is not adopted: private Facet tokens on native search.**
+- A system Facet `reach` with `isPrivate: true` and values `seller:<sellerId>` and `national`. A Shop query `marketplaceSearch(input, location)` resolves reachable sellers (bounding box, then haversine) and calls the native search with `facetValueFilters` = the buyer's filters AND (`seller:<id>` for reachable sellers OR `national`). Private values are indexed, filterable and hidden from Shop facet lists (checked in core source).
+- No rank boost and no distance sort, so paid placement is slots only; the reachable-seller list grows with seller count (fine for launch scale). The Shop query contract is the same as Option A, so moving to A later does not change the storefront.
+
+**Recommendation:** adopt Option A when the reach phase starts, because sponsored ranking is a revenue line and BuyLits shows the pattern works; use Option B only to launch earlier. This is an open decision (Engineering / Operations), since it adds infrastructure.
+
+#### 4.4 Paid placements and campaigns
 
 | Placement | Behaviour |
 |---|---|
-| `SEARCH_SPONSORED` | N labelled "Sponsored" slots above or within results, matched to the search context (collection, term) and the buyer's reach |
+| `SEARCH_BOOST` | Option A: a capped `function_score` boost on the product's results. Option B: labelled sponsored slots in the results page instead, because native search cannot rank |
 | `COLLECTION_FEATURED` | Featured slot on a Collection page, optionally including descendant Collections |
 | `BANNER` | Home or collection banner with a creative (image, link), moderated before it goes live |
 
-- **Pricing v1:** fixed price per placement per time window from the rate card, with a capacity of slots per placement, bought prepaid as a platform Order. No auction and no pay-per-click in v1: those need click-fraud handling and billing in arrears.
-- **Reporting only:** impressions and clicks are recorded as append-only events and aggregated for the seller's report. Per-click pricing would be a later ADR.
-- **Rules:** paid placements are always labelled "Sponsored"; creatives and products pass moderation (ADR-007 queue); a suspended seller's campaigns pause; proration or refund of unused time is an open gate.
-- Paid reach tiers (radius or national for a seller or product) and placements are separate rate-card items; a seller can buy either.
+- **Lifecycle** (adopted from BuyLits): `DRAFT → PENDING_PAYMENT → ACTIVE ↔ PAUSED → EXPIRED` or `CANCELLED`, with renewal from `EXPIRED`. `PENDING_PAYMENT → ACTIVE` happens only from a verified `PaymentSettled`, never from a browser redirect.
+- **Pricing v1:** a fixed price per placement per time window from the rate card, with slot capacity where slots apply. Boost is a small set of **fixed levels** (for example three) mapped to capped weights set in Super Admin; sellers do not bid.
+- **Projection:** a campaign state change emits an event, a projection updates the product's boost and flags, and a scoped reindex follows. A scheduled expiry task runs at most every 10 minutes (BuyLits uses 10); a campaign therefore ends in search within that interval. Product pages, direct links and the seller's own storefront are unaffected.
+- **Reporting:** impressions and clicks as append-only events, aggregated for the seller's report.
+- **Rules:** always labelled "Sponsored"; creatives and products pass moderation (ADR-007 queue); a suspended seller's campaigns pause; proration or refund of unused time is an open gate.
+- **Later, separate ADR (C2):** budget, bid, CPC and CPM models. BuyLits needed a seller billing account with top-ups, a hold/release/debit ledger, pacing, attribution and analytics rollups for them. That requires a stored balance, so it waits for the Finance/Legal decision in principle 5.
 
 ### 5. Service D: hosting plans for branded storefronts
 
@@ -174,22 +208,27 @@ Sellers see their own statements, entitlements, campaigns and hosting in the sel
 
 1. **Foundation:** plugin, rate card, ledger, flags, Super Admin screens, platform-line handling in ADR-013.
 2. **A. BBB monthly:** rides on ADR-006 (cheapest; first real use of the entitlement path).
-3. **B. Per-order fee in shadow mode,** then invoicing once reconciled.
+3. **B. Per-order fee in `SHADOW` mode,** then `NETTED` (or `INVOICED`) once reconciled and approved by Finance/Legal.
 4. **D. Hosting:** after gate G-STORE and ADR-013 seller-host work.
-5. **C. Reach and ads:** largest. First the location fields, local reach and `marketplaceSearch` (it changes the marketplace's default behaviour, so it needs its own pilot), then paid reach tiers, then placements.
+5. **C. Reach and ads**, in steps because it changes the marketplace's default behaviour:
+   1. location fields, projection, `marketplaceSearch` (Option A or B), enforcement, pilot;
+   2. paid reach tiers;
+   3. campaigns with fixed boost levels and placements;
+   4. budget/bid/CPC models, only through a new ADR.
 
 ---
 
 ## Alternatives considered
 
-- **Vendure `Surcharge` for the per-order fee:** rejected, buyer-facing.
-- **Deduct the fee from the Razorpay Route transfer now:** deferred, changes the settlement model and needs Finance/Legal.
-- **Seller prepaid wallet:** rejected for v1, stored-value and regulatory exposure. Fixed-term purchases and arrears invoicing instead.
+- **`Surcharge` on a buyer-paid Order for the fee:** rejected, it changes the buyer's price. A negative `Surcharge` on the split seller Order is the netting mechanism instead.
+- **Fee netted from the seller's settlement:** now the recommended default mode (`NETTED`), pending Finance/Legal, because the Vendure multivendor example and BuyLits show it working natively and it avoids receivables. `INVOICED` stays as the fallback.
+- **Seller prepaid balance in v1:** rejected for now, stored-value and regulatory exposure. Fixed-term purchases and netting or invoicing instead. Needed later for budget/CPC.
 - **Post-filter search results by distance in application code:** rejected, breaks paging and totals.
-- **Rank boosting for ads:** rejected, native search cannot do it; sponsored slots instead.
-- **Auction or pay-per-click ads in v1:** deferred, needs click-fraud controls and arrears billing.
-- **Elasticsearch now:** deferred until volume requires it; the reach-token contract is designed so the swap does not change the Shop query.
-- **Local-radius default for every listing:** not recommended; see 4.1.
+- **Rank boosting in the default search plugin:** not possible; use sponsored slots there. With Elasticsearch a capped `function_score` boost is allowed (§4.3).
+- **Auction, bids or pay-per-click in v1:** deferred to a later ADR; needs a seller balance, pacing, fraud controls and attribution.
+- **Elasticsearch from day one for all search:** not required; it is recommended for the reach phase only, and Option B keeps the Shop contract identical so the switch is invisible to the storefront.
+- **Local-radius default for every listing, and zero results without buyer coordinates (the BuyLits behaviour):** not recommended for a mixed catalog; see 4.1.
+- **Nest interceptor keyed on GraphQL field names for enforcement (BuyLits):** rejected; `OrderInterceptor` plus an `OrderProcess` guard cover add and adjust and are documented extension points.
 - **Hosting fully free or charged for subdomains too:** open product choice; recommendation is free subdomain, paid custom domain.
 - **Separate billing code in each plugin:** rejected, duplication and cross-plugin writes.
 
@@ -201,7 +240,9 @@ Sellers see their own statements, entitlements, campaigns and hosting in the sel
 - A fifth plugin enters the target layout; ARCHITECTURE is amended once accepted.
 - The marketplace default changes from "show everything" to "show what is reachable", for location-bound listings. This needs a pilot and clear buyer prompts for location.
 - Sellers gain a statement, entitlements and campaign view; Super Admin gains the Portal revenue section.
-- New reach Facet and tokens must be excluded from seller edit paths (ADR-012 amendment).
+- Reach fields and tokens must be excluded from seller edit paths (ADR-012 amendment).
+- Option A adds Elasticsearch and a community plugin to the platform; Option B does not but cannot rank.
+- `NETTED` mode changes settlement from pure pass-through to pass-through minus a fixed fee.
 - Reach and ads depend on new geo data capture (seller and buyer) that has privacy implications.
 
 ---
@@ -211,17 +252,22 @@ Sellers see their own statements, entitlements, campaigns and hosting in the sel
 **Foundation**
 - Every service flag off: no accrual, no UI, no change in marketplace behaviour.
 - Ledger entries are append-only; duplicate `idempotencyKey` is a no-op; a retry never double-charges.
-- Entitlements are issued only after `PaymentSettled`, once per OrderLine.
+- Entitlements are issued only after `PaymentSettled`, by the fulfillment handler, once per OrderLine, and a repeated fulfillment creates no second entitlement.
 
 **Per-order fee**
 - A three-seller cart creates three seller Orders and exactly three entries, each at that seller's effective rate; the buyer's totals are unchanged.
 - Seller-storefront Orders create no entry.
 - An override changes only future entries; past entries keep their rate snapshot.
 - A failing fee job does not affect the placed Order; the nightly reconcile creates the missing entry once.
+- `NETTED`: the seller's payment equals the seller Order total after the fee; the aggregate total and the buyer's Payment are unchanged; a retry of the seller-payment step never deducts the fee twice.
+- `SHADOW`: no Surcharge and no invoice, ledger entries only.
 - Cancellation before fulfilment creates a `REVERSAL` per the chosen rule.
-- Overdue invoice moves marketplace listings to hold and nothing else.
+- `INVOICED`: an overdue invoice moves marketplace listings to hold and nothing else.
 
 **Reach**
+- Discovery and enforcement agree: every product shown to a buyer passes add-to-cart, and every rejected one was not shown (same metric, factor 1.0).
+- Enforcement uses persisted coordinates only; changing the search arguments never changes what can be bought.
+- `OrderInterceptor` rejects out-of-reach lines on both add and adjust.
 - A buyer 4 km away sees a 5 km-radius seller's product; at 6 km they do not; with a paid 15 km tier they do.
 - With no buyer location only national-reach listings and a location prompt appear.
 - Online and digital listings are visible at any distance under the default.
@@ -230,7 +276,8 @@ Sellers see their own statements, entitlements, campaigns and hosting in the sel
 - A campaign's `national` token disappears within one task interval after it ends.
 - A buyer outside the radius cannot check out a location-bound product reached by direct link; an online listing is unaffected.
 - A seller moving their pin triggers the audit record and rate limit.
-- The reach Facet never appears in Shop facet lists.
+- Option B: the reach Facet never appears in Shop facet lists. Option A: boost is capped and relevance still orders equal-boost results.
+- Campaign changes reindex only the affected products, and expiry lands within one task interval.
 - Sponsored slots are labelled, respect capacity, and pause for suspended sellers.
 
 **Hosting**
@@ -250,15 +297,17 @@ Sellers see their own statements, entitlements, campaigns and hosting in the sel
 | Gate | Owner |
 |---|---|
 | GST/tax treatment, SAC codes, invoice issuer and format for each service | Finance / Legal |
-| Whether fee netting from Route transfers is acceptable; whether any balance model is acceptable | Finance / Legal |
+| Whether fee netting from seller settlement is acceptable; whether any seller balance (needed for budget/CPC) is acceptable | Finance / Legal |
 | Sponsored-content disclosure wording and ad moderation rules | Legal / Product |
 | Buyer and seller location consent and retention (privacy law) | Legal |
 | Apply the local-radius default to online/digital listings or not (4.1) | Product |
 | Rate card: default per-order fee (₹5 proposed), BBB, reach tiers, placements, hosting | Product / Finance |
 | Fee reversal rule on cancellation/refund; non-payment thresholds | Product / Finance |
 | Platform-owned line handling in `OrderSellerStrategy` for portal purchases (ADR-013 §3) | Architecture |
-| Pincode-to-coordinates dataset and licence; geocoding provider | Engineering |
-| Seller count threshold at which search moves to Elasticsearch | Engineering |
+| Pincode-to-coordinates dataset and licence; geocoding provider and its usage terms | Engineering |
+| Adopt Elasticsearch (community plugin) for marketplace search in the reach phase, or launch on Option B; verify the plugin API against the installed version | Engineering / Operations |
+| Fee mode to run in production (`NETTED` recommended, `INVOICED` fallback) and fee refund rule | Finance / Product |
+| Failure and retry design of the seller-payment step in `afterSellerOrdersCreated` (ADR-013 §8) | Architecture / Engineering |
 | Slot capacities per placement; proration/refund of unused ad or plan time | Product |
 | Hosting: edge/certificate product, grace length, free-subdomain policy | Operations |
 | Acceptance of a fifth plugin (`PortalServicesPlugin`) | Architecture |

@@ -271,19 +271,19 @@ Do **not** implement per-product seller-token resolution on the marketplace stor
 `PortalServicesPlugin` with `PortalPrice`, `SellerPriceOverride`, append-only `SellerLedgerEntry` (unique `idempotencyKey`), `SellerInvoice`, `PortalEntitlement`; permissions `ManagePortalRevenue`/`ReadPortalRevenue`; Super Admin Dashboard section (ADR-007). Migrations via `npx vendure migrate` only. **Acceptance:** all flags off changes nothing; duplicate keys are no-ops.
 
 ### Task 7.2: Purchases and entitlements
-Platform-owned catalogue paid with the platform Razorpay merchant; entitlement issued once per OrderLine on `PaymentSettled`. Blocked until ADR-013 handles platform-owned lines.
+Platform-owned catalogue paid with the platform Razorpay merchant; entitlement issued by a `FulfillmentHandler` (units and validity days as arguments), once per OrderLine, auto-fulfilled on `PaymentSettled`. Blocked until ADR-013 handles platform-owned lines.
 
 ### Task 7.3: BBB monthly (ADR-014 §2)
 Extension-on-repurchase rule, renewal reminder, rate-card pricing. No auto-renewal.
 
 ### Task 7.4: Per-order seller fee (ADR-014 §3)
-Subscriber on `afterSellerOrdersCreated` that only enqueues a job; job writes the ledger entry; nightly reconcile; shadow mode first. Never use Vendure `Surcharge`; the hook must not throw.
+Fee mode setting `SHADOW | NETTED | INVOICED`, start in `SHADOW`. Ledger entry `ORDER_FEE:<sellerOrderId>` written idempotently by a job, with a nightly reconcile. `NETTED` (only after Finance/Legal approval): negative fixed `Surcharge` on the split seller Order inside `afterSellerOrdersCreated`, adjustments re-applied before the seller payment; the hook must be retryable and never deduct twice. Never add a `Surcharge` to a buyer-paid Order. `INVOICED`: monthly invoice, listing hold only.
 
 ### Task 7.5: Hosting plans (ADR-014 §5)
 `SellerHostBinding`, DNS TXT verification, generated host map, certificate allow-list callback, expiry and grace. Requires ADR-013 seller-host work and G-STORE.
 
 ### Task 7.6: Reach and ads (ADR-014 §4)
-`StockLocation` coordinate custom fields; private `reach` Facet and token maintenance; `marketplaceSearch`; seller-edit rejection in `ServiceListingPolicy`; checkout eligibility; then reach tiers and sponsored placements. Needs its own pilot.
+Do in steps. (1) `StockLocation` coordinate custom fields, projection of seller status/location/tier, `marketplaceSearch` (Elasticsearch community plugin if adopted, else private `reach` Facet tokens), seller-edit rejection in `ServiceListingPolicy`, enforcement via `OrderInterceptor` (add and adjust) plus an `OrderProcess` guard, using the same distance metric as discovery. (2) paid reach tiers. (3) campaigns with fixed capped boost levels and placements; lifecycle active only from a settled payment; scoped reindex. (4) budget/CPC only through a new ADR. Verify the Elasticsearch plugin API against the installed version first. Needs its own pilot.
 
 ## Reviewing AI output (checklist for you, per task)
 

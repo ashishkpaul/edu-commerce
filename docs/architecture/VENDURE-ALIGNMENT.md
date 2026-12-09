@@ -30,6 +30,7 @@ Purpose: say, for each part of Saa9vi, how it lands on Vendure at ground level, 
 | ADR-011 Physical goods | A + B + C | Native `manual-fulfillment`, stock, shipping checker (B). Classification matrix and readiness are ours | |
 | ADR-012 Seller categories | A + C | Native Facet/Collection channel assignment; taxonomy, rules and enforcement are ours | Rules are per category, enforced server-side |
 | ADR-013 Storefront/checkout | A + B + D | Marketplace checkout follows Vendure's multi-vendor pattern; host allow-list and fail-closed rules are policy | Payment design and §8 open |
+| ADR-014 Portal revenue services (proposed) | B + C + D | Seller-Order `Surcharge` netting, `OrderInterceptor`/`OrderProcess`, `FulfillmentHandler`, private Facets, community Elasticsearch plugin are Vendure mechanisms (B). Rate card, ledger, reach policy, campaigns, hosting plans are ours | Elasticsearch plugin API and netting acceptance are open gates; BuyLits is a study reference only |
 | ARCHITECTURE, flows, RUNBOOK, ROUTES, AI-GUIDE, testing | derived | Only as accurate as the ADRs above | RUNBOOK `DashboardPlugin` proxy detail not checked here |
 
 ## 3. Claims corrected in this audit
