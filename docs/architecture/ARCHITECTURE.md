@@ -158,6 +158,8 @@ Vendure Core
 
 **Implementation status of the target layout (7 Dec 2026):** only `SellerMarketplacePlugin` exists in full. `RazorpayCommercePlugin`, `BuyerEngagementPlugin` and `BigBlueButtonPlugin` are planned. Two further plugins live in the repository and are not part of the four-plugin target: `CustomerAvatarPlugin` (registered; also contains a same-named `MarketplaceChannelAssignmentStrategy` class that the plugin itself does not wire — a duplicate of the one in `seller-marketplace/checkout/`, to be removed or reconciled) and `MixedFulfillmentPlugin` (**not registered**; see ADR-011 §7).
 
+**Seller compliance and standards (proposed, ADR-015):** a platform-verified seller tax profile that gates what a seller may list, serviceable pin codes (a `PincodeRegion` reference table and per-seller service areas) as the local-reach model, and measured seller reliability (reason-coded cancellations, dispatch metrics). These live in `SellerMarketplacePlugin`; paid reach is sold through `PortalServicesPlugin` (ADR-014).
+
 **Optional portal revenue (proposed, ADR-014):** BBB monthly capacity, a seller-borne per-order marketplace fee, paid reach and sponsored placements, and hosting plans for branded storefronts. All are off by default, charged to sellers only, recorded in one append-only ledger, and administered from a Super Admin Dashboard section. Adding `PortalServicesPlugin` amends the four-plugin target once ADR-014 is accepted.
 
 **Ownership rules:**
@@ -419,7 +421,7 @@ Status: `Planned → Implemented → Tested → Production`
 1. This document is the canonical architecture
 2. Material changes require ADR before implementation
 3. Do not reopen accepted decisions without superseding ADR
-4. ADRs are numbered sequentially from ADR-001 (renumbered 2026-12-04; the old DRAFT set and the external ADR-058 reference were removed). Next available: ADR-014
+4. ADRs are numbered sequentially from ADR-001 (renumbered 2026-12-04; the old DRAFT set and the external ADR-058 reference were removed). Next available: ADR-016
 5. `ARCH-xxx` identifiers are invariants **inside this document**, not separate files. ADR text cites them; they are not independently versioned
 
 ---
