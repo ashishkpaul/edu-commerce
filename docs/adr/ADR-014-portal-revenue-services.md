@@ -5,6 +5,7 @@
 **Owners:** Product / Finance / Architecture / Operations  
 **Releases:** 1.1+ (see Release plan)  
 **Reference (study only):** BuyLits (`ashishkpaul/buylits`), not a dependency  
+**Amended by:** [ADR-015](ADR-015-seller-compliance-and-operational-standards.md) §3 — local reach is by **serviceable pin codes**, not a radius. Where this ADR says radius, coordinates, geocoding or distance, ADR-015 §3 governs  
 **Related:** ADR-002 (zero commission), ADR-005/006 (BBB), ADR-007 (Dashboard), ADR-011 (physical goods), ADR-012 (taxonomy), ADR-013 (storefronts and checkout)
 
 ---
@@ -15,10 +16,10 @@ ADR-002 keeps registration, listing and seller-to-buyer sales free of percentage
 
 1. BBB room capacity on a monthly basis.
 2. A fixed per-order marketplace fee, charged to the **seller**, never to the buyer.
-3. Paid visibility: by default a product is visible only to buyers within 5 km of the seller's stock location; sellers pay to reach wider audiences and to be promoted in search, featured collections and banners.
+3. Paid visibility: by default a location-bound product is visible only to buyers in the seller's serviceable area (originally proposed as a 5 km radius around the stock location; replaced by serviceable pin codes, see ADR-015 §3); sellers pay to reach wider audiences and to be promoted in search, featured collections and banners.
 4. Paid hosting plans for a seller-branded storefront on the seller's own domain.
 
-The platform has no delivery system, so a seller can only serve buyers they can reach themselves; the 5 km default reflects that.
+The platform has no delivery system, so a seller can only serve buyers they can reach themselves; the default local area reflects that.
 
 ### Reference implementation studied: BuyLits
 
@@ -27,12 +28,12 @@ The platform has no delivery system, so a seller can only serve buyers they can 
 | BuyLits practice | Adopted here? |
 |---|---|
 | Elasticsearch reads only **projected** fields (seller status, geo point, promotion boost on Product/variant custom fields); it never queries Seller or StockLocation tables at search time | **Yes**, as the rule for any search index (§4.3) |
-| Geo point of the seller's `StockLocation`, buyer `customerLat/customerLon` on the search input, `geo_distance` filter in `mapQuery`, `mapSort` by distance, `function_score` for promotion ranking | **Yes** (option A, §4.3), with changes below |
-| Buyer coordinates in the search input are a *visibility hint*; enforcement uses server-side persisted coordinates (shipping address, then session) | **Yes**, mandatory |
-| `StockLocation` custom fields `latitude`, `longitude`, `postalCode`, `city`; per-seller radius override as a Seller custom field | **Yes** |
+| Geo point of the seller's `StockLocation`, buyer `customerLat/customerLon` on the search input, `geo_distance` filter in `mapQuery`, `mapSort` by distance, `function_score` for promotion ranking | **Partly.** `mapQuery` and `function_score` yes (option A, §4.3); the geo point and distance sort **no**, replaced by pin-code matching (ADR-015 §3) |
+| Buyer location in the search input is a *visibility hint*; enforcement uses server-side persisted location (shipping address, then session) | **Yes**, mandatory, using the buyer's pincode |
+| `StockLocation` custom fields `latitude`, `longitude`, `postalCode`, `city`; per-seller radius override as a Seller custom field | **No** (ADR-015 §3): a `PincodeRegion` table and a `SellerServiceArea` table instead; no coordinates collected |
 | No buyer coordinates returns no results | **No**. Right for a pure local-goods marketplace, wrong for a mixed catalog with online services; we return national-reach listings and prompt for a location |
 | Radius enforced by a Nest interceptor matching GraphQL field names `addItemToOrder` and `transitionOrderToState` | **No**. Use Vendure's `OrderInterceptor` and an `OrderProcess` guard (§4.3); the field-name interceptor does not cover `adjustOrderLine` |
-| A circuity factor (1.4) applied at enforcement but not in the ES filter, so a product can be visible and then rejected at add-to-cart | **No**. One metric for both (straight-line, factor 1.0 by default) |
+| A circuity factor (1.4) applied at enforcement but not in the ES filter, so a product can be visible and then rejected at add-to-cart | **No**. One function for both discovery and checkout, `isServiceable` (ADR-015 §3.4); there is no distance to disagree about |
 | Campaign state machine `DRAFT → PENDING_PAYMENT → ACTIVE ↔ PAUSED → EXPIRED/CANCELLED`, campaign changes projected to Product fields and reindexed in scope by a worker job, expiry cron every 10 minutes | **Yes** (§4.4) |
 | Bid and quality weighted ranking, CPC/CPM/budget billing, double-entry ad ledger with INTENT/HOLD/DEBIT/RELEASE entries, seller top-up accounts, attribution | **Later, separately** (§4.4): needs a stored balance |
 | Marketplace fee as a **negative `Surcharge` on the split seller Order** in `afterSellerOrdersCreated`, then the seller's connected payment for the reduced total, plus payout records and a refund listener | **Yes** as the netting option (§3), fixed amount instead of a percentage |
@@ -48,7 +49,7 @@ The platform has no delivery system, so a seller can only serve buyers they can 
 | The default search strategy is chosen by database type and is not a public configuration point | `search-strategy/*`, `default-search-plugin.ts` | We cannot swap in a geo-aware strategy inside the default plugin |
 | `ElasticsearchPlugin` is no longer in the Vendure monorepo: it is the **community** package `@vendure-community/elasticsearch-plugin` (`vendurehq/community-plugins`), and implements the same Shop `search` schema as the default plugin | `docs/guides/core-concepts/search` | Option A in §4.3 depends on a community-supported plugin; its extension points (`mapQuery`, `mapSort`, `scriptFields`, custom variant mappings) are observed in BuyLits, not verified in its source here |
 | Private Facet values are indexed in `facetValueIds`, are usable in `facetValueFilters`, and are hidden from the Shop API facet list (`isPrivate` filtered in the search resolver) | `indexer.controller.ts`, `fulltext-search.resolver.ts` | A private "reach" Facet can carry visibility tokens through the **native** search, keeping relevance, paging and counts |
-| `StockLocation` is ChannelAware, has `name`, `description` and supports custom fields; it has no coordinates | `stock-location.entity.ts` | Latitude, longitude and pincode are added as custom fields; the repository has no geo code today |
+| `StockLocation` is ChannelAware, has `name`, `description` and supports custom fields; it has no coordinates | `stock-location.entity.ts` | Not needed under the pin-code model (ADR-015 §3); the ship-from pincode is already a Seller custom field (ADR-011 §5) |
 | `ShippingEligibilityChecker.check(ctx, order, args, method)` can read the order's shipping address | `shipping-eligibility-checker.ts` | Purchase eligibility for location-bound listings can be enforced at checkout |
 | Orders may hold several Payments; Dashboard has `routes`, `navSections`, `pageBlocks`, `dataTables`, `detailForms`, `widgets`, `alerts` | `order.service.ts`, `extension-api-types.ts` | Super Admin controls are Dashboard extensions (ADR-007) |
 
@@ -115,41 +116,39 @@ This is the existing `BbbRoomGrant` of ADR-006 (30-day term, paid platform Order
 
 ### 4. Service C: reach and advertising
 
-#### 4.1 Recommendation on the 5 km default
+#### 4.1 Where local reach applies
 
-The 5 km rule is right for what it protects (a seller serving buyers they can reach) but wrong if applied to everything:
+> **Amended by ADR-015 §3.** The original 5 km radius is replaced by serviceable pin codes. The rules below keep their intent; the mechanism is in ADR-015.
 
-- **Apply the local-radius default to location-bound listings only**: `PHYSICAL_GOODS` and in-person services. Online, live-online and digital listings, which are the core Saa9vi offering for coaching sellers, default to **national reach**. Otherwise an online course would be invisible beyond 5 km and paid reach would become a tax on the core product.
-- The default per classification is a Super Admin setting (`LOCAL_RADIUS` or `NATIONAL`). If you want every listing local, set it so; the mechanism below supports either.
-- **Discovery and purchase must agree.** Without delivery, a buyer outside a seller's reach who arrives by direct link must not be able to buy goods the seller cannot deliver. For location-bound listings the checkout eligibility check (ADR-011 shipping checker) requires the delivery address to be within the seller's current reach radius. Online and digital listings have no such restriction.
-- **Own storefronts are unaffected.** On a seller's own host (ADR-013 §6) every buyer who arrives sees that seller's products. Reach rules apply to marketplace discovery only.
+A local default is right for what it protects (a seller serving buyers they can reach) but wrong if applied to everything:
+
+- **Apply the local default to location-bound listings only**: `PHYSICAL_GOODS` and in-person services. Online, live-online and digital listings, which are the core Saa9vi offering for coaching sellers, default to **national reach**. Otherwise an online course would be invisible outside a few pin codes and paid reach would become a tax on the core product.
+- The default per classification is a Super Admin setting (`LOCAL_SERVICE_AREA` or `NATIONAL`). If you want every listing local, set it so; the mechanism supports either.
+- **Discovery and purchase must agree.** Without delivery, a buyer outside a seller's service area who arrives by direct link must not be able to buy goods the seller cannot deliver. The same `isServiceable` function backs search and checkout (ADR-015 §3.4). Online and digital listings have no such restriction.
+- **Own storefronts are unaffected.** On a seller's own host (ADR-013 §6) every buyer who arrives sees that seller's products; delivery limits there are the seller's own shipping methods (ADR-011). Reach rules apply to marketplace discovery only.
 
 #### 4.2 Model
 
-- **Seller location** is the seller's `StockLocation` coordinates: new custom fields `latitude`, `longitude`, `postalCode`, `city` (as in BuyLits `seller-geo`). They are set at registration (validated and geocoded server-side) and changing them is an audited, rate-limited action, otherwise a seller could move the pin into a busy area.
-- **Seller reach radius** is a seller-level custom field (BuyLits uses `deliveryRadiusKm`), default 5 km, driven by entitlements. Paid tiers (for example 15 km, 50 km, national) come from the rate card. Radius is per seller, not per product. Because tiers are a small fixed set, the search can express them as one clause per tier.
-- **Promoted national reach** is product-level: a paid campaign makes one product nationally visible for a period.
-- **Buyer location** comes from, in order: a saved address, a pincode the buyer enters, or browser geolocation (explicit consent). It is held server-side in the session (set through a mutation that geocodes server-side and validates) and is not stored unless the buyer saves an address. With no location, the marketplace shows nationally-reachable listings and prompts for a pincode. The pincode-to-coordinates dataset, the geocoding provider and its usage terms are an open gate; BuyLits wraps the provider behind a strategy with a cache.
+Defined in ADR-015 §3. In summary: the free local area is the seller's ship-from pincode plus a small number of pin codes the seller chooses (`SellerServiceArea`); paid reach, sold through this ADR's rate card and entitlements, is extra-pincode packs, then district, state or national scope; a promoted product can be made nationally visible for a period through a campaign (§4.4). The buyer's location is a validated pincode held server-side; no coordinates or geocoding are used.
 
 #### 4.3 Implementation on Vendure
 
 Two ways to build the marketplace search. The shared rules come first.
 
 **Shared rules (both options).**
-- **Projection, not joins.** The search index holds only projected fields: seller operational status, marketplace hold flag, location point, reach tier, national-reach flag, promotion boost. Search never reads Seller or StockLocation tables. Projections update on events and trigger a **scoped** reindex of the affected products in the worker, not a full reindex (BuyLits `search-sync` pattern).
-- **Discovery is a hint, enforcement is authoritative.** Buyer coordinates in a search input only filter what is shown. Enforcement uses persisted server-side coordinates (order shipping address, else the session value) and never a request argument.
-- **Enforcement with Vendure extension points:** `OrderInterceptor` for add, adjust and remove of lines; an `OrderProcess` guard for the move to `ArrangingPayment` on the aggregate, per seller group (ADR-013 §5); and the seller-scoped shipping eligibility checker (ADR-011). One distance metric (straight line, factor 1.0 by default) in discovery and enforcement, so nothing is visible and then rejected.
-- **Sellers must never set reach fields.** They are written only by a system service under a platform context. `ServiceListingPolicy` (ADR-012) rejects any seller-supplied reach value, and seller Roles cannot edit the fields. A seller who could set them could grant themselves national visibility.
-- **Distance is computed once per search in the index** (a script field or sort), not per result in application code; BuyLits' per-result lookups are an N+1 to avoid.
+- **Projection, not joins.** The search index holds only projected fields: seller operational status, marketplace hold flag, service pin codes, district and state scope codes, national-reach flag, promotion boost. Search never reads Seller or service-area tables at query time. Projections update on events and trigger a **scoped** reindex of the affected products in the worker, not a full reindex (BuyLits `search-sync` pattern).
+- **Discovery is a hint, enforcement is authoritative.** A buyer location in a search input only filters what is shown. Enforcement uses the persisted pincode (order shipping address, else the session value) and never a request argument.
+- **Enforcement with Vendure extension points:** `OrderInterceptor` for add, adjust and remove of lines; an `OrderProcess` guard for the move to `ArrangingPayment` on the aggregate, per seller group (ADR-013 §5); and the seller-scoped shipping eligibility checker (ADR-011). All call the same `isServiceable` function as discovery (ADR-015 §3.4).
+- **Sellers must never set reach data.** Service-area rows beyond the free allowance, scopes and entitlements are written only by a system service under a platform context. `ServiceListingPolicy` (ADR-012) rejects any seller-supplied reach value, and seller Roles cannot edit them. A seller who could would grant themselves national visibility.
 
 **Option A, recommended for the reach phase: Elasticsearch (community plugin) with a projection.**
-- `mapQuery`: filter on seller eligibility (active, not on hold) AND (national-reach flag OR one `geo_distance` clause per radius tier, each also requiring the product's seller tier to be at least that tier). No buyer location gives national-reach listings only.
-- `mapSort`: relevance by default, distance on request. Sponsored boost through `function_score` with a capped weight, so paid boost cannot fully override relevance (§4.4).
-- Gives rank boosting, distance sorting and scale. Costs: an Elasticsearch cluster to operate, a reindex pipeline, and a community-supported plugin whose API must be verified against the installed version. BuyLits is the proof that it runs; it was built on Vendure 3.5.x, and Saa9vi is on 3.8.2.
+- `mapQuery`: filter on seller eligibility (active, not on hold) AND (national-reach flag OR `servicePincodes` contains the buyer pincode OR the seller's district or state scope contains the buyer's district or state). No buyer pincode gives national-reach listings only.
+- `mapSort`: relevance by default, with an optional boost for the buyer's own pincode. Sponsored boost through `function_score` with a capped weight, so paid boost cannot fully override relevance (§4.4).
+- Gives rank boosting and scale. Costs: an Elasticsearch cluster to operate, a reindex pipeline, and a community-supported plugin whose API must be verified against the installed version. BuyLits is the proof that it runs; it was built on Vendure 3.5.x, and Saa9vi is on 3.8.2.
 
 **Option B, stopgap if Elasticsearch is not adopted: private Facet tokens on native search.**
-- A system Facet `reach` with `isPrivate: true` and values `seller:<sellerId>` and `national`. A Shop query `marketplaceSearch(input, location)` resolves reachable sellers (bounding box, then haversine) and calls the native search with `facetValueFilters` = the buyer's filters AND (`seller:<id>` for reachable sellers OR `national`). Private values are indexed, filterable and hidden from Shop facet lists (checked in core source).
-- No rank boost and no distance sort, so paid placement is slots only; the reachable-seller list grows with seller count (fine for launch scale). The Shop query contract is the same as Option A, so moving to A later does not change the storefront.
+- A system Facet `reach` with `isPrivate: true` and values `seller:<sellerId>` and `national`. A Shop query `marketplaceSearch(input)` takes the buyer pincode from the session, resolves the sellers whose service area or scope covers it with one indexed lookup, and calls the native search with `facetValueFilters` = the buyer's filters AND (`seller:<id>` for those sellers OR `national`). Private values are indexed, filterable and hidden from Shop facet lists (checked in core source).
+- No rank boost, so paid placement is slots only; the reachable-seller list grows with seller count (fine for launch scale). The Shop query contract is the same as Option A, so moving to A later does not change the storefront.
 
 **Recommendation:** adopt Option A when the reach phase starts, because sponsored ranking is a revenue line and BuyLits shows the pattern works; use Option B only to launch earlier. This is an open decision (Engineering / Operations), since it adds infrastructure.
 
@@ -197,7 +196,7 @@ A "Portal revenue" Dashboard section, behind new permissions `ManagePortalRevenu
 | Services | Per-service on/off flags, defaults |
 | Rate card | Prices and plans, effective dates |
 | Seller rates | Per-seller overrides with history and reason; also shown as a `pageBlock` on the Seller detail page |
-| Reach and ads | Default reach per classification, radius tiers, slot capacity, campaign calendar, moderation queue |
+| Reach and ads | Default reach per classification, free pin-code allowance, pincode packs and scopes, slot capacity, campaign calendar, moderation queue |
 | Hosting | Bindings, DNS and TLS status, grace, force-disable |
 | Statements | Invoices, payment status, listing-hold actions |
 | Ledger | Read-only explorer with filters, export, manual adjustment with reason |
@@ -223,11 +222,12 @@ Sellers see their own statements, entitlements, campaigns and hosting in the sel
 - **`Surcharge` on a buyer-paid Order for the fee:** rejected, it changes the buyer's price. A negative `Surcharge` on the split seller Order is the netting mechanism instead.
 - **Fee netted from the seller's settlement:** now the recommended default mode (`NETTED`), pending Finance/Legal, because the Vendure multivendor example and BuyLits show it working natively and it avoids receivables. `INVOICED` stays as the fallback.
 - **Seller prepaid balance in v1:** rejected for now, stored-value and regulatory exposure. Fixed-term purchases and netting or invoicing instead. Needed later for budget/CPC.
-- **Post-filter search results by distance in application code:** rejected, breaks paging and totals.
+- **Post-filter search results by location in application code:** rejected, breaks paging and totals.
+- **Radius around the stock location (the first version of this ADR):** replaced by serviceable pin codes (ADR-015 §3); it needed coordinates, a geocoding provider and a distance rule shared by two code paths.
 - **Rank boosting in the default search plugin:** not possible; use sponsored slots there. With Elasticsearch a capped `function_score` boost is allowed (§4.3).
 - **Auction, bids or pay-per-click in v1:** deferred to a later ADR; needs a seller balance, pacing, fraud controls and attribution.
 - **Elasticsearch from day one for all search:** not required; it is recommended for the reach phase only, and Option B keeps the Shop contract identical so the switch is invisible to the storefront.
-- **Local-radius default for every listing, and zero results without buyer coordinates (the BuyLits behaviour):** not recommended for a mixed catalog; see 4.1.
+- **Local default for every listing, and zero results without a buyer location (the BuyLits behaviour):** not recommended for a mixed catalog; see 4.1.
 - **Nest interceptor keyed on GraphQL field names for enforcement (BuyLits):** rejected; `OrderInterceptor` plus an `OrderProcess` guard cover add and adjust and are documented extension points.
 - **Hosting fully free or charged for subdomains too:** open product choice; recommendation is free subdomain, paid custom domain.
 - **Separate billing code in each plugin:** rejected, duplication and cross-plugin writes.
@@ -265,17 +265,17 @@ Sellers see their own statements, entitlements, campaigns and hosting in the sel
 - `INVOICED`: an overdue invoice moves marketplace listings to hold and nothing else.
 
 **Reach**
-- Discovery and enforcement agree: every product shown to a buyer passes add-to-cart, and every rejected one was not shown (same metric, factor 1.0).
-- Enforcement uses persisted coordinates only; changing the search arguments never changes what can be bought.
+- Discovery and enforcement agree: every product shown to a buyer passes add-to-cart, and every rejected one was not shown (same `isServiceable` function; ADR-015 validation).
+- Enforcement uses the persisted pincode only; changing the search arguments never changes what can be bought.
 - `OrderInterceptor` rejects out-of-reach lines on both add and adjust.
-- A buyer 4 km away sees a 5 km-radius seller's product; at 6 km they do not; with a paid 15 km tier they do.
+- A buyer in a seller's service pin code sees the product; in another pin code they do not; with a purchased pack or scope covering it they do.
 - With no buyer location only national-reach listings and a location prompt appear.
-- Online and digital listings are visible at any distance under the default.
+- Online and digital listings are visible in any pin code under the default.
 - Paging and totals are correct with reach filtering applied.
 - A seller cannot attach, edit or remove a `reach` Facet value by any API; policy rejects it.
 - A campaign's `national` token disappears within one task interval after it ends.
-- A buyer outside the radius cannot check out a location-bound product reached by direct link; an online listing is unaffected.
-- A seller moving their pin triggers the audit record and rate limit.
+- A buyer whose shipping-address pincode is outside the seller's service area cannot check out a location-bound product reached by direct link; an online listing is unaffected.
+- Changing the service area triggers the audit record and rate limit (ADR-015 §3.2).
 - Option B: the reach Facet never appears in Shop facet lists. Option A: boost is capped and relevance still orders equal-boost results.
 - Campaign changes reindex only the affected products, and expiry lands within one task interval.
 - Sponsored slots are labelled, respect capacity, and pause for suspended sellers.
@@ -300,11 +300,11 @@ Sellers see their own statements, entitlements, campaigns and hosting in the sel
 | Whether fee netting from seller settlement is acceptable; whether any seller balance (needed for budget/CPC) is acceptable | Finance / Legal |
 | Sponsored-content disclosure wording and ad moderation rules | Legal / Product |
 | Buyer and seller location consent and retention (privacy law) | Legal |
-| Apply the local-radius default to online/digital listings or not (4.1) | Product |
+| Apply the local service-area default to online/digital listings or not (4.1) | Product |
 | Rate card: default per-order fee (₹5 proposed), BBB, reach tiers, placements, hosting | Product / Finance |
 | Fee reversal rule on cancellation/refund; non-payment thresholds | Product / Finance |
 | Platform-owned line handling in `OrderSellerStrategy` for portal purchases (ADR-013 §3) | Architecture |
-| Pincode-to-coordinates dataset and licence; geocoding provider and its usage terms | Engineering |
+| Pin-code reference dataset, licence and refresh (ADR-015); no geocoding provider is needed | Engineering |
 | Adopt Elasticsearch (community plugin) for marketplace search in the reach phase, or launch on Option B; verify the plugin API against the installed version | Engineering / Operations |
 | Fee mode to run in production (`NETTED` recommended, `INVOICED` fallback) and fee refund rule | Finance / Product |
 | Failure and retry design of the seller-payment step in `afterSellerOrdersCreated` (ADR-013 §8) | Architecture / Engineering |
