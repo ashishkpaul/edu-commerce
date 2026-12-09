@@ -11,7 +11,7 @@ Grounded in [Vendure's AI-assisted development guide](https://docs.vendure.io/cu
 Core Phase 2 seller onboarding (`ADR-008`) and production hardening (`Phase 3` code controls) are **implemented and verified**:
 - **Implemented:** `SellerApplication` + partial unique active email index (`1796500000000-seller-application-hardening.ts`), `startSellerApplication` / `verifySellerApplicationOtp` / `resendSellerApplicationOtp` / `sellerApplicationStatus`, encrypted OTP emails (`SellerApplicationOtpHandler` + `SellerApplicationOtpEvent`), single-transaction `SellerProvisioningService.provisionFromApplication()`, storefront flow (`apps/storefront/src/features/seller-registration/` at `/[locale]/become-a-seller`, `/[locale]/verify-otp`, `/[locale]/seller-welcome`), hourly `applicationExpiryScheduledTask`, `HardenPlugin` + strict prod startup guard in `vendure-config.ts`, `SellerProvisionedHandler`, `LoginAttemptSecuritySubscriber`, and `36` passing unit/security tests.
 - **Security refinements over original task templates:** password is collected at `verifySellerApplicationOtp` (not `startSellerApplication`) to prevent pre-hijack and validate via `DefaultPasswordValidationStrategy`; public status/verify/resend mutations authenticate via an opaque 256-bit `publicToken` stored in an `httpOnly` cookie instead of numeric `applicationId`; failed OTP attempts persist outside `@Transaction()` rollback via `rawConnection.transaction`; legacy `registerMarketplaceSeller`/`verifySellerEmailToken` are disabled by default (`enableLegacySellerRegistration: false`).
-- **Proposed, not started:** ADR-012 seller categories (Phase 4), ADR-011 physical goods (Phase 5), ADR-013 storefront deployment (Phase 6) and ADR-014 optional portal revenue services (Phase 7). ADR-013 is Accepted as a direction (marketplace cart/checkout through `OrderSellerStrategy`, optional seller storefronts) but its marketplace payment design is an open gate; ADR-011 and ADR-012 are still Proposed and do not authorise coding. Phase 6 is a prerequisite for Phase 5.
+- **Proposed, not started:** ADR-012 seller categories (Phase 4), ADR-011 physical goods (Phase 5), ADR-013 storefront deployment (Phase 6), ADR-014 optional portal revenue services (Phase 7) and ADR-015 seller compliance and operational standards (Phase 8). ADR-013 is Accepted as a direction (marketplace cart/checkout through `OrderSellerStrategy`, optional seller storefronts) but its marketplace payment design is an open gate; ADR-011 and ADR-012 are still Proposed and do not authorise coding. Phase 6 is a prerequisite for Phase 5.
 - **Remaining:** Free trial BBB room provisioning inside `provisionFromApplication` (with `BigBlueButtonPlugin`), superadmin `deleteSeller` + UI quota controls (`Task 2.7`), `AdminSocialAuthPlugin` (`Task 2.9`), final deletion of retired `SellerReviewRequiredHandler` (`Task 2.6`), and Cloudflare WAF deployment (`Task 3.3`).
 
 ---
@@ -282,8 +282,27 @@ Fee mode setting `SHADOW | NETTED | INVOICED`, start in `SHADOW`. Ledger entry `
 ### Task 7.5: Hosting plans (ADR-014 §5)
 `SellerHostBinding`, DNS TXT verification, generated host map, certificate allow-list callback, expiry and grace. Requires ADR-013 seller-host work and G-STORE.
 
-### Task 7.6: Reach and ads (ADR-014 §4)
-Do in steps. (1) `StockLocation` coordinate custom fields, projection of seller status/location/tier, `marketplaceSearch` (Elasticsearch community plugin if adopted, else private `reach` Facet tokens), seller-edit rejection in `ServiceListingPolicy`, enforcement via `OrderInterceptor` (add and adjust) plus an `OrderProcess` guard, using the same distance metric as discovery. (2) paid reach tiers. (3) campaigns with fixed capped boost levels and placements; lifecycle active only from a settled payment; scoped reindex. (4) budget/CPC only through a new ADR. Verify the Elasticsearch plugin API against the installed version first. Needs its own pilot.
+### Task 7.6: Reach and ads (ADR-014 §4, amended by ADR-015 §3)
+Depends on Phase 8 tasks 8.1 and 8.3 (pin-code data and service areas). In steps: (1) `marketplaceSearch` (Elasticsearch community plugin if adopted, else private `reach` Facet tokens) using `isServiceable`; seller-edit rejection in `ServiceListingPolicy`; enforcement via `OrderInterceptor` (add and adjust) plus an `OrderProcess` guard; (2) paid reach as extra-pincode packs and district/state/national scopes; (3) campaigns with fixed capped boost levels and placements, active only from a settled payment, scoped reindex; (4) budget/CPC only through a new ADR. No coordinates or geocoding. Verify the Elasticsearch plugin API against the installed version first. Needs its own pilot.
+
+## Phase 8 — Seller compliance and operational standards (ADR-015) — only after ADR-015 is Accepted
+
+> Everything ships in shadow or warn-only mode first. Tax rules, invoicing and thresholds are Finance/Legal/Product decisions: do not hard-code numbers. Migrations via `npx vendure migrate` only.
+
+### Task 8.1: Pin-code reference data
+`PincodeRegion` entity and an admin import job; ship-from pincode validation against it. **Acceptance:** unknown pincodes rejected; sellers cannot write the table.
+
+### Task 8.2: Seller tax profile
+`SellerTaxProfile` (PAN/GSTIN encrypted, masked, never logged), declaration mutation, Super Admin review queue (ADR-007), permissions `ManageSellerCompliance`/`ReadSellerCompliance`; extend `SellerReadinessPolicy.canListPhysicalGoods`; exempt marker on `TaxCategory`; `ServiceListingPolicy` rules by status. Warn-only first. **Acceptance:** sellers cannot write status or verification fields.
+
+### Task 8.3: Service areas and `isServiceable`
+`SellerServiceArea`, free allowance and entitlement-driven scopes, audited and rate-limited changes, deterministic reduction on entitlement expiry; one `isServiceable` function used by search, `OrderInterceptor`, the `ArrangingPayment` guard and the shipping checker. **Acceptance:** discovery/checkout parity property test.
+
+### Task 8.4: Reliability events and metrics
+`SellerOrderEvent`, reason-coded seller-cancel mutation plus `OrderProcess` guard, nightly `ScheduledTask` snapshots, reminders, bulk stock update and pause-listing in the seller Dashboard, "Seller standards" screen. Shadow mode only.
+
+### Task 8.5: Enforcement switch-on
+Enable tax rules and the consequence ladder only after the shadow review is signed off by Product/Legal.
 
 ## Reviewing AI output (checklist for you, per task)
 
@@ -317,3 +336,5 @@ Do in steps. (1) `StockLocation` coordinate custom fields, projection of seller 
 | 4.1–4.5 | ADR-012, ADR-008 §5, flow doc (category assignment), RUNBOOK |
 | 5.1–5.5 | ADR-011, ADR-003, ADR-004, ARCHITECTURE §5 |
 | 6.1–6.6 | ADR-013, ARCHITECTURE §5 (Storefront topology), ROUTES, RUNBOOK |
+| 7.1–7.6 | ADR-014 (7.6 with ADR-015 §3) |
+| 8.1–8.5 | ADR-015, ADR-011 §5, §6, §9, ADR-012 |

@@ -94,7 +94,7 @@ Shipping has two distinct layers that must not be conflated:
 ### 6. Tax
 
 - Use Vendure TaxCategory/TaxRate/Zone. These are **global** (not ChannelAware): the platform defines Indian GST categories and rates; sellers only *select* a category on the variant. Seller-owner Role keeps `ReadTaxCategory`, `ReadZone`, `ReadCountry` and gets no write access.
-- GSTIN capture, GST invoicing and seller-of-record display obligations are **Legal/Finance gates** (not decided here).
+- GSTIN capture is modelled in [ADR-015](ADR-015-seller-compliance-and-operational-standards.md) §1 (a verified seller tax profile that gates physical listings). GST invoicing and seller-of-record display obligations remain **Legal/Finance gates** (not decided here).
 
 ### 7. Fulfillment
 
@@ -126,7 +126,7 @@ Shipping has two distinct layers that must not be conflated:
 
 ### 9. Seller readiness
 
-`SellerReadinessPolicy` gains `canListPhysicalGoods`, true only when all hold: `canAcceptPrepaidPayments`; seller `status = ACTIVE`; a StockLocation exists in the Channel; `shipFromPostalCode` set; `shippingConfiguredAt` set; the seller's categories (ADR-012) allow `PHYSICAL_GOODS`.
+`SellerReadinessPolicy` gains `canListPhysicalGoods`, true only when all hold: `canAcceptPrepaidPayments`; seller `status = ACTIVE`; a StockLocation exists in the Channel; `shipFromPostalCode` set; `shippingConfiguredAt` set; the seller's categories (ADR-012) allow `PHYSICAL_GOODS`; and, once ADR-015 is accepted, the seller's tax profile is verified and permits the listing (ADR-015 §1–2).
 
 ---
 
