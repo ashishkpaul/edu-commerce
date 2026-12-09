@@ -145,14 +145,20 @@ Vendure Core
        │     prepaid-completion reviews
        │     postpaid buyer-confirmed reviews and moderation
        │
-       └── BigBlueButtonPlugin
+       ├── BigBlueButtonPlugin
              free room (1:1)
              persistent rooms, grants, room types
              sessions, meetings, moderators, attendees
              servers/pools, attendance, recordings, room assets
+       │
+       └── PortalServicesPlugin   (proposed, ADR-014)
+             rate card, per-seller overrides, append-only ledger, invoices
+             entitlements for BBB capacity, reach/ads, hosting plans
 ```
 
 **Implementation status of the target layout (7 Dec 2026):** only `SellerMarketplacePlugin` exists in full. `RazorpayCommercePlugin`, `BuyerEngagementPlugin` and `BigBlueButtonPlugin` are planned. Two further plugins live in the repository and are not part of the four-plugin target: `CustomerAvatarPlugin` (registered; also contains a same-named `MarketplaceChannelAssignmentStrategy` class that the plugin itself does not wire — a duplicate of the one in `seller-marketplace/checkout/`, to be removed or reconciled) and `MixedFulfillmentPlugin` (**not registered**; see ADR-011 §7).
+
+**Optional portal revenue (proposed, ADR-014):** BBB monthly capacity, a seller-borne per-order marketplace fee, paid reach and sponsored placements, and hosting plans for branded storefronts. All are off by default, charged to sellers only, recorded in one append-only ledger, and administered from a Super Admin Dashboard section. Adding `PortalServicesPlugin` amends the four-plugin target once ADR-014 is accepted.
 
 **Ownership rules:**
 - Plugins communicate via DTOs/domain events

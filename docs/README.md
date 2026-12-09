@@ -10,7 +10,7 @@
 | `architecture/VENDURE-ALIGNMENT.md` | Which parts are Vendure-native, extension-point, custom or project policy; claims corrected against Vendure source |
 | `architecture/flows/seller-onboarding.md` | Seller onboarding end-to-end (application → OTP → auto-provision → dashboard) |
 | `governance/DECISION-REGISTER.md` | Accepted decisions, conditional gates, open items, ADR index |
-| `adr/` | ADR-001 … ADR-013 (index in `adr/README.md`; ADR-011 physical goods and ADR-012 seller categories are **Proposed**; ADR-013 storefront deployment is **Accepted** as a direction with open gates) |
+| `adr/` | ADR-001 … ADR-014 (index in `adr/README.md`; ADR-011 physical goods, ADR-012 seller categories and ADR-014 optional portal revenue services are **Proposed**; ADR-013 storefront deployment is **Accepted** as a direction with open gates) |
 | `storefront/ROUTES.md` | Storefront route inventory (existing + Phase 2 seller pages) |
 | `implementation/AI-GUIDE.md` | Step-by-step instructions for completing Phases 1–3 with AI coding agents (prompt templates, acceptance criteria, review checklist) |
 | `testing/seller-verification-e2e.md` | Onboarding verification guide: automated suite, live smoke test, category-assignment checks |

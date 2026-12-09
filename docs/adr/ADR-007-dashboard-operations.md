@@ -28,6 +28,7 @@ PILOS provides mature BBB administration with rooms, members, files, history, at
 8. SuperAdmin: break-glass only; not routine operations
 9. Dashboard visibility is UX; every resolver enforces permission + Channel ownership
 10. PILOS is functional/UI reference only — not runtime dependency
+11. Portal revenue administration (rate card, per-seller fee overrides, reach and ads, hosting bindings, statements, ledger) is a Dashboard section behind `ManagePortalRevenue` / `ReadPortalRevenue`, never granted to seller Roles (ADR-014 §7)
 
 ### Extension points
 
