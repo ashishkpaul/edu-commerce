@@ -79,7 +79,7 @@ Shipping has two distinct layers that must not be conflated:
 - Provisioned default (rate 0, `default-shipping-calculator`) is a *placeholder*. A seller cannot publish a `PHYSICAL_GOODS` listing until they set `shippingConfiguredAt` (explicit confirmation that rates are intentional, including "free shipping").
 
 **Carrier fulfillment (1.x — seller-managed only):**
-- In 1.x, sellers create Vendure Fulfillments and record shipment details using `manual-fulfillment`. Carrier API integration, label purchasing, tracking webhooks, and automated delivery-state updates are **deferred**.
+- In 1.x, sellers create Vendure Fulfillments and record shipment details using `manual-fulfillment`. Carrier API integration, label purchasing, tracking webhooks, and automated delivery-state updates are **deferred** (their technical design is proposed in [ADR-017](ADR-017-automated-fulfilment-integration.md); money questions in [ADR-018](ADR-018-platform-delivery-fees-and-settlement.md)).
 - A future carrier adapter may create shipments asynchronously and update the corresponding Vendure Fulfillment from authenticated, idempotently processed carrier events. It must map events to the correct seller Channel and order/fulfillment and must not treat a tracking code alone as proof of delivery.
 - The Pinelab Shipmate plugin (per-Channel carrier credentials, tracking webhook processing) is an **implementation reference only**. Saa9vi must verify compatibility with the installed Vendure version and review webhook authentication, logging, retries, and idempotency before adopting any part of it.
 
@@ -89,7 +89,7 @@ Shipping has two distinct layers that must not be conflated:
 
 - `PHYSICAL_GOODS` variants must set `trackInventory = TRUE` explicitly (not `INHERIT`; provisioned Channels have `trackInventory: false`).
 - Stock lives in the seller's provisioned StockLocation via the default `MultiChannelStockLocationStrategy`. The seller-owner Role has `ReadStockLocation` only (no create/update), so the provisioned location is the only one in 1.x; stock levels are edited through Product variants.
-- Ship-from details (postal code) are seller custom fields (`shipFromPostalCode`); Vendure's StockLocation has no address.
+- Ship-from details (postal code) are seller custom fields (`shipFromPostalCode`); Vendure's StockLocation has no address. *(Proposed, ADR-017: when provider dispatch is adopted, `shipFromPostalCode` becomes derived from a validated `SellerPickupProfile`, which also holds the pickup address and contact phone.)*
 
 ### 6. Tax
 

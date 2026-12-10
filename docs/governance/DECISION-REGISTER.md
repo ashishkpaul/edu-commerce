@@ -58,6 +58,8 @@
 | DEC-043 | Optional portal revenue services (BBB monthly capacity, per-order seller fee, paid reach and ads, hosting plans) share one `PortalServicesPlugin` foundation (rate card, per-seller overrides, append-only ledger, invoices, entitlements); every service is flag-controlled and off by default; sellers are charged, buyers never; no stored-value wallet | [ADR-014](../adr/ADR-014-portal-revenue-services.md) | 1.1+ |
 | [ADR-015](../adr/ADR-015-seller-compliance-and-operational-standards.md) | Seller compliance and operational standards: tax profile, pin-code service areas, reliability metrics | Accepted (direction) | Planned |
 | [ADR-016](../adr/ADR-016-delivery-promise.md) | Delivery promise: estimated delivery date from pin-code zones | Accepted (direction) | Planned |
+| [ADR-017](../adr/ADR-017-automated-fulfilment-integration.md) | Automated fulfilment integration: provider handlers, inbound status inbox, delivery evidence | Proposed | Planned |
+| [ADR-018](../adr/ADR-018-platform-delivery-fees-and-settlement.md) | Platform delivery fees and rider/partner settlement (deferred) | Proposed | Not scheduled |
 | DEC-044 | Per-order marketplace fee: fixed amount per split seller Order, marketplace checkout only, charged to the seller, never the buyer; modes `SHADOW` (ledger only, first), `NETTED` (negative fixed `Surcharge` on the split seller Order in `afterSellerOrdersCreated`, recommended once Finance/Legal approves) and `INVOICED` (monthly invoice, fallback); idempotent ledger entry; per-seller override with history; no `Surcharge` on buyer-paid Orders | [ADR-014](../adr/ADR-014-portal-revenue-services.md) | 1.1+ |
 | DEC-045 | Reach: location-bound listings default to the seller's **serviceable pin codes** (ship-from pincode plus a small free allowance); paid extra-pincode packs and district/state/national scopes; online/digital default national (decided 10 Dec 2026); `marketplaceSearch` built on Elasticsearch (community plugin, recommended for the reach phase) or on private `reach` Facet tokens with native search; sellers cannot edit reach data; one `isServiceable` function backs discovery and checkout. **Amended 9 Dec 2026 by DEC-048: replaces the 5 km radius** | [ADR-014](../adr/ADR-014-portal-revenue-services.md), [ADR-015](../adr/ADR-015-seller-compliance-and-operational-standards.md) | 1.2+ |
 | DEC-046 | Paid placements (search boost, featured collection, banner) are labelled "Sponsored", sold at fixed prices per time window with fixed capped boost levels; campaign lifecycle `DRAFT → PENDING_PAYMENT → ACTIVE ↔ PAUSED → EXPIRED/CANCELLED`, active only from a settled payment; rank boost requires Elasticsearch (otherwise slots only); no bids, pay-per-click or seller balance in v1 | [ADR-014](../adr/ADR-014-portal-revenue-services.md) | 1.2+ |
@@ -69,6 +71,8 @@
 | DEC-052 | Delivery promise: an estimated delivery date range from pin-code zones (same pincode, district, state, other state), configured as arguments on each seller's shipping method (`seller-delivery-estimate-calculator`) within Super Admin bounds, with a seller order cut-off and days off; clamped at computation; binding promise stored at `ArrangingPayment` and copied to seller Orders; late dispatch has consequences, late delivery is informational; platform-driver and courier ETAs later through a provider interface | [ADR-016](../adr/ADR-016-delivery-promise.md) | 1.1+ |
 | DEC-053 | ADR-014 gate decisions (10 Dec 2026): Elasticsearch for the reach phase; per-order fee `SHADOW` then `NETTED` (`INVOICED` fallback); fee reversed on pre-fulfilment cancellation; online listings national by default; `PortalServicesPlugin` is a fifth plugin; separate billing flow for portal purchases; free subdomain, paid custom domain, 7-day grace; no refund of unused time; all services off and prices blank until Finance signs off | [ADR-014](../adr/ADR-014-portal-revenue-services.md) | 1.1+ |
 | DEC-054 | ADR-015 gate decisions (10 Dec 2026): 10 free extra pin codes; reliability thresholds 2% warn and 5% restrict after a 60-day shadow period; no automatic cancellation or refund on late dispatch in v1; seller cancellations controlled by an `OrderProcess` guard because `cancelOrder` needs `UpdateOrder` | [ADR-015](../adr/ADR-015-seller-compliance-and-operational-standards.md) | 1.1+ |
+| DEC-055 | *(Proposed)* Automated fulfilment is provider-agnostic: a seller creates the Fulfillment with a provider handler (that is the "ready" act; no new state), the handler validates and enqueues, jobs call providers, an authenticated idempotent inbox feeds a Saa9vi worker that alone performs Fulfillment transitions; manual transitions are closed on provider lanes; delivery evidence levels; seller-fulfilled delivery stays the default | [ADR-017](../adr/ADR-017-automated-fulfilment-integration.md) | 1.1+ |
+| DEC-056 | *(Proposed, deferred)* Platform delivery fees, rider and partner settlement, and the related tax and labour questions are not decided; no delivery fee or payout is created until [ADR-018](../adr/ADR-018-platform-delivery-fees-and-settlement.md) is accepted | [ADR-018](../adr/ADR-018-platform-delivery-fees-and-settlement.md) | Not scheduled |
 
 ---
 
@@ -107,6 +111,7 @@
 | `SellerDomain` entity + storefront lookup (replaces the Stage 0 host-map file); cross-host SSO; canonical host for seller product pages | 1.1 | Architecture/Product |
 | COD policy; GST invoice and seller-of-record display; e-commerce consumer-rule display (GSTIN capture model: ADR-015) | 1.1 | Product/Legal/Finance |
 | Returns/refund SLA and dispute handling for physical goods | 1.1 | Product/Support |
+| Provider commercial terms, driver-service contract amendment, OTP channel, geocoding provider (ADR-017); money, tax and labour (ADR-018) | 1.1+ | Product/Legal/Finance |
 | Release gates for ADR-014, ADR-015 and ADR-016: see each ADR's Open gates; the Legal/Finance items block charging sellers, fee netting and tax-rule enforcement | 1.1 | Legal/Finance |
 | Courier integration and weight/dimension rating (pincode serviceability is decided in ADR-015 / DEC-048) | 1.1 | Product/Engineering |
 | Suspension must revoke sessions/disable Role (ADR-001 §2); `deleteSeller` cascade | 1.0 | Engineering |
@@ -138,6 +143,7 @@
 | 2026-12-09 | ADR-014 revised after a study of the BuyLits reference implementation (netting mode, Elasticsearch option, campaign lifecycle, entitlement fulfillment handler); optional portal revenue services proposed; ADR-002 amended (zero percentage commission, optional seller-borne fixed fee); DEC-041 corrected to the aggregate-level payment boundary | ADR-014, ADR-002, DEC-043–047 |
 | 2026-12-09 | ADR-015 proposed (seller tax profile, pin-code service areas replacing the radius, reliability standards); ADR-014 §4 amended | ADR-015, ADR-014, DEC-045, DEC-048–051 |
 | 2026-12-10 | ADR-016 delivery promise added; ADR-014 and ADR-015 gate decisions recorded and both accepted as directions; remaining Legal/Finance gates listed per ADR | ADR-016, ADR-014, ADR-015, DEC-052–054 |
+| 2026-12-10 | ADR-017 (automated fulfilment integration) and ADR-018 (platform delivery fees and settlement, deferred) proposed after review of a combined draft; a cross-ADR amendment map added to the ADR index | ADR-017, ADR-018, DEC-055–056 |
 
 ---
 
@@ -168,5 +174,5 @@
 2. Conditional decisions block dependent code until proof attached
 3. Release status: `Planned → Implemented → Tested → Production`
 4. Do not reopen accepted decisions without superseding ADR
-5. ADRs numbered sequentially; next available: ADR-017
+5. ADRs numbered sequentially; next available: ADR-019
 6. A `Proposed` ADR does not authorise implementation PRs; accept it (or amend it) first

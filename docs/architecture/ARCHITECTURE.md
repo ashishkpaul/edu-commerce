@@ -160,6 +160,8 @@ Vendure Core
 
 **Seller compliance and standards (accepted direction, ADR-015):** a platform-verified seller tax profile that gates what a seller may list, serviceable pin codes (a `PincodeRegion` reference table and per-seller service areas) as the local-reach model, and measured seller reliability (reason-coded cancellations, dispatch metrics). These live in `SellerMarketplacePlugin`; paid reach is sold through `PortalServicesPlugin` (ADR-014).
 
+**Automated fulfilment (proposed, ADR-017):** a seller creates the Fulfillment with a provider handler, which validates and enqueues a dispatch job; a signed, idempotent inbound inbox feeds a Saa9vi worker that alone transitions Fulfillments; delivery evidence levels qualify `Delivered`. Providers (local hub, courier, hyperlocal partner) sit behind one interface; seller-fulfilled delivery stays the default. Delivery fees and rider or partner payouts are deferred to ADR-018.
+
 **Delivery promise (accepted direction, ADR-016):** an estimated delivery date range from pin-code zones, computed by one function and configured as arguments on each seller's shipping method (`seller-delivery-estimate-calculator`) within Super Admin bounds. The binding promise is stored at `ArrangingPayment` and copied to seller Orders; it feeds the late-dispatch metric in ADR-015. Courier and platform-driver ETAs plug in later through a provider interface.
 
 **Optional portal revenue (accepted direction, ADR-014):** BBB monthly capacity, a seller-borne per-order marketplace fee, paid reach and sponsored placements, and hosting plans for branded storefronts. All are off by default, charged to sellers only, recorded in one append-only ledger, and administered from a Super Admin Dashboard section. Adding `PortalServicesPlugin` amends the four-plugin target once ADR-014 is accepted.
@@ -423,7 +425,7 @@ Status: `Planned → Implemented → Tested → Production`
 1. This document is the canonical architecture
 2. Material changes require ADR before implementation
 3. Do not reopen accepted decisions without superseding ADR
-4. ADRs are numbered sequentially from ADR-001 (renumbered 2026-12-04; the old DRAFT set and the external ADR-058 reference were removed). Next available: ADR-017
+4. ADRs are numbered sequentially from ADR-001 (renumbered 2026-12-04; the old DRAFT set and the external ADR-058 reference were removed). Next available: ADR-019
 5. `ARCH-xxx` identifiers are invariants **inside this document**, not separate files. ADR text cites them; they are not independently versioned
 
 ---
