@@ -1,10 +1,10 @@
 # ADR-015 — Seller Compliance and Operational Standards
 
-**Status:** Proposed  
+**Status:** Accepted as a direction (10 December 2026); tax and enforcement paths are held by the Legal/Finance gates below  
 **Date:** 9 December 2026  
 **Owners:** Product / Finance / Legal / Architecture / Operations  
 **Releases:** 1.1+ (see Release plan)  
-**Amends:** ADR-014 §4 (reach is by serviceable pin codes, not by radius)  
+**Amends:** ADR-014 §4 (reach is by serviceable pin codes, not by radius). **Amended by:** [ADR-016](ADR-016-delivery-promise.md) (delivery promise replaces the seller-level delivery and dispatch values)  
 **Related:** ADR-001 (tenancy), ADR-007 (Dashboard), ADR-008 (onboarding), ADR-011 (physical goods), ADR-012 (taxonomy), ADR-013 (storefronts and checkout), ADR-014 (portal revenue services)
 
 ---
@@ -94,13 +94,13 @@ This section **replaces ADR-014 §4.1–4.3 radius model**.
 
 `SellerServiceArea` (`sellerId`, `pincode`, `source` = `INCLUDED | PURCHASED`, `entitlementId?`, `addedAt`; unique on `(sellerId, pincode)`, indexed by `pincode`), plus a seller-level **reach scope** from entitlements (ADR-014 §1): `PINCODES`, `DISTRICT`, `STATE` or `NATIONAL`. District and state scopes are resolved from `PincodeRegion` at match time, so new pincodes are included without copying.
 
-- **Default for location-bound listings** (`PHYSICAL_GOODS`, in-person services): the seller's **ship-from pincode** plus up to `freeExtraPincodes` more that the seller chooses. Initial proposal: 10 (Product to confirm). This replaces the 5 km default.
+- **Default for location-bound listings** (`PHYSICAL_GOODS`, in-person services): the seller's **ship-from pincode** plus up to `freeExtraPincodes` more that the seller chooses. Decided: 10 (D1). This replaces the 5 km default.
 - **Paid reach** (ADR-014 rate card): extra-pincode packs, then `DISTRICT`, `STATE`, `NATIONAL`. `ENROLMENT_NUMBER` sellers are capped at `STATE` of their declared State for goods (section 2).
 - **Online, live-online and digital listings** default to national reach. Pin-code rules do not apply to them.
 - **Own storefronts are unaffected** by reach and its price (ADR-014 §4.1). Delivery limits there are the seller's own shipping methods and eligibility checker (ADR-011).
 - **Ship-from pincode** must exist in `PincodeRegion`. Its state must match `registeredStateCode` for `ENROLMENT_NUMBER` sellers; a mismatch blocks verification.
 - **Changes are audited and rate-limited.** Removals apply immediately. If an entitlement expires, surplus purchased pincodes are deactivated by a deterministic rule (the ship-from pincode and the earliest-added included ones stay), with a notice, so a seller cannot keep paid reach after the term.
-- **Promised delivery and dispatch commitment** (seller-level, shown on listings): `promisedDeliveryDays` (0 means same day) and `dispatchWithinHours`. The platform sets defaults and bounds. Per-pincode speed tiers are deferred.
+- **Promised delivery and dispatch commitment:** defined in [ADR-016](ADR-016-delivery-promise.md): zone days, order cut-off and days off set as arguments on the seller's shipping method within platform bounds, stored as a binding promise at checkout.
 
 #### 3.3 Buyer location
 
@@ -126,7 +126,7 @@ An append-only `SellerOrderEvent` (`sellerId`, `orderId`, `type`, `reasonCode?`,
 - **Why our own record:** Vendure keeps only a free-text cancel reason and cannot tell the parties apart (table above).
 - **Seller cancellation** goes through a plugin mutation that requires a reason code (`OUT_OF_STOCK`, `UNABLE_TO_DELIVER`, `PRICE_ERROR`, `BUYER_UNREACHABLE`, `OTHER` with a note) and wraps the native cancel. An `OrderProcess` guard rejects a seller-context transition to `Cancelled` that did not come through it. The seller Role permission that exposes the native `cancelOrder` must be checked in the installed version; the guard is the control either way.
 - **Metrics** are computed nightly by a `ScheduledTask` into `SellerPerformanceSnapshot` over a rolling window (initial proposal: 30 days): `sellerCancelRate` (seller-initiated cancellations over orders placed; buyer-requested and agreed force-majeure codes excluded) and `lateDispatchRate`. A minimum order count (proposal: 10) applies before any action, to avoid noise from small samples. Return and dispute rates join when the ADR-011 returns SLA gate closes.
-- **Dispatch clock:** an Order is late when no Fulfillment is created within `dispatchWithinHours` of payment. Reminders go to the seller at 50% and 90% of the window and the Order is flagged in the Dashboard. **Automatic cancellation** after the window is a separate switch, off by default, because it triggers refunds (ADR-011 §8 refunds are seller-managed) and needs its own gate.
+- **Dispatch clock:** an Order is late when no Fulfillment is created by its `promisedDispatchBy` (ADR-016 §6). Reminders go to the seller at 50% and 90% of the time between payment and `promisedDispatchBy` and the Order is flagged in the Dashboard. **Automatic cancellation** after the window is a separate switch, off by default, because it triggers refunds (ADR-011 §8 refunds are seller-managed) and needs its own gate.
 
 #### 4.2 Stock accuracy
 
@@ -139,7 +139,7 @@ An append-only `SellerOrderEvent` (`sellerId`, `orderId`, `type`, `reasonCode?`,
 2. Marketplace visibility reduction for the affected listings, then marketplace hold.
 3. Super Admin review with a reinstatement path and a recorded decision.
 
-No fees, no blocking of open Orders, no effect on the seller's own storefront or free BBB room. Thresholds are Product settings (an initial proposal, to be calibrated on shadow data, is a warning at 2% and a restriction at 5% seller-cancel rate). **A cancellation fee is not part of this ADR**; it would be a new seller charge and would need ADR-002 review.
+No fees, no blocking of open Orders, no effect on the seller's own storefront or free BBB room. Thresholds are Product settings (decided starting values (D2), after a 60-day shadow period and recalibrated on that data before any consequence: warning at 2% and restriction at 5% seller-cancel rate). **A cancellation fee is not part of this ADR**; it would be a new seller charge and would need ADR-002 review.
 
 Sellers see their own metrics and events; Super Admin sees all in a "Seller standards" screen (ADR-007).
 
@@ -199,19 +199,28 @@ Sellers see their own metrics and events; Super Admin sees all in a "Seller stan
 
 ---
 
+## Decisions (10 December 2026)
+
+| # | Decision |
+|---|---|
+| D1 | Free local reach is the ship-from pincode plus 10 extra pin codes chosen by the seller |
+| D2 | Reliability thresholds start at a 2% warning and a 5% restriction (seller-cancel rate), after a 60-day shadow period, minimum 10 orders in the window |
+| D3 | A late dispatch triggers reminders and an operations queue only; **no automatic cancellation or refund in v1** |
+| D4 | Verified in Vendure source: `cancelOrder` requires `Permission.UpdateOrder`, which seller Roles need to fulfil orders. The native mutation therefore cannot be withheld from them, so the `OrderProcess` guard on seller-context cancellations (section 4.1) is the control |
+| D5 | `SellerReadinessPolicy.canListPhysicalGoods` is extended with the tax profile, and `TaxCategory` gets a platform-written exempt marker (sections 1 and 2) |
+| D6 | Elasticsearch is adopted for the reach phase (ADR-014 D1); the pin-code projection in section 3.4 option A applies |
+
+---
+
 ## Open gates
 
-| Gate | Owner |
-|---|---|
-| Whether the portal is an e-commerce operator for supplies on seller own domains; e-commerce-operator duties (tax collected at source, deduction on payouts, returns) by payment model | Legal / Finance |
-| Current conditions of the small-supplier exemption (the text was read as published in 2023; check later amendments) and per-state turnover thresholds | Legal |
-| Action at the turnover threshold for `ENROLMENT_NUMBER` and `EXEMPT_GOODS_ONLY` sellers; whether `NONE_DECLARED` services need any registration | Legal |
-| Invoice format and issuer; CGST/SGST versus IGST presentation; state-aware tax-zone design | Finance / Legal |
-| Tax-identifier verification provider, retention period, encryption key handling for PAN/GSTIN | Engineering / Legal |
-| Pin-code dataset source, licence and refresh process; handling of new or retired pincodes | Engineering |
-| `freeExtraPincodes`, pack sizes and scope prices | Product / Finance |
-| Promised-delivery and dispatch bounds; reliability window, minimum order count and thresholds; reinstatement and appeal rules | Product / Operations |
-| Automatic cancellation and refund after the dispatch window | Product / Architecture |
-| Seller Role permissions that expose native `cancelOrder` in the installed version | Engineering |
-| Extend `SellerReadinessPolicy.canListPhysicalGoods` (ADR-011 §9) and add the exempt marker to `TaxCategory` | Architecture |
-| Elasticsearch adoption and plugin API (ADR-014 gate, unchanged) | Engineering / Operations |
+| Gate | Owner | Blocks |
+|---|---|---|
+| Whether the portal is an e-commerce operator for supplies on seller own domains; e-commerce-operator duties (tax collected at source, deduction on payouts, returns) by payment model | Legal / Finance | Tax-rule enforcement |
+| Current conditions of the small-supplier exemption (the text was read as published in 2023; check later amendments) and per-state turnover thresholds | Legal | `ENROLMENT_NUMBER` listings |
+| Action at the turnover threshold for `ENROLMENT_NUMBER` and `EXEMPT_GOODS_ONLY` sellers; whether `NONE_DECLARED` services need any registration | Legal | Enforcement |
+| Invoice format and issuer; CGST/SGST versus IGST presentation; state-aware tax-zone design | Finance / Legal | Physical goods go-live |
+| Tax-identifier verification provider, retention period, encryption key handling for PAN/GSTIN | Engineering / Legal | Tax profile |
+| Pin-code dataset: India Post's directory on the government open-data portal is monthly, has district and state, has no coordinates (not needed), and the listing does not state a licence; confirm terms, refresh and normalisation | Engineering / Legal | Reach pilot |
+| Pack sizes and scope prices (blank at launch, ADR-014 D9) | Finance / Product | Paid reach |
+| Reliability window, reinstatement and appeal rules (30-day window and 10-order minimum are proposals) | Product / Operations | Consequences |
