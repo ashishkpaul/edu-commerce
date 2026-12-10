@@ -22,6 +22,23 @@
 | [ADR-014](ADR-014-portal-revenue-services.md) | Optional portal revenue services: BBB monthly, per-order seller fee, reach and ads, hosting plans | Accepted (direction) | 1.1+ |
 | [ADR-015](ADR-015-seller-compliance-and-operational-standards.md) | Seller compliance and operational standards: tax profile, pin-code service areas, reliability metrics | Accepted (direction) | 1.1+ |
 | [ADR-016](ADR-016-delivery-promise.md) | Delivery promise: estimated delivery date from pin-code zones | Accepted (direction) | 1.1+ |
+| [ADR-017](ADR-017-automated-fulfilment-integration.md) | Automated fulfilment integration: provider handlers, inbound status inbox, delivery evidence | Proposed | 1.1+ |
+| [ADR-018](ADR-018-platform-delivery-fees-and-settlement.md) | Platform delivery fees and rider/partner settlement (deferred) | Proposed | Not scheduled |
+
+## Cross-ADR amendments
+
+Where one ADR changes or extends a section of another. Read the later ADR for the current rule.
+
+| Later ADR | Changes | Earlier ADR section |
+|---|---|---|
+| ADR-014 | Zero percentage commission plus optional seller fees and services | ADR-002 decisions 3 and 8 |
+| ADR-014 | Entitlements, reminders, portal admin | ADR-006, ADR-007 |
+| ADR-015 | Reach by serviceable pin codes instead of a radius | ADR-014 §4 |
+| ADR-015 | Seller tax profile as a listing-readiness requirement; service-area rows are not seller-editable | ADR-011 §6 and §9, ADR-012 |
+| ADR-016 | Zone-based delivery promise replaces seller-level delivery and dispatch values | ADR-015 §3.2 and §4.1 |
+| ADR-016 | Seller shipping method uses the delivery-estimate calculator | ADR-011 §4 |
+| ADR-017 | Provider-dispatched fulfilment, `SellerPickupProfile`, derived `shipFromPostalCode`, delivery-evidence levels (proposed) | ADR-011 §4, §5, §7; ADR-013 §5; ADR-016 §8; ADR-004 gate |
+| ADR-018 | Platform delivery fee and settlement (deferred) | ADR-013 §8, ADR-014 §3 |
 
 ---
 
@@ -39,7 +56,7 @@ Each ADR contains:
 
 ## Numbering
 
-ADRs are numbered sequentially from 001. The temporary `ADR-DRAFT-*` set was retired on 2026-12-04 when this repository's numbering was finalized. Next available number: 017.
+ADRs are numbered sequentially from 001. The temporary `ADR-DRAFT-*` set was retired on 2026-12-04 when this repository's numbering was finalized. Next available number: 019.
 
 ---
 
