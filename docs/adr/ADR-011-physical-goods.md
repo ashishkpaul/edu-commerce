@@ -72,7 +72,7 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 Shipping has two distinct layers that must not be conflated:
 
 **Shipping options (seller-defined, 1.x):**
-- Each seller owns ShippingMethods in their own Channel; the platform does not operate a shared courier method.
+- Each seller owns ShippingMethods in their own Channel; the platform does not operate a shared courier method. Under [ADR-016](ADR-016-delivery-promise.md) the provisioned method uses the `seller-delivery-estimate-calculator`, which keeps the rate-0 behaviour and adds the delivery estimate.
 - Checkers (`SellerScopedShippingEligibilityChecker`) enforce seller scoping; calculators determine rates. Checkers may additionally enforce destination zone, weight, facets, or other seller-defined constraints.
 - The Pinelab Shipping Extensions plugin (weight, country, facets, distance checkers) is an **implementation reference only**, not a required dependency or a carrier-dispatch integration.
 - **Defence in depth:** `SellerScopedShippingEligibilityChecker` uses the `method` argument and returns `false` unless the method's seller Channel matches the `sellerChannelId` of at least one order line (ADR-013 §4), and the shipping-line assignment strategy limits the line to that seller's lines. For location-bound listings the checker also requires the delivery address to lie within the seller's reach radius (ADR-014 §4.1). For an order that holds one seller's lines this prevents a Default Channel request from offering seller B's methods on seller A's order.

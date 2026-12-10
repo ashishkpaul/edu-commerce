@@ -11,7 +11,7 @@ Grounded in [Vendure's AI-assisted development guide](https://docs.vendure.io/cu
 Core Phase 2 seller onboarding (`ADR-008`) and production hardening (`Phase 3` code controls) are **implemented and verified**:
 - **Implemented:** `SellerApplication` + partial unique active email index (`1796500000000-seller-application-hardening.ts`), `startSellerApplication` / `verifySellerApplicationOtp` / `resendSellerApplicationOtp` / `sellerApplicationStatus`, encrypted OTP emails (`SellerApplicationOtpHandler` + `SellerApplicationOtpEvent`), single-transaction `SellerProvisioningService.provisionFromApplication()`, storefront flow (`apps/storefront/src/features/seller-registration/` at `/[locale]/become-a-seller`, `/[locale]/verify-otp`, `/[locale]/seller-welcome`), hourly `applicationExpiryScheduledTask`, `HardenPlugin` + strict prod startup guard in `vendure-config.ts`, `SellerProvisionedHandler`, `LoginAttemptSecuritySubscriber`, and `36` passing unit/security tests.
 - **Security refinements over original task templates:** password is collected at `verifySellerApplicationOtp` (not `startSellerApplication`) to prevent pre-hijack and validate via `DefaultPasswordValidationStrategy`; public status/verify/resend mutations authenticate via an opaque 256-bit `publicToken` stored in an `httpOnly` cookie instead of numeric `applicationId`; failed OTP attempts persist outside `@Transaction()` rollback via `rawConnection.transaction`; legacy `registerMarketplaceSeller`/`verifySellerEmailToken` are disabled by default (`enableLegacySellerRegistration: false`).
-- **Proposed, not started:** ADR-012 seller categories (Phase 4), ADR-011 physical goods (Phase 5), ADR-013 storefront deployment (Phase 6), ADR-014 optional portal revenue services (Phase 7) and ADR-015 seller compliance and operational standards (Phase 8). ADR-013 is Accepted as a direction (marketplace cart/checkout through `OrderSellerStrategy`, optional seller storefronts) but its marketplace payment design is an open gate; ADR-011 and ADR-012 are still Proposed and do not authorise coding. Phase 6 is a prerequisite for Phase 5.
+- **Proposed, not started:** ADR-012 seller categories (Phase 4), ADR-011 physical goods (Phase 5), ADR-013 storefront deployment (Phase 6), ADR-014 optional portal revenue services (Phase 7), ADR-015 seller compliance and operational standards (Phase 8) and ADR-016 delivery promise (Phase 9). ADR-014, ADR-015 and ADR-016 are Accepted as directions: shadow-mode, flag-off and read-only work may start; anything that charges sellers, nets fees or enforces tax rules waits for the Legal/Finance gates in each ADR. ADR-013 is Accepted as a direction (marketplace cart/checkout through `OrderSellerStrategy`, optional seller storefronts) but its marketplace payment design is an open gate; ADR-011 and ADR-012 are still Proposed and do not authorise coding. Phase 6 is a prerequisite for Phase 5.
 - **Remaining:** Free trial BBB room provisioning inside `provisionFromApplication` (with `BigBlueButtonPlugin`), superadmin `deleteSeller` + UI quota controls (`Task 2.7`), `AdminSocialAuthPlugin` (`Task 2.9`), final deletion of retired `SellerReviewRequiredHandler` (`Task 2.6`), and Cloudflare WAF deployment (`Task 3.3`).
 
 ---
@@ -263,7 +263,7 @@ Do **not** implement per-product seller-token resolution on the marketplace stor
 
 > Produce the Nginx and Cloudflare configuration and the operator procedures in `docs/ops/RUNBOOK.md` (header handling, blocked paths, host-map change procedure, custom-domain TLS). This is configuration/ops work, not application code.
 
-## Phase 7 — Optional portal revenue services (ADR-014) — only after ADR-014 is Accepted
+## Phase 7 — Optional portal revenue services (ADR-014) — direction accepted; charging waits for the ADR-014 gates
 
 > Every service ships behind a runtime flag, off by default. Order of work follows ADR-014 §8. Verify Vendure interfaces against the installed 3.8.2 types first.
 
@@ -271,7 +271,7 @@ Do **not** implement per-product seller-token resolution on the marketplace stor
 `PortalServicesPlugin` with `PortalPrice`, `SellerPriceOverride`, append-only `SellerLedgerEntry` (unique `idempotencyKey`), `SellerInvoice`, `PortalEntitlement`; permissions `ManagePortalRevenue`/`ReadPortalRevenue`; Super Admin Dashboard section (ADR-007). Migrations via `npx vendure migrate` only. **Acceptance:** all flags off changes nothing; duplicate keys are no-ops.
 
 ### Task 7.2: Purchases and entitlements
-Platform-owned catalogue paid with the platform Razorpay merchant; entitlement issued by a `FulfillmentHandler` (units and validity days as arguments), once per OrderLine, auto-fulfilled on `PaymentSettled`. Blocked until ADR-013 handles platform-owned lines.
+Separate billing flow in a platform-owned billing Channel (not the marketplace cart; run the Architecture spike first) paid with the platform Razorpay merchant; entitlement issued by a `FulfillmentHandler` (units and validity days as arguments), once per OrderLine, auto-fulfilled on `PaymentSettled`. Blocked until the billing-flow spike (ADR-014 §1) is done.
 
 ### Task 7.3: BBB monthly (ADR-014 §2)
 Extension-on-repurchase rule, renewal reminder, rate-card pricing. No auto-renewal.
@@ -285,7 +285,7 @@ Fee mode setting `SHADOW | NETTED | INVOICED`, start in `SHADOW`. Ledger entry `
 ### Task 7.6: Reach and ads (ADR-014 §4, amended by ADR-015 §3)
 Depends on Phase 8 tasks 8.1 and 8.3 (pin-code data and service areas). In steps: (1) `marketplaceSearch` (Elasticsearch community plugin if adopted, else private `reach` Facet tokens) using `isServiceable`; seller-edit rejection in `ServiceListingPolicy`; enforcement via `OrderInterceptor` (add and adjust) plus an `OrderProcess` guard; (2) paid reach as extra-pincode packs and district/state/national scopes; (3) campaigns with fixed capped boost levels and placements, active only from a settled payment, scoped reindex; (4) budget/CPC only through a new ADR. No coordinates or geocoding. Verify the Elasticsearch plugin API against the installed version first. Needs its own pilot.
 
-## Phase 8 — Seller compliance and operational standards (ADR-015) — only after ADR-015 is Accepted
+## Phase 8 — Seller compliance and operational standards (ADR-015) — direction accepted; enforcement waits for the ADR-015 gates
 
 > Everything ships in shadow or warn-only mode first. Tax rules, invoicing and thresholds are Finance/Legal/Product decisions: do not hard-code numbers. Migrations via `npx vendure migrate` only.
 
@@ -299,10 +299,23 @@ Depends on Phase 8 tasks 8.1 and 8.3 (pin-code data and service areas). In steps
 `SellerServiceArea`, free allowance and entitlement-driven scopes, audited and rate-limited changes, deterministic reduction on entitlement expiry; one `isServiceable` function used by search, `OrderInterceptor`, the `ArrangingPayment` guard and the shipping checker. **Acceptance:** discovery/checkout parity property test.
 
 ### Task 8.4: Reliability events and metrics
-`SellerOrderEvent`, reason-coded seller-cancel mutation plus `OrderProcess` guard, nightly `ScheduledTask` snapshots, reminders, bulk stock update and pause-listing in the seller Dashboard, "Seller standards" screen. Shadow mode only.
+`SellerOrderEvent`, reason-coded seller-cancel mutation plus `OrderProcess` guard, nightly `ScheduledTask` snapshots, reminders, bulk stock update and pause-listing in the seller Dashboard, "Seller standards" screen. Late dispatch is measured against `promisedDispatchBy` (Task 9.2). Thresholds start at 2% warn and 5% restrict after a 60-day shadow period. Shadow mode only.
 
 ### Task 8.5: Enforcement switch-on
 Enable tax rules and the consequence ladder only after the shadow review is signed off by Product/Legal.
+
+## Phase 9 — Delivery promise (ADR-016) — direction accepted
+
+> Display-only first: label the estimate "Estimated" and attach no consequence until Phase 8 metrics are reviewed. Bounds and day counts are Product/Operations decisions: do not hard-code them.
+
+### Task 9.1: Calculator, bounds and estimate
+`seller-delivery-estimate-calculator` (arguments `rate`, `includesTax`, `taxRate`, min/max days per zone, `cutoffTime`, `weeklyOffDays`, `closedDates`); update seller shipping-method provisioning to use it; Super Admin bounds settings; the pure `estimateDelivery` function with clamping; `estimatedDelivery` Shop query; estimate in `ShippingMethodQuote.metadata`. **Acceptance:** clamping and cut-off tests, one function for page/cart/checkout.
+
+### Task 9.2: Binding promise
+Compute at `ArrangingPayment` from the shipping-address pincode, store as `deliveryPromises` on the aggregate, copy to seller Orders at split (`promisedDispatchBy`, `promisedDeliveryFrom/To`, `deliveryZone`, `estimateModelVersion`); reminders at 50% and 90%. **Acceptance:** stored promise unchanged by later seller edits.
+
+### Task 9.3: Later providers (separate ADR)
+`DeliveryPromiseProvider` interface only; courier and platform-driver providers are not built until their own ADR.
 
 ## Reviewing AI output (checklist for you, per task)
 
@@ -338,3 +351,4 @@ Enable tax rules and the consequence ladder only after the shadow review is sign
 | 6.1–6.6 | ADR-013, ARCHITECTURE §5 (Storefront topology), ROUTES, RUNBOOK |
 | 7.1–7.6 | ADR-014 (7.6 with ADR-015 §3) |
 | 8.1–8.5 | ADR-015, ADR-011 §5, §6, §9, ADR-012 |
+| 9.1–9.3 | ADR-016, ADR-011 §4, ADR-015 §4 |

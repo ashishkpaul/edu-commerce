@@ -1,6 +1,6 @@
 # ADR-014 — Optional Portal Revenue Services
 
-**Status:** Proposed  
+**Status:** Accepted as a direction (10 December 2026); money-handling and tax paths are held by the Legal/Finance gates below  
 **Date:** 9 December 2026  
 **Owners:** Product / Finance / Architecture / Operations  
 **Releases:** 1.1+ (see Release plan)  
@@ -68,7 +68,7 @@ Not verified here: the Elasticsearch community plugin's API against the version 
 5. **No stored-value balance in v1.** Optional services are sold as fixed-term prepaid purchases, and the per-order fee is netted at settlement or invoiced in arrears. A budget, bid or pay-per-click model needs a seller balance (BuyLits uses top-ups and hold/release ledger entries); that is a later, separate decision with Finance/Legal.
 6. **Prices and rates are data, not code.** Rate card, defaults and per-seller overrides are edited by Super Admin in the Dashboard with an audit trail.
 
-### 1. Shared foundation: `PortalServicesPlugin` (proposed fifth plugin)
+### 1. Shared foundation: `PortalServicesPlugin` (fifth plugin, decision D5)
 
 The services share catalog, entitlement, ledger and invoice logic. Putting that in each of `SellerMarketplacePlugin` and `BigBlueButtonPlugin` would duplicate it and create cross-plugin table writes, which ARCHITECTURE forbids. A new plugin is proposed; this amends the "four-plugin target" and needs acceptance. Plugins talk through DTOs and events only.
 
@@ -80,9 +80,11 @@ The services share catalog, entitlement, ledger and invoice logic. Putting that 
 | `SellerInvoice` (+ lines) | Monthly statement for arrears items: period, amount, tax lines, status, payment reference |
 | `PortalEntitlement` | What a seller currently holds: service, plan, `startsAt`, `endsAt`, source (purchase Order line, complimentary, migration). Consumed by BBB, hosting and reach |
 
-**Purchases (prepaid items).** Fixed-term items (BBB capacity, reach tiers, ad placements, hosting plans) are bought through a platform-owned catalogue in the Default Channel and paid with the platform's own Razorpay merchant, as ADR-006 already specifies for room grants. Entitlements are issued by a Vendure `FulfillmentHandler` (the BuyLits `bbb-access-fulfillment` pattern: arguments for units and validity days, one entitlement per OrderLine, idempotent), with an automatic fulfillment created when the Order reaches `PaymentSettled`. This keeps Vendure's Fulfillment record as the audit trail and matches the services fulfillment handler already planned in ADR-011. Browser redirects never grant entitlements.
+**Purchases (prepaid items).** Fixed-term items (BBB capacity, reach tiers, ad placements, hosting plans) are bought in a **separate billing flow** (decision D6): from the seller Dashboard, in a platform-owned billing Channel, paid with the platform's own Razorpay merchant, never mixed with buyer carts, as ADR-006 already specifies for room grants. Entitlements are issued by a Vendure `FulfillmentHandler` (the BuyLits `bbb-access-fulfillment` pattern: arguments for units and validity days, one entitlement per OrderLine, idempotent), with an automatic fulfillment created when the Order reaches `PaymentSettled`. This keeps Vendure's Fulfillment record as the audit trail and matches the services fulfillment handler already planned in ADR-011. Browser redirects never grant entitlements.
 
-Dependency: ADR-013 §3 treats a line with no seller Channel as a boundary failure. Platform-owned lines need an explicit "platform" owner that `setOrderLineSellerChannel` and `splitOrder` leave in the aggregate and do not route to a seller. Until that is designed, portal purchases cannot use the marketplace cart (open gate).
+Because portal purchases use their own billing Channel and flow, they never enter the marketplace cart, so ADR-013 §3's rule that a line with no seller Channel is a boundary failure is untouched. How a seller Administrator becomes the purchaser (a linked Customer record, or a draft Order created by the platform) and how the payment link works is an Architecture spike that must finish before Task 7.2.
+
+**Launch state (decision D9).** Every service flag is off and every price in the rate card is blank until Finance enters prices in the Super Admin rate card; nothing can be charged by accident. The ₹5 per-order fee remains the proposed default and runs in `SHADOW` mode first.
 
 ### 2. Service A: BBB room capacity, monthly
 
@@ -106,13 +108,13 @@ This is the existing `BbbRoomGrant` of ADR-006 (30-day term, paid platform Order
 | Mode | What happens | Notes |
 |---|---|---|
 | `SHADOW` (start here) | Ledger entry only; nothing is deducted or invoiced | Validates volumes and reconciliation before anyone is charged |
-| `NETTED` (recommended default once approved) | In `afterSellerOrdersCreated`, a negative fixed-amount `Surcharge` (SKU `PLATFORM-ORDER-FEE`) is added to the **seller Order**, adjustments are re-applied, and the seller's payment is created for the reduced total. The aggregate and the buyer's charge are untouched. A ledger entry records the fee for reporting and the tax invoice | This is the Vendure multivendor example and BuyLits mechanism, with a fixed amount instead of a percentage. No receivable, so no overdue handling. It means the platform retains the fee from settlement, which changes the "pass-through" description in ADR-013 §2, so it needs Finance/Legal approval |
+| `NETTED` (target mode; needs Finance/Legal approval before it goes live) | In `afterSellerOrdersCreated`, a negative fixed-amount `Surcharge` (SKU `PLATFORM-ORDER-FEE`) is added to the **seller Order**, adjustments are re-applied, and the seller's payment is created for the reduced total. The aggregate and the buyer's charge are untouched. A ledger entry records the fee for reporting and the tax invoice | This is the Vendure multivendor example and BuyLits mechanism, with a fixed amount instead of a percentage. No receivable, so no overdue handling. It means the platform retains the fee from settlement, which changes the "pass-through" description in ADR-013 §2, so it needs Finance/Legal approval |
 | `INVOICED` (fallback) | Ledger entry; monthly `SellerInvoice` in arrears, payable through the platform Razorpay merchant | For sellers not on connected settlement, or if netting is rejected. Needs overdue handling: reminder, then a *marketplace listing hold* (seller's products leave marketplace search); never account suspension, never blocking existing Orders, never touching the seller's own storefront |
 
 **Accrual rules (all modes).**
 - Ledger key `ORDER_FEE:<sellerOrderId>`, written idempotently by a job. A nightly reconcile finds seller Orders without an entry and creates it once, so a lost job cannot lose revenue or double-charge.
 - The hook runs after the buyer has been charged. In `NETTED` mode the Surcharge step is part of the seller-payment step, which must be retryable and idempotent; BuyLits throws an `InternalServerError` from this hook on failure, which leaves a paid aggregate with incomplete seller Orders. Failure handling for the seller-payment step is part of the ADR-013 §8 gate.
-- Refunds: a refund of a seller Order must account for the fee (BuyLits' refund listener computes the seller's share as the line total minus the fee). The rule for fee refund on cancellation before fulfilment is an open gate; the default proposal is to reverse it.
+- Refunds: a refund of a seller Order must account for the fee (BuyLits' refund listener computes the seller's share as the line total minus the fee). **Decision D3:** if a seller Order is cancelled before it is fulfilled, the fee is reversed in full (a `REVERSAL` ledger entry, and in `NETTED` mode the Surcharge is removed or refunded with the Order), so there is no hidden cancellation fee.
 
 ### 4. Service C: reach and advertising
 
@@ -150,7 +152,7 @@ Two ways to build the marketplace search. The shared rules come first.
 - A system Facet `reach` with `isPrivate: true` and values `seller:<sellerId>` and `national`. A Shop query `marketplaceSearch(input)` takes the buyer pincode from the session, resolves the sellers whose service area or scope covers it with one indexed lookup, and calls the native search with `facetValueFilters` = the buyer's filters AND (`seller:<id>` for those sellers OR `national`). Private values are indexed, filterable and hidden from Shop facet lists (checked in core source).
 - No rank boost, so paid placement is slots only; the reachable-seller list grows with seller count (fine for launch scale). The Shop query contract is the same as Option A, so moving to A later does not change the storefront.
 
-**Recommendation:** adopt Option A when the reach phase starts, because sponsored ranking is a revenue line and BuyLits shows the pattern works; use Option B only to launch earlier. This is an open decision (Engineering / Operations), since it adds infrastructure.
+**Decision D1:** Option A (Elasticsearch, community plugin) is adopted for the reach phase, because sponsored ranking is a revenue line and BuyLits shows the pattern works. Option B remains only as a stopgap if the plugin or cluster is not ready. Still open: verify the plugin API against Vendure 3.8.2 and decide cluster hosting.
 
 #### 4.4 Paid placements and campaigns
 
@@ -164,14 +166,14 @@ Two ways to build the marketplace search. The shared rules come first.
 - **Pricing v1:** a fixed price per placement per time window from the rate card, with slot capacity where slots apply. Boost is a small set of **fixed levels** (for example three) mapped to capped weights set in Super Admin; sellers do not bid.
 - **Projection:** a campaign state change emits an event, a projection updates the product's boost and flags, and a scoped reindex follows. A scheduled expiry task runs at most every 10 minutes (BuyLits uses 10); a campaign therefore ends in search within that interval. Product pages, direct links and the seller's own storefront are unaffected.
 - **Reporting:** impressions and clicks as append-only events, aggregated for the seller's report.
-- **Rules:** always labelled "Sponsored"; creatives and products pass moderation (ADR-007 queue); a suspended seller's campaigns pause; proration or refund of unused time is an open gate.
+- **Rules:** always labelled "Sponsored"; creatives and products pass moderation (ADR-007 queue); a suspended seller's campaigns pause; unused paid time is not refunded (decision D8).
 - **Later, separate ADR (C2):** budget, bid, CPC and CPM models. BuyLits needed a seller billing account with top-ups, a hold/release/debit ledger, pacing, attribution and analytics rollups for them. That requires a stored balance, so it waits for the Finance/Legal decision in principle 5.
 
 ### 5. Service D: hosting plans for branded storefronts
 
 Builds on ADR-013 §6 and does not weaken any of its invariants.
 
-- **Free tier:** a platform subdomain per seller (for example `<code>.saa9vi.com`). **Paid tier:** the seller's own domain. This keeps ADR-002's free promise and charges for the custom domain only. Alternative to confirm: charging for both.
+- **Free tier:** a platform subdomain per seller (for example `<code>.saa9vi.com`). **Paid tier:** the seller's own domain. This keeps ADR-002's free promise and charges for the custom domain only. Decision D7: charging for the subdomain too was rejected.
 - `SellerHostBinding`: seller, hostname (unique), kind `PLATFORM_SUBDOMAIN | CUSTOM_DOMAIN`, status `PENDING_DNS | VERIFYING | ACTIVE | GRACE | DISABLED`, `paidThrough`, TLS status, verification token.
 - **Ownership proof:** a DNS TXT record carrying a per-binding token, re-checked periodically, plus a CNAME or A record to the platform edge. A hostname already bound to another seller, or on a reserved list, is rejected.
 - **The host map becomes derived data.** `SELLER_HOST_MAP_FILE` stays the runtime artefact, but a sync job generates it from `ACTIVE` and `GRACE` bindings. Exact-match, server-side, fail-closed and "browser never selects the token" (ADR-013 §6–7) are unchanged.
@@ -226,7 +228,7 @@ Sellers see their own statements, entitlements, campaigns and hosting in the sel
 - **Radius around the stock location (the first version of this ADR):** replaced by serviceable pin codes (ADR-015 §3); it needed coordinates, a geocoding provider and a distance rule shared by two code paths.
 - **Rank boosting in the default search plugin:** not possible; use sponsored slots there. With Elasticsearch a capped `function_score` boost is allowed (§4.3).
 - **Auction, bids or pay-per-click in v1:** deferred to a later ADR; needs a seller balance, pacing, fraud controls and attribution.
-- **Elasticsearch from day one for all search:** not required; it is recommended for the reach phase only, and Option B keeps the Shop contract identical so the switch is invisible to the storefront.
+- **Elasticsearch from day one for all search:** not required; it is adopted for the reach phase only (D1), and Option B keeps the Shop contract identical so the switch is invisible to the storefront.
 - **Local default for every listing, and zero results without a buyer location (the BuyLits behaviour):** not recommended for a mixed catalog; see 4.1.
 - **Nest interceptor keyed on GraphQL field names for enforcement (BuyLits):** rejected; `OrderInterceptor` plus an `OrderProcess` guard cover add and adjust and are documented extension points.
 - **Hosting fully free or charged for subdomains too:** open product choice; recommendation is free subdomain, paid custom domain.
@@ -292,22 +294,34 @@ Sellers see their own statements, entitlements, campaigns and hosting in the sel
 
 ---
 
+## Decisions (10 December 2026)
+
+| # | Decision |
+|---|---|
+| D1 | Marketplace search for the reach phase uses Elasticsearch (community plugin), Option A (section 4.3) |
+| D2 | Per-order fee mode: `SHADOW` first, then `NETTED`; `INVOICED` remains the fallback. `NETTED` goes live only after Finance/Legal approval |
+| D3 | A fee is reversed in full when the seller Order is cancelled before fulfilment |
+| D4 | Online, live-online and digital listings default to national reach (a Super Admin setting per classification can change it later) |
+| D5 | `PortalServicesPlugin` is a separate fifth plugin |
+| D6 | Portal purchases use a separate billing flow and a platform-owned billing Channel, not the marketplace cart |
+| D7 | Hosting: free platform subdomain, paid custom domain, 7-day grace |
+| D8 | Unused paid time is not refunded; a platform-fault outage can be credited by a manual, audited Super Admin adjustment |
+| D9 | All services off and prices blank until Finance signs off; ₹5 per order is the proposed default in `SHADOW` mode |
+
+---
+
 ## Open gates
 
-| Gate | Owner |
-|---|---|
-| GST/tax treatment, SAC codes, invoice issuer and format for each service | Finance / Legal |
-| Whether fee netting from seller settlement is acceptable; whether any seller balance (needed for budget/CPC) is acceptable | Finance / Legal |
-| Sponsored-content disclosure wording and ad moderation rules | Legal / Product |
-| Buyer and seller location consent and retention (privacy law) | Legal |
-| Apply the local service-area default to online/digital listings or not (4.1) | Product |
-| Rate card: default per-order fee (₹5 proposed), BBB, reach tiers, placements, hosting | Product / Finance |
-| Fee reversal rule on cancellation/refund; non-payment thresholds | Product / Finance |
-| Platform-owned line handling in `OrderSellerStrategy` for portal purchases (ADR-013 §3) | Architecture |
-| Pin-code reference dataset, licence and refresh (ADR-015); no geocoding provider is needed | Engineering |
-| Adopt Elasticsearch (community plugin) for marketplace search in the reach phase, or launch on Option B; verify the plugin API against the installed version | Engineering / Operations |
-| Fee mode to run in production (`NETTED` recommended, `INVOICED` fallback) and fee refund rule | Finance / Product |
-| Failure and retry design of the seller-payment step in `afterSellerOrdersCreated` (ADR-013 §8) | Architecture / Engineering |
-| Slot capacities per placement; proration/refund of unused ad or plan time | Product |
-| Hosting: edge/certificate product, grace length, free-subdomain policy | Operations |
-| Acceptance of a fifth plugin (`PortalServicesPlugin`) | Architecture |
+| Gate | Owner | Blocks |
+|---|---|---|
+| GST/tax treatment, SAC codes, invoice issuer and format for each service | Finance / Legal | Charging any seller |
+| Whether fee netting from seller settlement is acceptable; whether any seller balance (needed for budget/CPC) is acceptable | Finance / Legal | `NETTED` going live (`SHADOW` and `INVOICED` unaffected) |
+| Sponsored-content disclosure wording and ad moderation rules ("Sponsored" label proposed) | Legal / Product | Campaign go-live |
+| Pincode-only buyer location: consent and retention confirmation | Legal | Reach pilot |
+| Rate card prices (blank at launch, D9) and slot capacities per placement | Finance / Product | Enabling each service |
+| Non-payment thresholds for the `INVOICED` fallback | Product / Finance | `INVOICED` only |
+| Billing-Channel purchase flow spike (section 1) | Architecture | Task 7.2 |
+| Failure and retry design of the seller-payment step in `afterSellerOrdersCreated` (ADR-013 §8) | Architecture / Engineering | `NETTED` and the marketplace payment path |
+| Elasticsearch community plugin API against Vendure 3.8.2; cluster hosting | Engineering / Operations | Reach phase |
+| Pin-code reference dataset licence and refresh (ADR-015) | Engineering / Legal | Reach phase |
+| Hosting: edge/certificate product | Operations | Hosting go-live |
