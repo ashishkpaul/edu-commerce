@@ -99,7 +99,7 @@ This is the package the [sign-off pack](../governance/ADR-018-SIGNOFF-PACK.md) a
 
 This ADR is the placeholder for the decisions Finance and Legal must make, so ADR-017 can ship its technical rails and the first paid lane cannot be switched on by accident. Until section 1 is approved:
 
-- ADR-017 provider lanes run **free to the buyer in the pilot zone only**, or not at all, as Operations decides. Riders in the pilot are arranged and paid by Operations outside Saa9vi code.
+- ADR-017 provider lanes run **free to the buyer in the pilot zone only**, or not at all, as Operations decides. The pilot uses 2 to 3 platform-contracted local riders, or one local fleet partner supplying them, arranged by Operations; any fixed daily or per-drop stipend is agreed in writing and paid by Operations outside Saa9vi code.
 - No delivery fee is added to any buyer order and no rider or partner payout is created by Saa9vi code.
 - The rate card configuration stays blank.
 

@@ -70,8 +70,8 @@ Riders: pay accrues **per delivery that ends in `VERIFIED_HANDOVER`**, into an a
 
 1. Contractor versus employee classification for the pilot, and the agreement terms (including liability for lost or damaged goods and prohibited items).
 2. The Code on Social Security, 2020 provides for an aggregator contribution of 1–2% of annual turnover, capped at 5% of payments to gig and platform workers ([PIB](https://pib.gov.in/PressReleasePage.aspx?PRID=2200767)). We could not confirm the commencement date, the rules, or whether Saa9vi is an "aggregator" under it. Does it apply, and from when?
-3. Which KYC documents are mandatory, and how long they may be retained (this also feeds the retention period ADR-017 needs from Legal for buyer data).
-4. Whether Saa9vi may run the pilot with riders arranged by Operations before the above is final.
+3. Which KYC documents are mandatory, and how long they may be retained (rider KYC retention is separate from the 30-day buyer-data purge in ADR-017 section 8.2).
+4. Whether Saa9vi may run the pilot (2 to 3 riders, free to buyers, possibly a written fixed stipend paid by Operations) before the above is final, and whether using **one local fleet partner under its own agreement** instead of individually contracted riders changes which obligations fall on Saa9vi.
 
 **If approved:** the rider onboarding checklist becomes a gate in the delivery system (no dispatch to an un-onboarded rider). **If rejected:** the pilot runs only with a third-party partner under its own agreement, which needs a different provider (ADR-017 provider lanes).
 

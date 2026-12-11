@@ -91,7 +91,7 @@ The **job** calls the provider with the idempotency key, writes the provider ref
 
 **Readiness.** `SellerReadinessPolicy` (ADR-011 §9) additionally requires a complete pickup profile before any provider lane is enabled.
 
-**Delivery side.** The split seller Order's `shippingAddress` supplies `fullName`, `phoneNumber` (required for physical deliveries; enforced in the ADR-013 §5 guard), street lines, landmark, city, province, `postalCode` (validated against `PincodeRegion`), country. Drop coordinates are **resolved on demand at dispatch creation** (ADR-016 §8) and sent to the provider; Vendure does not store them. The driver service stores them to verify drop-off proximity, so their retention there is an open gate.
+**Delivery side.** The split seller Order's `shippingAddress` supplies `fullName`, `phoneNumber` (required for physical deliveries; enforced in the ADR-013 §5 guard), street lines, landmark, city, province, `postalCode` (validated against `PincodeRegion`), country. Drop coordinates are the buyer's captured pin if there is one (section 8.4), otherwise **resolved on demand at dispatch creation** (ADR-016 §8); they are sent to the provider. Vendure stores only the purgeable buyer-pin record. The driver service stores them to verify drop-off proximity, so their retention there is an open gate.
 
 **Package metadata:** seller Order code, `fulfillmentId`, line summary, weight and dimensions where a courier needs them, and whether delivery OTP applies.
 
@@ -135,7 +135,7 @@ The draft rule "Delivered only with proof of delivery" is workable for the local
 ### 7. Release plan
 
 1. Pickup profile, derived `shipFromPostalCode`, required recipient phone, the `DispatchProvider` interface, handler guard, `DispatchRequest`, inbox and transition worker, with the `manual` provider re-implemented behind the interface and the new lanes disabled.
-2. `local-hub` provider behind a flag in one pilot zone. Requires the driver-service contract amendment (trigger and event fields) and the OTP channel decision.
+2. `local-hub` provider behind a flag in one pilot zone. Requires the driver-service amendment (section 8.3), seller GPS capture on the pickup profile and the optional buyer pin on the PWA checkout (section 8.4).
 3. `courier-api` provider.
 4. Evidence levels in review eligibility, once the ADR-004 gate is decided.
 5. Anything that charges for delivery or pays riders waits for ADR-018.
@@ -148,16 +148,16 @@ These are the defaults the first live pilot runs with. They are conservative on 
 
 | # | Topic | v1 default | Why |
 |---|---|---|---|
-| 1 | **Scope** | Prepaid orders only. One pilot zone covering deliveries that are `SAME_PINCODE` or `SAME_DISTRICT` (ADR-016 zone names) from opted-in pilot sellers. Providers enabled: `manual` and `local-hub`. `courier-api` and `hyperlocal-partner` exist as interfaces only and stay disabled | `local-hub` is the only provider with a working contract today; a short radius keeps rider time predictable |
+| 1 | **Scope and pilot zone** | Prepaid orders only. The pilot zone is an **explicit pincode allowlist** (from `PincodeRegion`), not a whole district: both the seller's pickup pincode and the buyer's drop pincode must be on it, and straight-line distance must not exceed `maxDistanceKm` (default 7). The initial candidate is **136118** (Kurukshetra district, Thanesar tehsil), chosen because pickup-to-drop trips stay short and Operations can watch them in week 1; Operations confirms the final list against the India Post directory. Providers enabled: `manual` and `local-hub`. `courier-api` and `hyperlocal-partner` exist as interfaces only and stay disabled | `local-hub` is the only provider with a working contract today. A single pincode can be large (136118 alone lists 21 post offices, many of them villages), so the distance cap is what actually keeps trips short |
 | 2 | **Who enables what** | A seller opts in; Super Admin enables the zone and lists pilot sellers. Neither alone is enough | Handlers are global (section 2); eligibility is checked by the guard |
-| 3 | **Per-zone configuration** | A plugin-owned `DispatchZoneConfig` table, editable by Super Admin and audited: zone, provider, `enabled`, acceptance window, max delivery attempts | Per-zone numbers do not fit a single global setting; this closes the "where is it configured" gate |
+| 3 | **Per-zone configuration** | A plugin-owned `DispatchZoneConfig` table, editable by Super Admin and audited: zone, provider, `enabled`, pincode allowlist, `maxDistanceKm`, acceptance window, max delivery attempts, `maxPinAccuracyM`. The distance check runs in the dispatch job (coordinates exist only then); a trip over the cap fails with reason `OUT_OF_RANGE`, alerts operations and offers the seller self-delivery | Per-zone numbers do not fit a single global setting |
 | 4 | **Rider acceptance window** | 10 minutes. On expiry: notify seller and operations; the seller may **self-deliver** (the dispatch is cancelled and a `manual` Fulfillment is created, ADR-016 promise applies) or operations cancels and refunds (section 6, no automatic refund) | No alternate provider exists in v1, so failover is the seller or ops |
 | 5 | **Handover code** | See 8.1 | |
-| 6 | **Proximity check** | Enforced only when the drop coordinates come from a buyer-supplied map pin. Geocoded coordinates (the only kind in v1) make the check **warn-only**: the distance is recorded as a signal, it does not block the handover | A geocoded address can be well over 250 m from the door; blocking on it would strand valid deliveries |
+| 6 | **Proximity check** | Each delivery carries a `coordSource`: `BUYER_PIN` (captured on the buyer's phone, section 8.4) or `GEOCODED`. The 250 m check **blocks** handover only for a `BUYER_PIN` whose reported accuracy is within `maxPinAccuracyM`; until pilot data sets that value, a pin less accurate than the 250 m radius is treated as `GEOCODED`. For `GEOCODED` the distance is recorded and **warn-only**. A blocked handover can be released by operations after confirming with the buyer; the release is audited | A geocoded address can be well over 250 m from the door, and a buyer may have placed the pin from the wrong spot; blocking must never strand a valid delivery |
 | 7 | **Failed attempts** | Maximum 2 per delivery (zone setting, range 1 to 3). After that the rider returns the goods and the Fulfillment follows the return path (ADR-011 §8) | Indian courier networks commonly allow up to 3 attempts, and some return after 1 (Shiprocket support, December 2026); a same-day rider lane gets a tighter default |
 | 8 | **Cancellation** | While the dispatch is `QUEUED` or `ACCEPTED` (Fulfillment `Pending`): cancel the Fulfillment first (`Pending → Cancelled`), then a job calls the provider's `cancelDispatch`. Once the Fulfillment is `Shipped` on a provider lane, buyer and seller cancellation is blocked and the case goes through return (RTO) | The Fulfillment state is the source of truth; the provider call can be retried |
 | 9 | **Late events** | A `Picked up` or `Delivered` event arriving for a Fulfillment cancelled in step 8 is recorded, quarantined and alerted to operations; it never moves the Fulfillment | The cancel-then-call sequence has a short race window; ops resolves it by hand |
-| 10 | **Delivery fee and rider pay** | None in code. The pilot lane charges the buyer nothing and Saa9vi creates no payable; Operations arranges and pays pilot riders outside Saa9vi (ADR-018) | Money is gated |
+| 10 | **Delivery fee and rider pay** | None in code. The pilot lane charges the buyer nothing and Saa9vi creates no payable. Operations runs the pilot with **2 to 3 platform-contracted local riders**, or one local fleet partner supplying them, and pays any agreed fixed daily or per-drop stipend **outside Saa9vi, in writing** (ADR-018) | Money is gated; this tests dispatch reliability without payment or tax complexity |
 | 11 | **Kill switch** | `DispatchZoneConfig.enabled = false` stops new dispatches in that zone immediately. In-flight Fulfillments continue to completion | Safe rollback |
 | 12 | **Pilot metrics** | Per zone and per day: dispatches, acceptance rate, time to accept, handover-code failures, failed attempts, returns, quarantined events | Decide whether to widen the zone |
 
@@ -165,29 +165,45 @@ These are the defaults the first live pilot runs with. They are conservative on 
 
 The principle: **the code is known only to the buyer and the verifier, never to the rider's app.**
 
-1. **Generation.** Saa9vi generates a 6-digit code with a cryptographically secure generator when the Fulfillment becomes `Shipped` (pickup confirmed), not earlier. (The driver service today uses `Math.random`, which is not suitable.)
-2. **Buyer delivery.** The code is shown on the buyer's Order page and sent by email, which avoids an SMS sender registration for the pilot. A buyer-initiated "resend" is rate-limited. Operations staff cannot read the code.
-3. **At rest.** It lives in a plugin-owned `DeliveryHandoverCode` record, encrypted with an application key, with expiry, attempt count and status. It is **not** a Fulfillment custom field, so it cannot leak through an API that exposes custom fields.
-4. **To the verifier.** Saa9vi sends the driver service a keyed hash of the code (HMAC with a per-delivery salt), never the code. The driver service verifies what the rider enters and **never returns the hash or the code to the rider's app**. A bare hash alone would not protect a 6-digit code against offline guessing by anyone who holds it; the protection is that the rider's app never holds it, plus the limits below.
-5. **Limits.** Single use, expiry, maximum 3 wrong attempts then a 15-minute lock (the driver service's existing limits), lock events visible to operations.
-6. **Result.** A correct entry produces `VERIFIED_HANDOVER` evidence with the code check as the proof and the proximity distance (item 6) as a supplementary signal.
-7. **Guest buyers.** A buyer without an account gets the code by email only.
+1. **Generation.** Saa9vi generates a 6-digit code with a cryptographically secure generator (`crypto.randomInt(100000, 1000000)`; the upper bound is exclusive) when the Fulfillment becomes `Shipped` (pickup confirmed), not earlier. The driver service today uses `Math.random`, which is not suitable.
+2. **Buyer delivery.** Shown on the buyer's Order page and sent by **email**, which avoids an SMS sender registration for the pilot. A buyer-initiated resend is rate-limited. Operations staff cannot read the code.
+3. **At rest.** In a plugin-owned `DeliveryHandoverCode` record, encrypted with an application key, with expiry, attempt count and status. It is **not** a Fulfillment custom field, so it cannot leak through an API that exposes custom fields.
+4. **To the verifier.** Saa9vi sends the driver service an **HMAC-SHA256** of the code with a per-delivery salt and a server-side secret, never the code. bcrypt adds nothing here: a 6-digit space is exhausted whatever the hash cost. The driver service verifies what the rider enters and **never returns the hash or the code to the rider's app**. Protection comes from the rider's app never holding it, plus the limits below.
+5. **Limits.** Single use, expiry, maximum **5** wrong attempts, then a 15-minute lock; lock events are visible to operations.
+6. **Result.** A correct entry produces `VERIFIED_HANDOVER` evidence with the code check as the proof and the proximity result (item 6 of the table) as a supplementary signal.
+7. **Guest buyers** get the code by email only.
 
-#### 8.2 Personal data
+#### 8.2 Personal data and retention
 
-- **Recipient phone:** sent to the provider with the dispatch, shown to the assigned rider only while the delivery is between `ACCEPTED` and a terminal status, and hidden after. Never in logs or error messages. Masked calling needs a telephony provider and is a later step.
-- **Coordinates:** resolved once at dispatch creation and sent to the provider; not stored in Vendure (section 3). **A buyer map pin at checkout is not part of v1**: Vendure's `Order.shippingAddress` has no place for it, so adding one needs its own design.
-- **Provider-side retention:** address, phone and coordinates fields at the provider are nullable and a scheduled task clears them a set number of days after the delivery reaches a terminal status. The number of days is a Legal decision and has no default until Legal confirms it.
+| Where | Rule | Status |
+|---|---|---|
+| Rider's mobile app | The buyer's phone and drop address are visible only while the delivery is between `ACCEPTED` and a terminal status, and hidden **at once on `DELIVERED` or `RETURNED`, and in any case within 15 minutes of handover**. Never in logs or error messages. Masked calling needs a telephony provider and is a later step | Decided |
+| Driver service database | Raw drop coordinates, street address and buyer phone are purged or anonymised **30 days** after the delivery reaches a terminal status: long enough for disputes and failed-attempt audits, short enough to limit exposure. A scheduled task does it | Decided; Legal confirms the number (see below) |
+| Saa9vi (Vendure) | Order and invoice records are kept for the statutory tax and accounting period (expected to be 6 to 8 years; Finance confirms). Coordinates are **not** part of those records: the buyer pin lives in its own purgeable record (section 8.4) and the pickup coordinates in `SellerPickupProfile` | Finance confirms the period |
+
+Two points for Legal, not decided here: (a) the Digital Personal Data Protection Act's erase-when-purpose-is-served rule (section 8(7)) is reported to apply from 13 May 2027 ([Taxmann analysis](https://www.taxmann.com/post/blog/data-retention-erasure-dpdp-act); secondary source), and the Rules also describe a **minimum of one year's retention of processing logs**, so Legal should say whether the 30-day purge of the data fields is compatible with that for access logs; (b) the Rules' three-year inactivity retention class covers only very large e-commerce entities (2 crore users) and is not expected to apply.
 
 #### 8.3 Driver-service contract amendment (work in its own repository)
 
-Saa9vi cannot make these changes; they are the checklist the pilot depends on:
+Saa9vi cannot make these changes. They are the checklist the pilot depends on, kept deliberately small:
 
-1. Dispatch is created by Saa9vi when the Fulfillment is created (not at `PaymentSettled`), carrying the section 3 payload, `fulfillmentId:attempt` as the idempotency key, and the zone settings that matter to it.
-2. The service accepts the keyed code hash from Saa9vi and stops generating or storing a plaintext code for Saa9vi-created deliveries; its code generator becomes cryptographically secure.
-3. The test bypass for the proximity check is disabled in production builds.
-4. Its outbound webhook is signed (HMAC over the raw body with a timestamp) and carries a stable `externalEventId`.
-5. It reports facts only (accepted, picked up, attempt failed, delivered, returned). It does not write order or Fulfillment state; its README is corrected to say so, which resolves the README versus ADR-012 mismatch in favour of ADR-012.
+1. **Create endpoint.** The existing `POST /deliveries` (already behind an idempotency interceptor) is the dispatch endpoint; there is no separate `/dispatches`. Extend `CreateDeliveryDto` (today: seller order id, channel id, pickup and drop latitude and longitude, seller name and address, expected times) with `dispatchRequestId` (the idempotency key, equal to `fulfillmentId:attempt`), contact name and phone for both ends, address lines, landmark, city, pincode, `coordSource` and `coordAccuracyM`. Coordinates stay **required** in v1 (resolved by section 8.4 or by geocoding): riders navigate by them and the proximity check needs them; if neither exists the dispatch fails in Saa9vi before any call.
+2. **Trigger.** The driver service does not itself listen for `PaymentSettled`; that dispatch comes from a Vendure-side webhook mapping described in its ADR-008. Saa9vi does **not** wire that mapping. Dispatch happens only when Saa9vi creates the delivery at Fulfillment creation.
+3. **Handover code.** Accept the HMAC from Saa9vi and stop generating or storing a plaintext code for Saa9vi-created deliveries; raise the attempt limit to 5; use a secure generator for any code it still creates itself; never return code or hash to the rider app.
+4. **Proximity.** Apply the rule in item 6 of the table using `coordSource` and `coordAccuracyM`. Remove the `BYPASS_GEO` path rather than gating it on `NODE_ENV`, because an environment check can be mis-set.
+5. **Outbound webhooks.** Signed with HMAC-SHA256 over `timestamp + "." + raw body` (headers `X-Signature` and `X-Timestamp`), each with a unique `externalEventId`, for `ACCEPTED`, `PICKED_UP`, `DELIVERY_ATTEMPT_FAILED`, `DELIVERED` (with evidence) and `RETURNED`.
+6. **Facts only.** It never writes order or Fulfillment state, and its README is corrected to say so (ADR-012 prevails).
+7. **Retention.** The 30-day purge and the 15-minute rider-app masking from section 8.2.
+
+#### 8.4 Location capture
+
+**Seller pickup point.** Captured in the **seller's own app or dashboard**, on the `SellerPickupProfile` screen, by an explicit "I am at my pickup point" action that reads the device's GPS (browser geolocation on the web dashboard until the mobile app exists). Stored on the profile with `source = SELLER_GPS`, reported accuracy and capture time. If the address changes the point must be captured again. If a captured point is far from where the pincode or address would place it, the profile is flagged for operations, not rejected. A video or physical **KYC check is not the capture point**: it happens once, may not be at the pickup address, and the pickup point can move. Operations may compare the point during onboarding as an extra check. Geocoding the pickup address remains only as a fallback.
+
+**Buyer drop point.** On the storefront PWA at checkout, **after an explicit tap** (never on page load, over HTTPS), with the instruction "Stand at the place where you want your order delivered, then tap". The buyer sees the point on a map and can retake it. It is optional: without it the delivery uses geocoding and the proximity check is warn-only. The point is **a convenience signal, not proof**: browser location can be wrong or spoofed, and a buyer may place it away from the delivery spot, which is why a block can be released (item 6) and why the handover code, not the pin, is the evidence.
+
+**Storage.** `Order.shippingAddress` has no coordinate or custom-field slot (Vendure's `OrderAddress` has name, street lines, city, province, postal code, country and phone only), so the pin is stored in a plugin-owned `DeliveryDropPin` record (coordinates, `coordSource = BUYER_PIN`, accuracy, capture time), keyed by the checkout Order and carried to each split seller Order. It is purged with the other personal data (section 8.2) and is never in Shop API responses except to the buyer who owns it. This **amends** section 3, which said Vendure stores no drop coordinates: the only exception is this short-lived record.
+
+**Consent.** A purpose notice is shown at each capture point (what is collected, why, how long); the wording is Legal's, and withdrawing consent means the buyer falls back to geocoding.
 
 ---
 
@@ -200,7 +216,8 @@ Saa9vi cannot make these changes; they are the checklist the pilot depends on:
 - **Pickup address and phone as fields on `StockLocation`:** rejected for v1; a separate validated profile keeps `StockLocation` a stock record, holds contact data in one governed place, and removes the duplicate pincode.
 - **Requiring proof of delivery for every provider:** rejected; evidence levels instead.
 - **Making platform-dispatched delivery mandatory:** rejected (ADR-002).
-- **Storing buyer drop coordinates on the Order:** rejected; resolved at dispatch only.
+- **Storing buyer drop coordinates on the Order:** rejected; a separate purgeable `DeliveryDropPin` record holds a buyer pin, otherwise coordinates are resolved at dispatch.
+- **Capturing the seller's pickup point during the KYC check:** rejected; one-off, possibly not at the pickup address, and it goes stale. The seller captures it in their app or dashboard.
 - **Sending the rider app a hash of the code, or letting the rider app see the code:** rejected; a 6-digit space is trivially guessable offline (section 8.1).
 - **Blocking handover on a 250 m proximity check for geocoded addresses:** rejected; warn-only unless the coordinates came from a buyer pin.
 - **Launching with couriers or a hyperlocal partner as well:** rejected for v1; no contract or API access is confirmed.
@@ -213,7 +230,7 @@ Saa9vi cannot make these changes; they are the checklist the pilot depends on:
 - `shipFromPostalCode` changes from an entered value to a derived one (amends ADR-011 §5).
 - Checkout must require a recipient phone for physical deliveries.
 - The driver service contract must change (trigger, payload, and who owns state); that work is tracked in its repository.
-- A plugin-owned `DeliveryHandoverCode` record and a `DispatchZoneConfig` table (section 8).
+- Plugin-owned `DeliveryHandoverCode`, `DeliveryDropPin` and `DispatchZoneConfig` records (section 8); `SellerPickupProfile` gains `source`, accuracy and capture time for its coordinates.
 - Personal data (addresses, phone numbers, coordinates) now flows to providers; section 8 sets the masking rules and a purge mechanism, Legal sets the retention period.
 - A pilot zone and a provider commercial agreement are prerequisites for any live lane.
 
@@ -229,7 +246,8 @@ Saa9vi cannot make these changes; they are the checklist the pilot depends on:
 - **Attribution:** a provider failure never appears in the seller's reliability metrics; a seller who never creates the Fulfillment does.
 - **Pincode consistency:** `shipFromPostalCode` always equals the pickup profile's pincode.
 - **Privacy:** no phone number, address or coordinate appears in Shop API responses, logs or error messages.
-- **Handover code:** it is generated only when the Fulfillment is `Shipped`; the rider-facing API never returns it or its hash; a fourth wrong entry is refused during the lock; a code cannot be used twice or after expiry.
+- **Handover code:** it is generated only when the Fulfillment is `Shipped`; the rider-facing API never returns it or its hash; a sixth wrong entry is refused during the lock; a code cannot be used twice or after expiry.
+- **Location:** a geocoded drop never blocks a handover; a buyer pin with poor accuracy never blocks; a block can be released only by an audited operations action; a trip beyond `maxDistanceKm` fails as `OUT_OF_RANGE` without sending a rider.
 - **Cancellation:** cancelling while `Pending` cancels the Fulfillment first and calls `cancelDispatch` afterwards, and a retried cancel job is harmless; cancelling a `Shipped` provider Fulfillment is refused.
 - **Late events:** a `Picked up` event for a cancelled Fulfillment is quarantined, alerted and changes nothing.
 - **Kill switch:** disabling a zone blocks new dispatches there and leaves in-flight ones running.
@@ -238,13 +256,14 @@ Saa9vi cannot make these changes; they are the checklist the pilot depends on:
 
 ## Open gates
 
-Closed by section 8: handover-code owner and channel, per-zone configuration location, driver-service contract amendment content, README versus ADR-012, minimum evidence level for reviews, failed-attempt handling and the cancellation sequence.
+Closed by section 8: handover-code owner, channel and limits, per-zone configuration location, driver-service amendment content, README versus ADR-012, minimum evidence level for reviews, failed-attempt handling, the cancellation sequence, location capture, the provider-side retention period (30 days, Legal confirms) and the initial pilot zone and rider arrangement.
 
 | Gate | Owner | Blocks |
 |---|---|---|
-| Geocoding provider and terms for pickup save and on-demand drop resolution (ADR-015 removed geocoding from search; this is a narrow reintroduction for the local hub). The chosen provider's storage terms must allow the coordinate handling in section 8.2 | Engineering / Legal | Local-hub lane |
-| Provider availability and commercial terms for any provider beyond `local-hub` (Rapido or other hyperlocal operators; courier aggregators); no public Rapido parcel API was found | Product / Operations | Each added provider |
+| Geocoding provider and terms. Now a fallback (no buyer pin, no seller GPS) rather than the main source; the provider's storage terms must allow the handling in section 8.2 | Engineering / Legal | Local-hub lane for buyers without a pin |
 | Delivering the driver-service amendment (section 8.3) in its own repository | Engineering | Local-hub lane |
-| Provider-side retention period (days) for address, phone and coordinates, and whether masked calling is required before widening the pilot | Legal / Engineering | Any provider lane beyond the pilot |
-| Pilot zone, pilot sellers and who operates the riders | Operations | Pilot go-live |
+| Legal confirmation of: the 30-day purge, its interplay with the one-year processing-log minimum, the location-capture consent wording (section 8.4), and Finance's statutory retention period for order records | Legal / Finance | Pilot go-live |
+| Final pilot pincode allowlist (candidate 136118), pilot sellers, and which riders or fleet partner | Operations | Pilot go-live |
+| Provider availability and commercial terms for any provider beyond `local-hub` (Rapido or other hyperlocal operators; courier aggregators); no public Rapido parcel API was found | Product / Operations | Each added provider |
+| Whether masked calling is required before widening the pilot | Legal / Engineering | Widening beyond the pilot |
 | Money, tax and labour questions | See ADR-018 and its [sign-off pack](../governance/ADR-018-SIGNOFF-PACK.md) | Any charge or payout |
