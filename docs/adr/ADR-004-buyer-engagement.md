@@ -1,6 +1,6 @@
 # ADR-004 — Buyer Engagement: ServiceEnquiry, Favorites, and Reviews
 
-**Status:** Accepted  
+**Status:** Accepted (amended 11 December 2026: logged-in reviewers only, see "Who may review")  
 **Date:** 2 December 2026  
 **Owners:** Product / Marketplace / Privacy  
 **Releases:** 1.0–1.1
@@ -59,6 +59,14 @@ Buyer engagement has three distinct purposes: privately saving listings, asking 
 - Label: **"Buyer-confirmed service completion — payment not verified by Saa9vi"**
 - Never display "Verified Purchase" for postpaid
 
+### Who may review (amended 11 December 2026, DEC-060)
+
+- **Only a logged-in storefront customer can create, edit or delete a review.** The review mutations require an authenticated Customer session (`@Allow(Permission.Authenticated)` plus a check that `ctx.activeUserId` resolves to a Customer); an anonymous call fails and writes nothing. Reading approved reviews and their aggregate rating stays public.
+- **The same rule covers products and services.** The review targets the listing (Product) the buyer purchased or enquired about. Eligibility differs by listing type, as above; the login requirement does not.
+- **Email-link reviews are not allowed.** A review request email may take the buyer to the storefront, where they must log in; a token alone never submits a review.
+- **Postpaid:** the confirmation token only proves completion (above). The review is submitted by a logged-in Customer whose id equals `ServiceEnquiry.buyerCustomerId`. An enquiry made as a guest (`buyerCustomerId` null) is not review-eligible until the buyer logs in and claims it (see Open gates).
+- One review per eligible order line (or per eligible completed enquiry), enforced by a unique database index. The review's Channel is derived server-side from the listing's seller Channel, never from client input.
+
 ### Plugin ownership
 
 - SellerMarketplacePlugin: ServiceEnquiry lifecycle
@@ -91,4 +99,5 @@ Buyer engagement has three distinct purposes: privately saving listings, asking 
 - Dispute resolution procedure
 - Minor/guardian workflows legal review
 - **Physical goods review:** decide whether seller/admin `Delivered` transition via `manual-fulfillment` is sufficient for review eligibility, or whether a carrier-webhook-confirmed `Delivered` or buyer confirmation is required (ADR-011 §8)
+- **Guest enquiry claim:** whether a guest enquiry can become review-eligible after the buyer logs in and proves the same verified email, and how long that claim stays open (the default until decided: not eligible)
 - **Prepaid service completion:** define the service-specific completion record (seller-reported completion + buyer confirm/dispute, or other workflow), who sets it, and how it is stored in Vendure (ADR-004 open)

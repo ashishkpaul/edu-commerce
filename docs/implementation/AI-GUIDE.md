@@ -12,6 +12,7 @@ Core Phase 2 seller onboarding (`ADR-008`) and production hardening (`Phase 3` c
 - **Implemented:** `SellerApplication` + partial unique active email index (`1796500000000-seller-application-hardening.ts`), `startSellerApplication` / `verifySellerApplicationOtp` / `resendSellerApplicationOtp` / `sellerApplicationStatus`, encrypted OTP emails (`SellerApplicationOtpHandler` + `SellerApplicationOtpEvent`), single-transaction `SellerProvisioningService.provisionFromApplication()`, storefront flow (`apps/storefront/src/features/seller-registration/` at `/[locale]/become-a-seller`, `/[locale]/verify-otp`, `/[locale]/seller-welcome`), hourly `applicationExpiryScheduledTask`, `HardenPlugin` + strict prod startup guard in `vendure-config.ts`, `SellerProvisionedHandler`, `LoginAttemptSecuritySubscriber`, and `36` passing unit/security tests.
 - **Security refinements over original task templates:** password is collected at `verifySellerApplicationOtp` (not `startSellerApplication`) to prevent pre-hijack and validate via `DefaultPasswordValidationStrategy`; public status/verify/resend mutations authenticate via an opaque 256-bit `publicToken` stored in an `httpOnly` cookie instead of numeric `applicationId`; failed OTP attempts persist outside `@Transaction()` rollback via `rawConnection.transaction`; legacy `registerMarketplaceSeller`/`verifySellerEmailToken` are disabled by default (`enableLegacySellerRegistration: false`).
 - **Proposed, not started:** ADR-012 seller categories (Phase 4), ADR-011 physical goods (Phase 5), ADR-013 storefront deployment (Phase 6), ADR-014 optional portal revenue services (Phase 7), ADR-015 seller compliance and operational standards (Phase 8) and ADR-016 delivery promise (Phase 9). ADR-018 platform delivery fees (deferred) is Proposed and authorises nothing. ADR-014, ADR-015, ADR-016 and ADR-017 (Phase 10) are Accepted as directions: shadow-mode, flag-off and read-only work may start; anything that charges sellers, nets fees or enforces tax rules waits for the Legal/Finance gates in each ADR. ADR-013 is Accepted as a direction (marketplace cart/checkout through `OrderSellerStrategy`, optional seller storefronts) but its marketplace payment design is an open gate; ADR-011 and ADR-012 are still Proposed and do not authorise coding. Phase 6 is a prerequisite for Phase 5.
+- **Drafted 11 Dec 2026 (gated):** Phase 12 Razorpay payments, Phase 13 buyer engagement, Phase 14 BBB free room. They carry the rules picked from the `saa9vi.com` reference plugins (PLUGIN-ROADMAP §3.2 to §3.4); 12.5, 12.6 and 13.4 wait for their open gates.
 - **Remaining:** Free trial BBB room provisioning inside `provisionFromApplication` (with `BigBlueButtonPlugin`), superadmin `deleteSeller` + UI quota controls (`Task 2.7`), `AdminSocialAuthPlugin` (`Task 2.9`), final deletion of retired `SellerReviewRequiredHandler` (`Task 2.6`), and Cloudflare WAF deployment (`Task 3.3`).
 
 ---
@@ -37,7 +38,8 @@ Core Phase 2 seller onboarding (`ADR-008`) and production hardening (`Phase 3` c
    ```
 6. **Reference docs by URL**, not by memory: pass `https://docs.vendure.io/llms.txt` links for the exact 3.8.2 behavior (the agent should pin to the lockfile version).
 7. **Env vars:** read in `vendure-config.ts`, pass into plugins via `.init()` options. Never `process.env` inside plugin code.
-8. **No secrets in prompts.** Never paste real channel tokens, Twilio/Razorpay keys, or passwords into the chat. Use placeholders.
+8. **Reference projects are study only.** `saa9vi.com`, `buylits`, `driver-micro-services` and the Pinelab plugins may be read to learn a rule; write the rule into an ADR or the roadmap and implement it here with its own tests. Never copy files or paste their code into a prompt (PLUGIN-ROADMAP §3.8).
+9. **No secrets in prompts.** Never paste real channel tokens, Twilio/Razorpay keys, or passwords into the chat. Use placeholders.
 
 ---
 
@@ -346,6 +348,66 @@ Add `@aws-sdk/client-s3` and `@aws-sdk/lib-storage`; `storageStrategyFactory: co
 ### Task 11.4: Scale-out prerequisites (only before a second server instance)
 `RedisCachePlugin`, Redis-backed rate-limit counters, the Channel-cache delay decision, and the scheduler confirmation. Check each against the Vendure reference first (ADR-019 §3).
 
+## Phase 12 — Razorpay payments (ADR-013 §2, ADR-003, PLUGIN-ROADMAP §3.2) — draft; money paths wait for the marketplace payment gate
+
+> Tasks 12.1 to 12.4 are plumbing and can start behind a flag with Razorpay test keys. 12.5 and 12.6 change who receives money and wait for the Finance/Legal gate in ADR-013 §8 and ARCHITECTURE §12. Rules P1 to P8 are in PLUGIN-ROADMAP §3.2; the `saa9vi.com` payments plugin is **study only**: read it, then write the code here. Do not copy files.
+
+### Task 12.1: Plugin shell, handlers and credential store
+Scaffold `RazorpayCommercePlugin`; register a platform `MarketplacePaymentHandler` (Default Channel) and a per-Channel seller handler with `createPayment`, `settlePayment`, `cancelPayment` and `createRefund` stubs; add the `paymentPurpose` Order custom field; store gateway credentials AES-256-GCM encrypted with a `*_PREVIOUS` rotation key (read from env in `vendure-config.ts`, passed through `.init()`). **Acceptance:** each handler rejects an Order created for the other flow; a secret never appears in logs, errors or the GraphQL schema; rotation test decrypts with the previous key.
+
+### Task 12.2: Create the gateway order (fail closed)
+Shop mutation that creates the Razorpay order: authenticated user, Order in the request Channel, owned by the active user, state `ArrangingPayment`, total above zero, then decrypt secrets. Store the binding (`receipt` and `notes.vendureOrderCode`). **Acceptance:** tests for anonymous, other user's order, wrong Channel, wrong state, zero total, and cross-flow order; no secret read before the checks pass.
+
+### Task 12.3: Verify and settle
+Re-read provider order and payment; require binding, exact amount and currency, status `captured` (capture an `authorized` payment first); verify the browser HMAC-SHA256 of `order_id|payment_id` in constant time; enforce global `transactionId` uniqueness. **Acceptance:** forged signature, amount mismatch, currency mismatch, replayed payment id on another Channel and double submit all fail; success path ends in a settled Vendure Payment exactly once.
+
+### Task 12.4: Webhook inbox and worker
+Route per ADR-019 §1: verify HMAC over raw bytes, require the provider event id, persist a Channel-aware immutable inbox row, enqueue its id only, return non-2xx if the write fails. Worker claims rows atomically with a lease, stops at a maximum attempt count with an operations alert, re-reads provider truth, settles through the 12.3 path. Create the worker `RequestContext` from the Channel **token string**. **Acceptance:** duplicate event, bad signature, lost queue entry (recovered by the Task 11.2 reconciliation) and crash mid-claim all leave one settlement or none.
+
+### Task 12.5: Aggregate payment and per-seller transfers *(gated)*
+After `PaymentSettled` and the split (ADR-013 §3), create one Route transfer per seller Order; record a 0% commission line (ADR-002); handle one transfer failing while others succeed. **Start only when** the marketplace payment design gate is closed and recorded in the register.
+
+### Task 12.6: Refunds and reconciliation *(gated)*
+`createRefund` per seller Order reversing the buyer charge and the seller transfer together (ADR-013 §8); a scheduled reconciliation comparing provider settlements with ledger rows. **Start only when** 12.5 design is accepted.
+
+## Phase 13 — Buyer engagement (ADR-004 amended 11 Dec 2026, PLUGIN-ROADMAP §3.3) — only after the ADR-004 open gates for the path you build
+
+> Reviews are for **logged-in customers only**, on products and services. The `saa9vi.com` reviews plugin is **not used as is** and is study only. Do not accept order-level `Shipped` as evidence anywhere.
+
+### Task 13.1: Favorites
+Private favorite table keyed by Customer and Product, Shop API toggle and list, `@Allow(Permission.Authenticated)`, no seller visibility, no effect on review eligibility. **Acceptance:** another customer and every seller Role see none of it.
+
+### Task 13.2: Review entity and logged-in mutations
+Channel-aware `ProductReview` (scalar `channelId` plus Channel relation, Channel derived server-side from the listing), unique index per eligible order line or completed enquiry, states `PENDING`, `APPROVED`, `REJECTED`, `REPORTED`. Mutations require an authenticated Customer; public queries return only approved reviews. **Acceptance:** an anonymous call, a user with no Customer, and a second review on the same line all fail and write nothing.
+
+### Task 13.3: Goods eligibility
+Strategy returning `{ eligible, reasonCode }` per seller-Order line: payment settled, line not cancelled, full quantity covered by FulfillmentLines in `Delivered`, and evidence level at least the ADR-017 §5 minimum (`ADMIN_OVERRIDE` never). Reads the delivery-outcome event from `fulfilment-contracts`. **Acceptance:** partial delivery, `Shipped` only, cancelled line and manual-lane `SELLER_REPORTED` cases behave as ADR-004 and ADR-017 say.
+
+### Task 13.4: Service and postpaid eligibility *(gated)*
+Prepaid service completion record (open gate) and the postpaid path: completion reported by the seller, buyer confirmation by single-use expiring token, dispute blocks eligibility, and the review submitted by the logged-in Customer equal to `buyerCustomerId`; postpaid label "Buyer-confirmed service completion — payment not verified by Saa9vi". **Start only when** token expiry, dispute procedure, guest-enquiry claim and prepaid completion record are decided in ADR-004.
+
+### Task 13.5: Moderation, aggregates and Dashboard
+Seller-scoped moderation and one public reply, buyer reports, cached aggregate rating invalidated on each moderation change, React Dashboard pages (`defineDashboardExtension`; no Angular), versioned `ReviewSubmitted` and `ReviewApproved` events. **Acceptance:** a seller cannot see or moderate another Channel's reviews; pending reviews never change the aggregate.
+
+## Phase 14 — BigBlueButton free room (ADR-005, ADR-006, PLUGIN-ROADMAP §3.4) — release 1.0 first
+
+> Needs a BBB test server. Rules B1 to B12 are in PLUGIN-ROADMAP §3.4. The `saa9vi.com` BBB plugin is **study only** and far larger than release 1.0 needs: do not port organisations, billing, templates or the learning dashboard.
+
+### Task 14.1: Entities, state machines and settings
+`BbbServer` (encrypted secret), `BbbRoom`, `BbbMeeting` with guarded transitions and an optimistic `version`; cap settings through `settingsStoreFields` with seller Roles unable to write them (ADR-005). **Acceptance:** illegal transitions throw; a seller cannot write a cap; migrations produced with `npx vendure migrate`.
+
+### Task 14.2: Free room at provisioning
+Create the seller's single free room inside `provisionFromApplication` without breaking its transaction; BBB calls happen in a queue worker started after commit, idempotent and id-only (ADR-019). **Acceptance:** provisioning succeeds with BBB down and the room becomes usable later.
+
+### Task 14.3: Allowance, reservation and ledger
+One writer for the daily allowance (45 minutes, `Asia/Kolkata` day, runtime values), short reservation transaction, append-only usage ledger unique on meeting and allowance record, `BbbUsageAdjustment` for corrections; `record=false` for the free room. **Acceptance:** exhausted allowance denies a new meeting; double reservation under concurrency yields one meeting.
+
+### Task 14.4: Access policy and join
+One pure room-access policy used by both the status preview and the join action; authorization before provisioning; join URL derived per request and never stored; liveness through `getMeetingInfo`. **Acceptance:** a denied user cannot create a meeting; preview denial equals join denial in a test table.
+
+### Task 14.5: Webhook, completion and reconciliation
+Signed webhook with constant-time check and `401` on bad signature, persist-before-process inbox, a single idempotent completion function under a pessimistic lock, reconciliation that acts only on a confirmed remote end, with a grace period and a maximum-duration ceiling. **Acceptance:** running completion twice, a BBB outage, and a bad checksum each leave usage unchanged or correct.
+
 ## Reviewing AI output (checklist for you, per task)
 
 - [ ] Did it read `AGENTS.md` and the cited ADR before writing code?
@@ -383,3 +445,6 @@ Add `@aws-sdk/client-s3` and `@aws-sdk/lib-storage`; `storageStrategyFactory: co
 | 9.1–9.3 | ADR-016, ADR-011 §4, ADR-015 §4 |
 | 11.1–11.4 | ADR-019, ARCHITECTURE §13 |
 | 10.1–10.3 | ADR-017 (Accepted direction; §8 for the pilot), ADR-020, ADR-011 §4, §5, §7, ADR-013 §5 |
+| 12.1–12.6 | ADR-013 §2, §3, §8, ADR-003, ADR-002, ADR-019 §1, PLUGIN-ROADMAP §3.2 (P1–P8), Vendure Payment core concept |
+| 13.1–13.5 | ADR-004 (amended 11 Dec 2026), ADR-017 §5, ADR-013 §8, PLUGIN-ROADMAP §3.3 (R1–R8) |
+| 14.1–14.5 | ADR-005, ADR-006, ADR-008 §5, ADR-019, PLUGIN-ROADMAP §3.4 (B1–B12) |
