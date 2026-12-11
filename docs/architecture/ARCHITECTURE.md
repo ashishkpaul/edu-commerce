@@ -294,6 +294,7 @@ Conditional on technical spike:
 - No seller notification
 
 ### Reviews
+- **Who may review**: only logged-in storefront customers, for products and services; reading approved reviews is public (ADR-004, amended 11 Dec 2026; DEC-060)
 - **Prepaid services**: eligibility after service-specific completion evidence; completion workflow (seller-reported + buyer confirm/dispute) is an open gate (ADR-004)
 - **Prepaid physical goods (ADR-011)**: eligibility when payment is settled, line is not cancelled, and the full purchased quantity of the OrderLine is covered by FulfillmentLines in `Delivered`. Evaluated per line and quantity, not per aggregate Order state; for multi-seller checkout, evaluated on the split seller Order. In 1.x, `Delivered` represents seller-reported delivery via `manual-fulfillment`
 - **Postpaid**: eligibility after seller-reported completion + buyer confirmation via single-use expiring token

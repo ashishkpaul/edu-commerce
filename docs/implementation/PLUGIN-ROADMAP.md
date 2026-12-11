@@ -1,7 +1,7 @@
 # Plugin Roadmap — What Must Exist for Production
 
 **Date:** 11 December 2026  
-**Basis:** the docs on `main` after PR #21, checked against `apps/server/src/plugins` and `vendure-config.ts` on the same day  
+**Basis:** the docs on `main` after PR #22, checked against `apps/server/src/plugins` and `vendure-config.ts` on the same day  
 **Governing docs:** [ARCHITECTURE.md](../architecture/ARCHITECTURE.md) §4, §11, §12; [AI-GUIDE.md](AI-GUIDE.md); [DECISION-REGISTER.md](../governance/DECISION-REGISTER.md); [ADR-020](../adr/ADR-020-fulfilment-dispatch-plugin.md)
 
 This page answers one question: which Vendure plugins does the project still need, in what order, and what blocks each. It does not decide anything; each plugin's behaviour is decided in its ADR. Update it when a plugin ships or an ADR changes.
@@ -13,9 +13,9 @@ This page answers one question: which Vendure plugins does the project still nee
 | # | Plugin | In code today | ADRs | Depends on | Release | Blocked by |
 |---|---|---|---|---|---|---|
 | 1 | `SellerMarketplacePlugin` | **Partly built** (about 7.1 k lines of TypeScript, 53 files) | 001–004, 008, 009, 011–013, 015, 016 | Vendure core | 1.0 → 1.1 | See §3 |
-| 2 | `RazorpayCommercePlugin` | Not started | 003, 013 §5, 014 | 1 | 1.0 (payments) | Marketplace payment design gate |
-| 3 | `BuyerEngagementPlugin` | Not started | 004 | 1 | 1.0 | Checkout and fulfilment evidence |
-| 4 | `BigBlueButtonPlugin` | Not started | 005, 006 | 1, later 2 | 1.0 free room; 1.1 rooms | BBB server, capacity testing |
+| 2 | `RazorpayCommercePlugin` | Not started (reference logic studied, §3.2) | 003, 013 §2 and §5, 014 | 1 | 1.0 (payments) | Marketplace payment design gate |
+| 3 | `BuyerEngagementPlugin` | Not started (reference reviews plugin **not reusable as is**, §3.3) | 004 | 1 | 1.0 | Checkout and fulfilment evidence |
+| 4 | `BigBlueButtonPlugin` | Not started (reference logic studied, §3.4) | 005, 006 | 1, later 2 | 1.0 free room; 1.1 rooms | BBB server, capacity testing |
 | 5 | `AdminSocialAuthPlugin` | Not started | 010 | 1 (provisioned sellers) | 1.0 | None; Task 2.9 |
 | 6 | `FulfilmentDispatchPlugin` | Not started | 017, 020 | 1, `fulfilment-contracts` | 1.1+ | ADR-017 gates; pilot zone |
 | 7 | `PortalServicesPlugin` | Not started | 014 | 1, 2, 4 | After 1.1 | Finance and Legal gates in ADR-014 |
@@ -70,11 +70,53 @@ So the target is **seven custom plugins** (one partly built, six to build), plus
 
 ### 3.2 `RazorpayCommercePlugin` — the critical path to taking money
 
-Scope per ARCHITECTURE §4 and §6 and ADR-013 §5: seller `PaymentMethodHandler`, platform handler, `MarketplacePaymentHandler` on the Default Channel, secret configuration, webhook inbox, reconciliation, refunds. This is "a substantial new component", not a port of Vendure's multi-vendor example. **Blocker:** the marketplace payment design gate (routing to seller accounts, settlement, partial failures, refunds, zero commission) is still open (ARCHITECTURE §12). No AI-GUIDE tasks exist yet; they are written when the gate closes.
+Scope per ARCHITECTURE §4 and §6 and ADR-013 §2 and §5: platform `MarketplacePaymentHandler` on the Default Channel, seller `PaymentMethodHandler` for the optional seller storefront, secret configuration, webhook inbox, reconciliation, refunds. This is "a substantial new component", not a port of Vendure's multi-vendor example. **Blocker:** the marketplace payment design gate (routing to seller accounts, settlement, partial failures, refunds, zero commission) is still open (ARCHITECTURE §12). AI-GUIDE Phase 12 holds the task prompts as flag-off drafts until the gate closes.
+
+**Logic adopted from the reference plugin** (study only, see §3.8; the code is rewritten here, not copied). Each item is a design rule for Phase 12:
+
+| # | Rule | Why |
+|---|---|---|
+| P1 | Two handlers, one per money flow: a platform handler for the aggregate Default Channel Order (Flow A) and a per-Channel handler for the seller storefront (Flow B). A `paymentPurpose` custom field on the Order marks which flow may pay it, and each handler rejects the other's orders | Stops an order created for one flow being paid through the other's credentials |
+| P2 | Creating a gateway order fails closed. Require an authenticated user; the Order must be in the request Channel, belong to the active user, be in `ArrangingPayment`, and have a total above zero. Decrypt gateway secrets only after that ownership check passes | No secret is touched for an order the caller does not own |
+| P3 | Settlement re-reads provider truth, never the browser. Fetch the provider order and payment; require the stored binding (`receipt` or `notes.vendureOrderCode`), an exact amount and currency match, and `captured` status (an `authorized` payment is captured first). The browser's signature is checked as HMAC-SHA256 of `order_id\|payment_id`, constant-time compare | A forged or replayed callback cannot settle an order |
+| P4 | A provider payment id may settle exactly one Vendure Payment. Check `transactionId` uniqueness globally, because Vendure's `Payment` entity is not Channel-aware | Cross-Channel replay protection |
+| P5 | Credentials are AES-256-GCM encrypted at rest with a `*_PREVIOUS` key for rotation; the account record carries `status`, `isEnabled` and `verified`; secrets never appear in logs, errors or GraphQL | Matches ADR-008 hardening and ADR-015 |
+| P6 | Webhooks: Channel-token routes only for seller accounts; verify the HMAC over the raw bytes before parsing; require the provider event id; persist an immutable, Channel-aware inbox row; enqueue only the row id (ADR-019); return a non-2xx when the database write fails so the provider retries | Persist-before-process; no lost or duplicated events |
+| P7 | A worker claims pending or lease-expired inbox rows atomically, stops after a maximum attempt count and raises an operations alert, re-reads provider truth, and settles through the same handler path as the browser. Events other than `payment.captured` are stored but never settle or reverse | One settlement path; no second code route to maintain |
+| P8 | Create the worker's `RequestContext` with the Channel token string, not an ID | Vendure resolves the Channel from the token; the reference project hit this bug (its DL-029) |
+
+**Not in the reference, and the main new work here:** refunds (`createRefund` per seller Order, reversing the buyer charge and the seller transfer together, ADR-013 §8), Razorpay Route linked accounts and one transfer per split seller Order, partial failure handling (one transfer fails while others succeed), and a reconciliation task that compares provider settlements with ledger rows. The reference handles single-merchant payment only. Its subscription and tenant billing parts are out of scope.
+
+**Vendure contract to follow** ([payment-method-config-options](https://docs.vendure.io/current/core/reference/typescript-api/payment/payment-method-config-options.md), [Payment core concept](https://docs.vendure.io/current/core/core-concepts/payment.md)): `createPayment` and `settlePayment` are required; `cancelPayment` (since 1.7.0), `createRefund` and `onStateTransitionStart` are optional. Return `Settled` for a one-step capture or `Authorized` for the two-step flow. If `createRefund` is omitted an administrator must settle refunds manually, which the zero-commission, per-seller model cannot accept, so it is required here. The payment doc covers webhooks only for hosted pages (validate the callback with a pre-shared secret); everything in P6 and P7 is therefore our policy (tier D), not Vendure behaviour.
 
 ### 3.3 `BuyerEngagementPlugin`
 
-Private favorites, reviews gated by completion evidence, postpaid buyer-confirmed reviews, moderation (ADR-004). Review eligibility for shipped goods reads the delivery-outcome event from `fulfilment-contracts` and the ADR-017 §5 minimum, not Dispatch's tables. Small compared with plugins 1, 2 and 4. No AI-GUIDE tasks yet.
+Private favorites, reviews gated by completion evidence, postpaid buyer-confirmed reviews, moderation (ADR-004). Review eligibility for shipped goods reads the delivery-outcome event from `fulfilment-contracts` and the ADR-017 §5 minimum, not Dispatch's tables. Small compared with plugins 1, 2 and 4. AI-GUIDE Phase 13 holds the task prompts (gated, see below).
+
+**Can the reference reviews plugin be used as it is? No.** It is a general product-review product (about 64 TypeScript files; the reviews code itself is roughly 4,400 lines before its Angular and Dashboard UI). Five conflicts with our decisions:
+
+1. **Eligibility is order-level.** It accepts an Order in `Delivered` or `Shipped`. ADR-004 requires per-OrderLine quantity coverage by FulfillmentLines in `Delivered` with evidence, evaluated on the split seller Order (ADR-013 §8). `Shipped` is never delivery evidence.
+2. **No service or postpaid path.** It has no completion record, no single-use buyer-confirmation token and no "payment not verified" label.
+3. **Product only.** Services are Products in our catalogue and are the larger half of the marketplace; eligibility differs by classification (ADR-003, ADR-011).
+4. **Scope.** It carries rewards and incentives, votes, anti-fraud scoring, email review requests and per-customer deletion hooks into another module of that project. None of those is in an accepted ADR, and rewards for reviews need a Legal decision of their own.
+5. **Foreign coupling and age.** It imports that project's own customer-deletion module, targets an older Vendure line (its README says 3.5.x), and ships an Angular `ui/` extension that this project has retired in favour of the React Dashboard.
+
+**Logic adopted** (rewritten, not copied):
+
+| # | Rule |
+|---|---|
+| R1 | **Logged-in buyers only.** Every review mutation is `@Allow(Permission.Authenticated)` and also checks `ctx.activeUserId` and resolves the Customer from it; a guest or unauthenticated call returns an error and writes nothing. Reading published reviews stays public. This is the rule the user asked for, recorded in ADR-004 (amended 11 Dec 2026) and DEC-060 |
+| R2 | One review per eligible OrderLine (or per eligible completed enquiry), enforced by a database unique index, not only by a service check |
+| R3 | The review's Channel is derived server-side from the target's seller Channel, never from client input (ADR-004 ServiceEnquiry rule); the entity is Channel-aware and keeps a scalar `channelId` for indexed queries |
+| R4 | Moderation states `PENDING → APPROVED \| REJECTED`, plus `REPORTED` for buyer reports; seller Roles can moderate only their own Channel's reviews and may add one public reply; superadmin sees all |
+| R5 | Aggregate rating and count are computed from approved reviews and cached with an invalidation on every moderation change; the numbers on a listing never include pending reviews |
+| R6 | Eligibility is a small strategy with two implementations (goods, services) behind one interface, so a later provider lane changes one class. The strategy returns a reason code, never only a boolean, so the storefront can say why a review is not available |
+| R7 | Emit versioned domain events (`ReviewSubmitted`, `ReviewApproved`) for notifications; no email logic inside the review service |
+| R8 | Favorites stay a separate private table with no seller visibility and no effect on eligibility (ADR-004) |
+
+**Postpaid reviews and "logged in only":** `ServiceEnquiry.buyerCustomerId` is nullable today, so a guest enquiry has no account. The buyer-confirmation token proves the buyer received the completion request; the review itself is still submitted by a logged-in Customer whose id equals `buyerCustomerId`. A guest enquiry is **not** review-eligible until the buyer logs in and claims it by verified email match. That claim step is a new open gate in ADR-004.
+
+**Open gates before coding Phase 13:** postpaid token expiry, dispute procedure, the prepaid service completion record (all in ADR-004), and the Phase 6 checkout (seller Order lines must exist first).
 
 ### 3.4 `BigBlueButtonPlugin` — the education product, and the largest build
 
@@ -84,7 +126,28 @@ Private favorites, reviews gated by completion evidence, postpaid buyer-confirme
 | 1.1 | Persistent rooms, prepaid grants, room types, group meetings, server pools, consent-controlled recordings |
 | 1.2 | Operations UX, pools, attendance history, alerts |
 
-Open gates: free-room polling and grace values, five-room and 100+5 capacity testing, recording consent and retention, grant term, price and refund policy (ARCHITECTURE §12). Build in release order and keep services modular. No AI-GUIDE tasks yet.
+Open gates: free-room polling and grace values, five-room and 100+5 capacity testing, recording consent and retention, grant term, price and refund policy (ARCHITECTURE §12). Build in release order and keep services modular. AI-GUIDE Phase 14 holds the task prompts, release 1.0 first.
+
+**Reference plugin size and what that means.** The reference BBB plugin is about 126 TypeScript files and 45,000 lines, of which roughly 13,700 are services, 7,500 end-to-end tests and 3,800 API code. Most of that is a different product (organisations and memberships, session templates, scheduled sessions, trials, attendance analytics, metered billing, subscriptions, the learning dashboard). Release 1.0 here needs only a small fraction of it. Do not port the plugin; pick the rules below.
+
+**Logic adopted for release 1.0** (rewritten, not copied):
+
+| # | Rule |
+|---|---|
+| B1 | A room is a small state machine (`Idle → Provisioning → Active → Failed`) with an optimistic `version` column; a meeting has its own states (`Pending → Provisioning → Active → Completed`, with `Failed → Pending` for retry). Illegal transitions throw |
+| B2 | Provisioning runs in a queue worker, started only after the database transaction commits (never from inside it), is idempotent, and re-reads state before calling BBB (ADR-019 job rules) |
+| B3 | Reservation is a short transaction. A durable, immutable allowance record (reference name: capacity grant) is created at reservation; usage is an append-only ledger with a unique `(meeting, grant)` key; corrections are `BbbUsageAdjustment` rows (ADR-005) |
+| B4 | **One completion path.** Every way a meeting can end (webhook, poll, admin action, reconciliation) calls one idempotent completion function under a pessimistic lock on the meeting row; running it twice changes nothing |
+| B5 | Join URLs are derived per request and never stored. Check room liveness with `getMeetingInfo`, not `isMeetingRunning` (ADR-005 already says to confirm end that way) |
+| B6 | **Authorization before provisioning.** One room-access policy (pure functions) is used by both the "can I see this room" preview and the join action, so the two cannot drift, and a denied user can never cause a meeting to be created |
+| B7 | Daily free allowance has exactly one writer. The day boundary is `Asia/Kolkata` (ADR-005, 45 minutes), values come from the settings store, and an exhausted allowance denies a new meeting (fail closed) |
+| B8 | Webhook auth: Bearer or checksum header with a constant-time compare, a configurable checksum algorithm (default SHA-256), no secret ever logged, and `401` on a bad signature so a misconfigured server does not trigger a retry storm. Persist the event before processing it |
+| B9 | Reconciliation acts only on a **confirmed** remote end. A BBB outage or an unverifiable checksum means skip and alert, never close. A grace period and a maximum-duration billing ceiling bound the damage of a missed end event |
+| B10 | Server choice (needed from 1.1 pools; 1.0 has one server): filter to enabled and healthy servers first, prefer servers under capacity with fresh load data, rank by utilisation, break ties with jitter, and alert when only an over-capacity server is left |
+| B11 | Recording flags come from one function. Free-room meetings always send `record=false`; for rooms that may record, the moderator can always stop and restart recording, so auto-start never traps anyone in a recording |
+| B12 | Server secrets are encrypted with AES-256-GCM and never returned over GraphQL |
+
+**Deliberately not adopted:** organisation and membership entities (our tenancy is Seller to Channel, ADR-001), metered billing and subscriptions (ADR-014 owns revenue), the learning dashboard, session templates, and the reference project's 60-minute free tier (ours is 45 minutes per day, ADR-005).
 
 ### 3.5 `AdminSocialAuthPlugin`
 
@@ -97,6 +160,18 @@ Provider interface, handlers, `DispatchRequest`, signed inbox, transition worker
 ### 3.7 `PortalServicesPlugin`
 
 Rate card, per-seller overrides, append-only ledger, invoices, entitlements for BBB capacity, reach and ads, hosting plans (ADR-014, AI-GUIDE Phase 7). Last, because it sells things plugins 2 and 4 provide, and every price is blank until Finance signs off (DEC-053).
+
+### 3.8 Reference plugins in `saa9vi.com` (study only)
+
+The owner's earlier project `ashishkpaul/saa9vi.com` has working plugins for payments, reviews and BigBlueButton. They are **study material**: the rules in §3.2 to §3.4 were picked from them and rewritten against our ADRs. No code is copied, the reference project has no licence file, and it targets older Vendure lines (3.5.x for reviews, 3.8.1 for payments), so a copy would also carry version drift.
+
+| Reference plugin | Size | Reuse verdict | Why |
+|---|---|---|---|
+| `src/plugins/payments` | 26 files, about 4,200 lines | **Logic only** | Strong on gateway safety (P1 to P8) but has no refunds, no split or Route payments and no partial-failure handling, which is most of what ADR-013 needs |
+| `src/plugins/reviews` | 64 files, about 24,600 lines including UI | **Not reusable as is; logic only** | Order-level `Shipped`/`Delivered` eligibility, product-only targets, rewards and vote features outside our ADRs, foreign module coupling, Angular UI (§3.3) |
+| `src/plugins/bigbluebutton-plugin` | 126 files, about 45,000 lines | **Logic only** | A different product (organisations, billing, learning dashboard). Release 1.0 needs the state machines, one-path completion, webhook and reconciliation rules (B1 to B12) |
+
+Rules for using a reference plugin: read it, write the rule down in the roadmap or an ADR, then implement against the ADR in this repository; every rule must be backed by a test here, not by the fact that the reference works. When a reference rule conflicts with an accepted ADR, the ADR wins and the difference is recorded here.
 
 ---
 
@@ -121,7 +196,7 @@ The Next.js storefront (`apps/storefront`, Phase 6 tasks); the `driver-micro-ser
 
 - **`CustomerAvatarPlugin`** is registered and no ADR covers it. Decide whether to document it (a short ADR or a section in ARCHITECTURE) or fold it into another plugin. Its `MarketplaceChannelAssignmentStrategy`-style class duplicates the one under `seller-marketplace/checkout/` and is not wired by the plugin itself (ARCHITECTURE §4).
 - **`MixedFulfillmentPlugin`** is unregistered. ADR-011 §7 sets two conditions before it may ever be registered; the simpler outcome is to retire it, since ADR-011 uses Vendure's native `manual-fulfillment` and ADR-017 adds provider handlers.
-- **AI-GUIDE** has task prompts for plugins 1, 5, 6 and 7 but none yet for plugins 2, 3 and 4. Write them as each plugin's gates close.
+- **AI-GUIDE** has task prompts for plugins 1, 2, 3, 4, 5, 6 and 7. The prompts for plugins 2, 3 and 4 (Phases 12 to 14) are drafts that name their gates; refine them as each gate closes.
 - Flag-controlled work is allowed before the legal gates close (shadow mode, read-only, flag-off), but nothing that charges, nets fees or enforces tax rules (ADR-014, ADR-015, ADR-018).
 
 ---
@@ -150,3 +225,5 @@ Steps 1 and 2 can run in parallel with the legal work that gates steps 4, 6 and 
 - [AI-GUIDE.md](AI-GUIDE.md) implementation status and phase prompts
 - `apps/server/src/vendure-config.ts` and `apps/server/src/plugins/` (state on 11 Dec 2026)
 - ADR-001 to ADR-020 as linked in [adr/README.md](../adr/README.md)
+- Vendure reference: [PaymentMethodConfigOptions](https://docs.vendure.io/current/core/reference/typescript-api/payment/payment-method-config-options.md), [Payment core concept](https://docs.vendure.io/current/core/core-concepts/payment.md)
+- Reference plugins studied on 11 Dec 2026 (read-only): `saa9vi.com` repository, `src/plugins/payments`, `src/plugins/reviews`, `src/plugins/bigbluebutton-plugin`

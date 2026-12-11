@@ -9,7 +9,7 @@
 | [ADR-001](ADR-001-seller-channel-tenancy.md) | Seller/Channel tenancy and plugin boundaries | Accepted | 1.0–1.2 |
 | [ADR-002](ADR-002-free-marketplace.md) | Free marketplace, zero commission, no mandatory subscription | Accepted | 1.0–1.2 |
 | [ADR-003](ADR-003-service-commerce.md) | Prepaid/postpaid service commerce | Accepted | 1.0+ |
-| [ADR-004](ADR-004-buyer-engagement.md) | ServiceEnquiry, favorites, reviews | Accepted | 1.0–1.1 |
+| [ADR-004](ADR-004-buyer-engagement.md) | ServiceEnquiry, favorites, reviews (logged-in reviewers only, amended 11 Dec) | Accepted | 1.0–1.1 |
 | [ADR-005](ADR-005-bbb-free-access.md) | Free room and usage accounting | Accepted | 1.0+ |
 | [ADR-006](ADR-006-bbb-rooms-grants.md) | Rooms, grants, pools, recordings | Accepted | 1.1+ |
 | [ADR-007](ADR-007-dashboard-operations.md) | Dashboard operations and PILOS reference | Accepted | 1.2 |
