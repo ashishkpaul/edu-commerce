@@ -417,6 +417,9 @@ Status: `Planned → Implemented → Tested → Production`
 - Guardian/minor consent requires Indian legal review
 - PostgreSQL backup/restore and encryption-key restore exercised
 - No fallback to in-memory queue, `/mailbox` file transport, or dev secrets in production
+- Production background jobs run on a Redis-backed BullMQ queue with `noeviction` and AOF, in a worker process separate from the server; job payloads carry identifiers only; Redis is never the system of record (ADR-019)
+- Production assets live in S3-compatible object storage, with startup failing if it is not configured; public and private files use separate buckets (ADR-019)
+- Before a second server instance runs: shared Redis cache, Redis-backed rate-limit counters, and the Channel-cache delay are handled (ADR-019 §3)
 
 ---
 
@@ -425,7 +428,7 @@ Status: `Planned → Implemented → Tested → Production`
 1. This document is the canonical architecture
 2. Material changes require ADR before implementation
 3. Do not reopen accepted decisions without superseding ADR
-4. ADRs are numbered sequentially from ADR-001 (renumbered 2026-12-04; the old DRAFT set and the external ADR-058 reference were removed). Next available: ADR-019
+4. ADRs are numbered sequentially from ADR-001 (renumbered 2026-12-04; the old DRAFT set and the external ADR-058 reference were removed). Next available: ADR-020
 5. `ARCH-xxx` identifiers are invariants **inside this document**, not separate files. ADR text cites them; they are not independently versioned
 
 ---

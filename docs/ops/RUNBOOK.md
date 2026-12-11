@@ -76,6 +76,8 @@ curl -s -H "vendure-token: dz9zzxfkxn2ejnim09do" \
 | `SMS_PROVIDER` / `TWILIO_*` | Phone OTP SMS transport | deferred (ADR-008) |
 | `GOOGLE_OAUTH_CLIENT_ID` | Google Identity Services client ID for Admin social login (ADR-010) | planned (after Phase 2) |
 | `RAZORPAY_*` | Platform Razorpay keys & webhook secrets | planned (1.1) |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_TLS` / `REDIS_PREFIX` | BullMQ job queue connection (ADR-019); Redis must use `maxmemory-policy noeviction` and AOF | planned: required in prod |
+| `S3_BUCKET` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` / `S3_REGION` / `S3_ENDPOINT` / `S3_FORCE_PATH_STYLE` | S3-compatible asset storage (ADR-019); `S3_ENDPOINT` and `S3_FORCE_PATH_STYLE` only for non-AWS providers | planned: required in prod |
 
 ### Storefront (`apps/storefront/.env.local`)
 
@@ -124,6 +126,7 @@ Each provisioned seller Channel receives a unique generated token at provisionin
 - [ ] Verify production email delivery (`ses`/`smtp`) and reCAPTCHA v3 live-key scoring end-to-end
 - [ ] Re-run `npm --workspace=apps/server exec -- vitest run --exclude '**/otp-concurrency.integration.spec.ts'` and record the actual pass count as release evidence
 - [ ] Run a reconcile report: any Seller with more than one Channel (should be none)
+- [ ] **Production runtime (ADR-019):** Redis provisioned with `noeviction` and AOF, server and worker run as separate processes, S3-compatible bucket created and credential limited to that bucket, existing assets copied under the same keys, old database job queue drained before the BullMQ cutover, alerts on Redis memory, queue depth, oldest waiting job, failed jobs and bucket errors, and a restore drill for Redis and the bucket
 - [ ] Decide and document suspension behaviour: today it sets status + audit only (no session revocation / Role disabling)
 
 *Proposed (after ADR-012 / ADR-011 / ADR-013 are accepted):*
