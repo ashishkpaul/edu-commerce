@@ -22,3 +22,4 @@ coverage/
 Paste_*
 walkthrough.md
 apps/storefront/src/graphql-env.d.ts
+apps/storefront/next-env.d.ts
