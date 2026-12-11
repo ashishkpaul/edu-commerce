@@ -319,7 +319,7 @@ Compute at `ArrangingPayment` from the shipping-address pincode, store as `deliv
 
 ## Phase 10 — Automated fulfilment integration (ADR-017) — Accepted as a direction
 
-> Rails and the local-hub pilot may be built behind flags, using the defaults in ADR-017 section 8. No delivery fee or payout code at all: that is ADR-018 and is deferred until Finance and Legal answer the sign-off pack.
+> Rails and the local-hub pilot may be built behind flags, using the defaults in ADR-017 section 8. Dispatch code goes in `apps/server/src/plugins/fulfilment-dispatch/`; `SellerPickupProfile` stays in `seller-marketplace` and shared events in a dependency-free `fulfilment-contracts` (ADR-020). Plugin order and blockers: [PLUGIN-ROADMAP.md](PLUGIN-ROADMAP.md). No delivery fee or payout code at all: that is ADR-018 and is deferred until Finance and Legal answer the sign-off pack.
 
 ### Task 10.1: Pickup profile and handler rails
 `SellerPickupProfile` (validated pincode, derived `shipFromPostalCode`), required recipient phone in the ADR-013 §5 guard, `DispatchProvider` interface with the `manual` provider re-implemented behind it, provider `FulfillmentHandler` with the eligibility guard (handlers are global and sellers hold `UpdateOrder`), `DispatchRequest`, dispatch job. **Acceptance:** guard rejections make no external call; retried jobs are idempotent.
@@ -382,4 +382,4 @@ Add `@aws-sdk/client-s3` and `@aws-sdk/lib-storage`; `storageStrategyFactory: co
 | 8.1–8.5 | ADR-015, ADR-011 §5, §6, §9, ADR-012 |
 | 9.1–9.3 | ADR-016, ADR-011 §4, ADR-015 §4 |
 | 11.1–11.4 | ADR-019, ARCHITECTURE §13 |
-| 10.1–10.3 | ADR-017 (Accepted direction; §8 for the pilot), ADR-011 §4, §5, §7, ADR-013 §5 |
+| 10.1–10.3 | ADR-017 (Accepted direction; §8 for the pilot), ADR-020, ADR-011 §4, §5, §7, ADR-013 §5 |

@@ -140,7 +140,7 @@ The draft rule "Delivered only with proof of delivery" is workable for the local
 4. Evidence levels in review eligibility, once the ADR-004 gate is decided.
 5. Anything that charges for delivery or pays riders waits for ADR-018.
 
-Steps 1 to 2 are what the production pilot needs; section 8 fixes the defaults they run with.
+Steps 1 to 2 are what the production pilot needs, built in `FulfilmentDispatchPlugin` (ADR-020); section 8 fixes the defaults they run with.
 
 ### 8. Production v1 operating profile
 
@@ -226,7 +226,7 @@ Saa9vi cannot make these changes. They are the checklist the pilot depends on, k
 
 ## Consequences
 
-- New plugin-owned data: `SellerPickupProfile`, `DispatchRequest`, an inbound event inbox, and Fulfillment custom fields (`dispatchStatus`, `deliveryEvidence`).
+- New plugin-owned data: `SellerPickupProfile` (in `SellerMarketplacePlugin`), and `DispatchRequest`, an inbound event inbox and the Fulfillment custom fields `dispatchStatus` and `deliveryEvidence` (in the new `FulfilmentDispatchPlugin`; see [ADR-020](ADR-020-fulfilment-dispatch-plugin.md)).
 - `shipFromPostalCode` changes from an entered value to a derived one (amends ADR-011 §5).
 - Checkout must require a recipient phone for physical deliveries.
 - The driver service contract must change (trigger, payload, and who owns state); that work is tracked in its repository.
