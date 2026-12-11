@@ -330,12 +330,28 @@ Authenticated endpoint (raw-body HMAC, timestamp window), idempotent inbox `(pro
 ### Task 10.3: Local-hub pilot (flagged)
 Follow ADR-017 section 8 exactly: `DispatchZoneConfig` (zone, provider, enabled, acceptance window, max attempts) with a kill switch; `DeliveryHandoverCode` (secure generation at `Shipped`, encrypted at rest, keyed hash to the driver service, never returned to the rider app, 3 attempts then lock); cancel-Fulfillment-then-`cancelDispatch` sequence and blocked cancellation once `Shipped`; quarantine of late events; recipient phone visible only between `ACCEPTED` and a terminal status; seller GPS on the pickup profile and an optional buyer pin from the PWA (stored only in the purgeable `DeliveryDropPin` record, section 8.4); pilot zone as a pincode allowlist with `maxDistanceKm`; 5 code attempts. Still needs the driver-service amendment (its own repo), a geocoding provider with suitable terms and a pilot zone. **Acceptance:** the rider-facing API never returns the code or its hash; geocoded drop-offs only warn on proximity; disabling the zone stops new dispatches and leaves in-flight ones running.
 
+## Phase 11 — Production runtime infrastructure (ADR-019) — Accepted as a direction
+
+> Must be done before the first production launch and before ADR-017 dispatch, handover-code and webhook jobs go live. Hosting choices are Operations' (ADR-019 Open gates); code can use the compose Redis and a MinIO-style local bucket meanwhile.
+
+### Task 11.1: BullMQ job queue
+Add `bullmq` and `@vendure/job-queue-plugin`; in production replace `DefaultJobQueuePlugin` with `BullMQJobQueuePlugin` (connection from env, `prefix`, per-queue `setRetries`, `removeOnComplete` 24 h, `removeOnFail` 7 days); keep the default queue only when `APP_ENV=dev` with no Redis; extend `validateRequiredProdEnv()`; run integration tests against Redis in CI. **Acceptance:** startup fails in production without Redis; a killed-and-restarted Redis loses no database-backed work; stored job data holds ids only.
+
+### Task 11.2: Reconciliation task
+A scheduled task that re-enqueues database rows still `QUEUED` or unprocessed past a threshold (dispatch requests, inbound inbox). **Acceptance:** no duplicate rider or consignment after a Redis loss.
+
+### Task 11.3: S3-compatible asset storage
+Add `@aws-sdk/client-s3` and `@aws-sdk/lib-storage`; `storageStrategyFactory: configureS3AssetStorage(...)` in production; require the `S3_*` variables in `validateRequiredProdEnv()`; no silent local fallback outside dev. **Acceptance:** upload, read-back through `ASSET_URL_PREFIX` and delete work; the credential cannot create a bucket.
+
+### Task 11.4: Scale-out prerequisites (only before a second server instance)
+`RedisCachePlugin`, Redis-backed rate-limit counters, the Channel-cache delay decision, and the scheduler confirmation. Check each against the Vendure reference first (ADR-019 §3).
+
 ## Reviewing AI output (checklist for you, per task)
 
 - [ ] Did it read `AGENTS.md` and the cited ADR before writing code?
 - [ ] Env vars read in `vendure-config.ts` only, passed via plugin `.init()`?
 - [ ] `RequestContext` passed to all service/TransactionalConnection calls?
-- [ ] Job data uses `ctx.serialize()` or plain fields, not raw ctx?
+- [ ] Job data uses `ctx.serialize()` or plain fields, not raw ctx, and carries ids rather than addresses, phones or coordinates (ADR-019)?
 - [ ] No secret values pasted into the conversation or committed?
 - [ ] `npm run build` green; targeted tests pass?
 - [ ] GraphQL additions covered by tests (happy path + failure)?
@@ -365,4 +381,5 @@ Follow ADR-017 section 8 exactly: `DispatchZoneConfig` (zone, provider, enabled,
 | 7.1–7.6 | ADR-014 (7.6 with ADR-015 §3) |
 | 8.1–8.5 | ADR-015, ADR-011 §5, §6, §9, ADR-012 |
 | 9.1–9.3 | ADR-016, ADR-011 §4, ADR-015 §4 |
+| 11.1–11.4 | ADR-019, ARCHITECTURE §13 |
 | 10.1–10.3 | ADR-017 (Accepted direction; §8 for the pilot), ADR-011 §4, §5, §7, ADR-013 §5 |

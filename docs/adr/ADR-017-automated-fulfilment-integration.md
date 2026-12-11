@@ -75,7 +75,7 @@ The handler's `createFulfillment`, which must stay fast and side-effect-free apa
 2. **Payload validation** (section 3). Incomplete payloads fail here, before any external call.
 3. **Record and enqueue.** Create a `DispatchRequest` (idempotency key `fulfillmentId:attempt`, provider, status `QUEUED`) and enqueue a job. Return the Fulfillment data (`method` = provider code; `trackingCode` is filled in later).
 
-The **job** calls the provider with the idempotency key, writes the provider reference and tracking code to the Fulfillment, and sets `dispatchStatus` (`QUEUED → ACCEPTED | FAILED`) as a Fulfillment custom field. A failed dispatch after retries raises an operations alert and notifies the seller; fallback is section 6. A retried job never creates a second rider or consignment.
+The **job** (payload: identifiers only, never addresses or phones, per [ADR-019](ADR-019-production-runtime-infrastructure.md)) calls the provider with the idempotency key, writes the provider reference and tracking code to the Fulfillment, and sets `dispatchStatus` (`QUEUED → ACCEPTED | FAILED`) as a Fulfillment custom field. A failed dispatch after retries raises an operations alert and notifies the seller; fallback is section 6. A retried job never creates a second rider or consignment.
 
 ### 3. Pickup profile and dispatch payload
 

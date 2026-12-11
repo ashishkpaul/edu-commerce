@@ -24,6 +24,7 @@
 | [ADR-016](ADR-016-delivery-promise.md) | Delivery promise: estimated delivery date from pin-code zones | Accepted (direction) | 1.1+ |
 | [ADR-017](ADR-017-automated-fulfilment-integration.md) | Automated fulfilment integration: provider handlers, inbound status inbox, delivery evidence, production v1 operating profile | Accepted (direction) | 1.1+ |
 | [ADR-018](ADR-018-platform-delivery-fees-and-settlement.md) | Platform delivery fees and rider/partner settlement (deferred; ready for sign-off, see [sign-off pack](../governance/ADR-018-SIGNOFF-PACK.md)) | Proposed | Not scheduled |
+| [ADR-019](ADR-019-production-runtime-infrastructure.md) | Production runtime infrastructure: Redis (BullMQ) job queue, S3-compatible asset storage, scaling prerequisites | Accepted (direction) | Before first production launch |
 
 ## Cross-ADR amendments
 
@@ -39,6 +40,7 @@ Where one ADR changes or extends a section of another. Read the later ADR for th
 | ADR-016 | Seller shipping method uses the delivery-estimate calculator | ADR-011 §4 |
 | ADR-017 | Provider-dispatched fulfilment, `SellerPickupProfile`, derived `shipFromPostalCode`, delivery-evidence levels, v1 review-evidence minimum (closes the ADR-004 gate) | ADR-011 §4, §5, §7; ADR-013 §5; ADR-016 §8; ADR-004 gate |
 | ADR-018 | Platform delivery fee and settlement (deferred) | ADR-013 §8, ADR-014 §3 |
+| ADR-019 | Production job queue (BullMQ on Redis), object storage for assets, identifier-only job payloads; scale-out checklist | ARCHITECTURE §13; ADR-017 §8.2 (job payloads) |
 
 ---
 
@@ -56,7 +58,7 @@ Each ADR contains:
 
 ## Numbering
 
-ADRs are numbered sequentially from 001. The temporary `ADR-DRAFT-*` set was retired on 2026-12-04 when this repository's numbering was finalized. Next available number: 019.
+ADRs are numbered sequentially from 001. The temporary `ADR-DRAFT-*` set was retired on 2026-12-04 when this repository's numbering was finalized. Next available number: 020.
 
 ---
 
