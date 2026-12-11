@@ -10,7 +10,8 @@
 | `architecture/VENDURE-ALIGNMENT.md` | Which parts are Vendure-native, extension-point, custom or project policy; claims corrected against Vendure source |
 | `architecture/flows/seller-onboarding.md` | Seller onboarding end-to-end (application → OTP → auto-provision → dashboard) |
 | `governance/DECISION-REGISTER.md` | Accepted decisions, conditional gates, open items, ADR index |
-| `adr/` | ADR-001 … ADR-018 (index in `adr/README.md`; ADR-011 physical goods, ADR-012 seller categories, ADR-017 automated fulfilment and ADR-018 platform delivery fees (deferred) are **Proposed**; ADR-013 storefront deployment, ADR-014 optional portal revenue services, ADR-015 seller compliance and ADR-016 delivery promise are **Accepted** as directions with open gates) |
+| `governance/ADR-018-SIGNOFF-PACK.md` | The four Finance/Legal questions that gate delivery fees and rider pay |
+| `adr/` | ADR-001 … ADR-018 (index in `adr/README.md`; ADR-011 physical goods, ADR-012 seller categories and ADR-018 platform delivery fees (deferred, with a Finance/Legal [sign-off pack](governance/ADR-018-SIGNOFF-PACK.md)) are **Proposed**; ADR-013 storefront deployment, ADR-014 optional portal revenue services, ADR-015 seller compliance, ADR-016 delivery promise and ADR-017 automated fulfilment are **Accepted** as directions with open gates) |
 | `storefront/ROUTES.md` | Storefront route inventory (existing + Phase 2 seller pages) |
 | `implementation/AI-GUIDE.md` | Step-by-step instructions for completing Phases 1–3 with AI coding agents (prompt templates, acceptance criteria, review checklist) |
 | `testing/seller-verification-e2e.md` | Onboarding verification guide: automated suite, live smoke test, category-assignment checks |
