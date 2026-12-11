@@ -62,6 +62,9 @@
 | [ADR-018](../adr/ADR-018-platform-delivery-fees-and-settlement.md) | Platform delivery fees and rider/partner settlement (deferred; ready for sign-off) | Proposed | Not scheduled |
 | [ADR-019](../adr/ADR-019-production-runtime-infrastructure.md) | Production runtime infrastructure: Redis job queue, object storage, scale-out prerequisites | Accepted (direction) | Before first production launch |
 | [ADR-020](../adr/ADR-020-fulfilment-dispatch-plugin.md) | Plugin ownership for automated fulfilment: `FulfilmentDispatchPlugin` and `fulfilment-contracts` | Accepted (direction) | 1.1+ |
+| [ADR-021](../adr/ADR-021-guest-checkout-policy.md) | Guest checkout policy: authenticated buyer required for marketplace checkout; guest enquiries remain available | Accepted | 1.0+ |
+| [ADR-022](../adr/ADR-022-promotion-policy-across-split.md) | Promotion policy across the Order split: per-seller Channel re-application, aggregate total authoritative | Accepted | 1.0+ |
+| [ADR-023](../adr/ADR-023-fee-bearer-decision.md) | Gateway and transfer fee-bearer decision: platform bears both Razorpay fees | Accepted | 1.1+ |
 | DEC-044 | Per-order marketplace fee: fixed amount per split seller Order, marketplace checkout only, charged to the seller, never the buyer; modes `SHADOW` (ledger only, first), `NETTED` (negative fixed `Surcharge` on the split seller Order in `afterSellerOrdersCreated`, recommended once Finance/Legal approves) and `INVOICED` (monthly invoice, fallback); idempotent ledger entry; per-seller override with history; no `Surcharge` on buyer-paid Orders | [ADR-014](../adr/ADR-014-portal-revenue-services.md) | 1.1+ |
 | DEC-045 | Reach: location-bound listings default to the seller's **serviceable pin codes** (ship-from pincode plus a small free allowance); paid extra-pincode packs and district/state/national scopes; online/digital default national (decided 10 Dec 2026); `marketplaceSearch` built on Elasticsearch (community plugin, recommended for the reach phase) or on private `reach` Facet tokens with native search; sellers cannot edit reach data; one `isServiceable` function backs discovery and checkout. **Amended 9 Dec 2026 by DEC-048: replaces the 5 km radius** | [ADR-014](../adr/ADR-014-portal-revenue-services.md), [ADR-015](../adr/ADR-015-seller-compliance-and-operational-standards.md) | 1.2+ |
 | DEC-046 | Paid placements (search boost, featured collection, banner) are labelled "Sponsored", sold at fixed prices per time window with fixed capped boost levels; campaign lifecycle `DRAFT → PENDING_PAYMENT → ACTIVE ↔ PAUSED → EXPIRED/CANCELLED`, active only from a settled payment; rank boost requires Elasticsearch (otherwise slots only); no bids, pay-per-click or seller balance in v1 | [ADR-014](../adr/ADR-014-portal-revenue-services.md) | 1.2+ |
@@ -185,5 +188,5 @@
 2. Conditional decisions block dependent code until proof attached
 3. Release status: `Planned → Implemented → Tested → Production`
 4. Do not reopen accepted decisions without superseding ADR
-5. ADRs numbered sequentially; next available: ADR-021
+5. ADRs numbered sequentially; next available: ADR-024
 6. A `Proposed` ADR does not authorise implementation PRs; accept it (or amend it) first
