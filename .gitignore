@@ -20,6 +20,7 @@ coverage/
 
 # AI assistant paste files
 Paste_*
+docs-export.txt
 walkthrough.md
 apps/storefront/src/graphql-env.d.ts
 apps/storefront/next-env.d.ts
