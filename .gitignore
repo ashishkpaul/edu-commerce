@@ -21,3 +21,4 @@ coverage/
 # AI assistant paste files
 Paste_*
 walkthrough.md
+apps/storefront/src/graphql-env.d.ts
