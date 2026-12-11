@@ -1,6 +1,6 @@
 # ADR-018 — Platform Delivery Fees and Rider/Partner Settlement
 
-**Status:** Proposed (deferred: no implementation until Finance and Legal approve)  
+**Status:** Proposed (deferred; the v1 operating profile below is **ready for sign-off** via the [sign-off pack](../governance/ADR-018-SIGNOFF-PACK.md); no implementation until Finance and Legal approve)  
 **Date:** 10 December 2026  
 **Owners:** Finance / Legal / Product / Operations  
 **Releases:** Not scheduled; follows [ADR-017](ADR-017-automated-fulfilment-integration.md) provider lanes  
@@ -18,7 +18,7 @@ ADR-017 gives Saa9vi the technical rails for platform-dispatched delivery (local
 4. What tax and labour obligations does supplying delivery create?
 5. How does this sit with ADR-002's zero commission?
 
-This ADR frames those questions, records what is known, and sets the principles any design must meet. It decides **no implementation**.
+This ADR frames those questions, records what is known, sets the principles any design must meet, and proposes a concrete v1 operating profile so Finance and Legal review one package rather than open questions. It decides **no implementation** until they approve.
 
 ### What is known
 
@@ -28,6 +28,7 @@ This ADR frames those questions, records what is known, and sets the principles 
 | A negative fixed `Surcharge` on a split seller Order is the Vendure-native way to keep an amount out of the seller's payment while the payment equals the Order total (ADR-014 §3 `NETTED`) | ADR-014, Vendure multivendor example and BuyLits | Reusable mechanism, **pending Finance/Legal approval** |
 | The driver service computes earnings "assuming a base rate per delivery" and has no payout ledger or payout flow | `driver-micro-services` source | Not built |
 | From **22 September 2025**, an e-commerce operator must pay GST at **18%** on local delivery services supplied through it by unregistered suppliers; local delivery services are excluded from the goods-transport-agency category | [EY tax alert, Sept 2025](https://www.ey.com/en_in/technical/alerts-hub/2025/09/cbic-issues-notifications-giving-effect-to-the-recommendations-made) (short summary; scope, conditions and registration rules not confirmed) | Applicability to Saa9vi **unconfirmed** |
+| Indian courier aggregators price by **shipping zones** that depend on how the pickup and delivery pin codes relate (Shiprocket defines Zone A within city, B within state or region, C metro to metro, D rest of India, E special areas such as the North East and J&K); freight, return freight and delivery time all depend on the zone. Couriers allow up to three delivery attempts, some fewer | [Shiprocket zones](https://support.shiprocket.in/support/solutions/articles/43000664184-explaining-shipping-zones-how-shipment-zones-affect-order-fulfillment-and-rates-) and [attempts](https://support.shiprocket.in/support/solutions/articles/43000664215-how-many-attempts-will-be-made-by-the-courier-company-to-deliver-my-order-) (support pages, no price list read) | Real-world precedent for a zone rate card; **no price taken from it** |
 | The Code on Social Security, 2020 makes aggregators contribute **1–2% of annual turnover to a social security fund, capped at 5% of payments to gig and platform workers**; workers register on e-Shram | [PIB backgrounder](https://pib.gov.in/PressReleasePage.aspx?PRID=2200767) | Commencement date, applicability to Saa9vi and rules **unconfirmed** |
 
 ---
@@ -80,16 +81,33 @@ Buyer fee refund on cancellation before pickup, after pickup, on failed attempt 
 
 ## Decision
 
-None beyond the principles above. This ADR is a **placeholder for the decisions Finance and Legal must make**, so ADR-017 can ship its technical rails and the first paid lane cannot be switched on by accident. Until it is replaced by an accepted version:
+### 1. Proposed v1 operating profile (for sign-off)
 
-- ADR-017 provider lanes run **free to the buyer and unpaid to riders in pilot only**, or not at all, as Operations decides.
+This is the package the [sign-off pack](../governance/ADR-018-SIGNOFF-PACK.md) asks Finance and Legal to approve, change or reject. Until they do, section 2 applies.
+
+| Topic | Proposal | Needs |
+|---|---|---|
+| Fee ownership | **A1**: the buyer pays shipping only (no platform-funded or seller-funded free shipping in v1). The split seller Order keeps its shipping line; a negative fixed `Surcharge` for the platform delivery fee is added in `afterSellerOrdersCreated`, so the seller Order total, and the seller payment, equal the goods. Reuses the ADR-014 `NETTED` mechanism and its approval | Finance / Legal |
+| Buyer-facing invoices | Two documents: the **seller's invoice** for the goods, and a **Saa9vi invoice for the delivery service** with GST at 18% where the e-commerce operator rule applies | Finance / Legal |
+| Rate card | Four zones that match ADR-016: `SAME_PINCODE`, `SAME_DISTRICT`, `SAME_STATE`, `OTHER_STATE`. One flat fee per zone, no weight slabs, no distance or surge pricing. Values are **blank in configuration until Finance fills them**; the sign-off pack lists a starting table for Finance to replace | Finance |
+| Rider pay | Accrues per `VERIFIED_HANDOVER` delivery into an append-only ledger in the delivery system (not in Vendure); settled weekly to bank or UPI; tax deducted at source if applicable | Finance / Operations / Legal |
+| Rider onboarding | Contractor agreement, e-Shram registration, accident cover, KYC, tax handling, aggregator-contribution applicability | Legal / Operations |
+| Fee refunds | Defined per scenario in the sign-off pack (before pickup, buyer unreachable, provider fault, seller fault) | Product / Finance |
+| Pilot | Runs with no buyer fee and no Saa9vi-created payable (section 2) until the items above are approved | Operations |
+
+### 2. Until sign-off
+
+This ADR is the placeholder for the decisions Finance and Legal must make, so ADR-017 can ship its technical rails and the first paid lane cannot be switched on by accident. Until section 1 is approved:
+
+- ADR-017 provider lanes run **free to the buyer in the pilot zone only**, or not at all, as Operations decides. The pilot uses 2 to 3 platform-contracted local riders, or one local fleet partner supplying them, arranged by Operations; any fixed daily or per-drop stipend is agreed in writing and paid by Operations outside Saa9vi code.
 - No delivery fee is added to any buyer order and no rider or partner payout is created by Saa9vi code.
+- The rate card configuration stays blank.
 
 ---
 
 ## Consequences
 
-- Platform delivery cannot launch commercially until this ADR is accepted.
+- Platform delivery cannot launch commercially until section 1 is approved and this ADR is accepted. A free pilot (ADR-017 section 8) does not depend on it.
 - If A1 is chosen, ADR-014's netting approval and ADR-013 §8 seller-payment retry design become shared prerequisites.
 - The delivery fee and its tax line affect invoicing (ADR-011 §6 gate).
 - Rider and partner accounting live outside Vendure, so the delivery system or finance tooling needs reconciliation reporting back to Saa9vi.
@@ -98,12 +116,13 @@ None beyond the principles above. This ADR is a **placeholder for the decisions 
 
 ## Open gates
 
+The four questions in the sign-off pack cover the first four rows; the remaining rows come after the first paid lane is approved.
+
 | Gate | Owner |
 |---|---|
-| Fee ownership and netting mechanism (A1/A2/A3), seller payout wording | Finance / Legal |
-| GST treatment, invoicing and seller-of-record for the delivery line; applicability of the September 2025 operator rule | Finance / Legal |
+| Fee ownership and netting mechanism (A1/A2/A3), seller payout wording, and the two-invoice presentation with GST treatment and seller-of-record for the delivery line; applicability of the September 2025 operator rule | Finance / Legal |
+| Rate card values, rider payout rate, payout cycle and rail; ledger location and reconciliation | Finance / Operations / Engineering |
 | Rider classification, aggregator contribution applicability and timing, insurance, KYC, tax deduction | Legal / Operations / Finance |
-| Rate card, incentives, payout cycle and rail; ledger location and reconciliation | Finance / Operations / Engineering |
-| Partner agreements and settlement mechanics; any prepaid float | Product / Operations / Finance |
-| Fee refund and failed-attempt payout rules | Product / Finance |
-| Whether pilot lanes run unpaid before this ADR is accepted | Operations / Finance |
+| Fee refund and failed-attempt payout rules (including whether a rider is paid for a failed or returned trip) | Product / Finance |
+| Partner agreements and settlement mechanics; any prepaid float (not needed while `local-hub` is the only provider) | Product / Operations / Finance |
+| Incentives, surge or distance pricing, weight slabs, special zones (for example North East and J&K) when a courier lane is added | Finance / Product |

@@ -11,7 +11,7 @@ Grounded in [Vendure's AI-assisted development guide](https://docs.vendure.io/cu
 Core Phase 2 seller onboarding (`ADR-008`) and production hardening (`Phase 3` code controls) are **implemented and verified**:
 - **Implemented:** `SellerApplication` + partial unique active email index (`1796500000000-seller-application-hardening.ts`), `startSellerApplication` / `verifySellerApplicationOtp` / `resendSellerApplicationOtp` / `sellerApplicationStatus`, encrypted OTP emails (`SellerApplicationOtpHandler` + `SellerApplicationOtpEvent`), single-transaction `SellerProvisioningService.provisionFromApplication()`, storefront flow (`apps/storefront/src/features/seller-registration/` at `/[locale]/become-a-seller`, `/[locale]/verify-otp`, `/[locale]/seller-welcome`), hourly `applicationExpiryScheduledTask`, `HardenPlugin` + strict prod startup guard in `vendure-config.ts`, `SellerProvisionedHandler`, `LoginAttemptSecuritySubscriber`, and `36` passing unit/security tests.
 - **Security refinements over original task templates:** password is collected at `verifySellerApplicationOtp` (not `startSellerApplication`) to prevent pre-hijack and validate via `DefaultPasswordValidationStrategy`; public status/verify/resend mutations authenticate via an opaque 256-bit `publicToken` stored in an `httpOnly` cookie instead of numeric `applicationId`; failed OTP attempts persist outside `@Transaction()` rollback via `rawConnection.transaction`; legacy `registerMarketplaceSeller`/`verifySellerEmailToken` are disabled by default (`enableLegacySellerRegistration: false`).
-- **Proposed, not started:** ADR-012 seller categories (Phase 4), ADR-011 physical goods (Phase 5), ADR-013 storefront deployment (Phase 6), ADR-014 optional portal revenue services (Phase 7), ADR-015 seller compliance and operational standards (Phase 8) and ADR-016 delivery promise (Phase 9). ADR-017 automated fulfilment integration (Phase 10) and ADR-018 platform delivery fees (deferred) are Proposed and do not authorise implementation. ADR-014, ADR-015 and ADR-016 are Accepted as directions: shadow-mode, flag-off and read-only work may start; anything that charges sellers, nets fees or enforces tax rules waits for the Legal/Finance gates in each ADR. ADR-013 is Accepted as a direction (marketplace cart/checkout through `OrderSellerStrategy`, optional seller storefronts) but its marketplace payment design is an open gate; ADR-011 and ADR-012 are still Proposed and do not authorise coding. Phase 6 is a prerequisite for Phase 5.
+- **Proposed, not started:** ADR-012 seller categories (Phase 4), ADR-011 physical goods (Phase 5), ADR-013 storefront deployment (Phase 6), ADR-014 optional portal revenue services (Phase 7), ADR-015 seller compliance and operational standards (Phase 8) and ADR-016 delivery promise (Phase 9). ADR-018 platform delivery fees (deferred) is Proposed and authorises nothing. ADR-014, ADR-015, ADR-016 and ADR-017 (Phase 10) are Accepted as directions: shadow-mode, flag-off and read-only work may start; anything that charges sellers, nets fees or enforces tax rules waits for the Legal/Finance gates in each ADR. ADR-013 is Accepted as a direction (marketplace cart/checkout through `OrderSellerStrategy`, optional seller storefronts) but its marketplace payment design is an open gate; ADR-011 and ADR-012 are still Proposed and do not authorise coding. Phase 6 is a prerequisite for Phase 5.
 - **Remaining:** Free trial BBB room provisioning inside `provisionFromApplication` (with `BigBlueButtonPlugin`), superadmin `deleteSeller` + UI quota controls (`Task 2.7`), `AdminSocialAuthPlugin` (`Task 2.9`), final deletion of retired `SellerReviewRequiredHandler` (`Task 2.6`), and Cloudflare WAF deployment (`Task 3.3`).
 
 ---
@@ -317,9 +317,9 @@ Compute at `ArrangingPayment` from the shipping-address pincode, store as `deliv
 ### Task 9.3: Later providers (separate ADR)
 `DeliveryPromiseProvider` interface only; courier and platform-driver providers are not built until their own ADR.
 
-## Phase 10 — Automated fulfilment integration (ADR-017) — Proposed, do not start
+## Phase 10 — Automated fulfilment integration (ADR-017) — Accepted as a direction
 
-> Not authorised until ADR-017 is Accepted. No delivery fee or payout code at all: that is ADR-018 and is deferred.
+> Rails and the local-hub pilot may be built behind flags, using the defaults in ADR-017 section 8. No delivery fee or payout code at all: that is ADR-018 and is deferred until Finance and Legal answer the sign-off pack.
 
 ### Task 10.1: Pickup profile and handler rails
 `SellerPickupProfile` (validated pincode, derived `shipFromPostalCode`), required recipient phone in the ADR-013 §5 guard, `DispatchProvider` interface with the `manual` provider re-implemented behind it, provider `FulfillmentHandler` with the eligibility guard (handlers are global and sellers hold `UpdateOrder`), `DispatchRequest`, dispatch job. **Acceptance:** guard rejections make no external call; retried jobs are idempotent.
@@ -328,7 +328,7 @@ Compute at `ArrangingPayment` from the shipping-address pincode, store as `deliv
 Authenticated endpoint (raw-body HMAC, timestamp window), idempotent inbox `(provider, externalEventId)`, worker calling `transitionFulfillmentToState`, `onFulfillmentTransition` veto of manual `Shipped`/`Delivered` on provider lanes, Fulfillment custom fields `dispatchStatus` and `deliveryEvidence`. **Acceptance:** duplicate and out-of-order events never regress state.
 
 ### Task 10.3: Local-hub pilot (flagged)
-Needs the driver-service contract amendment, OTP channel, geocoding provider and a pilot zone. Evidence levels feed review eligibility only after the ADR-004 gate is decided.
+Follow ADR-017 section 8 exactly: `DispatchZoneConfig` (zone, provider, enabled, acceptance window, max attempts) with a kill switch; `DeliveryHandoverCode` (secure generation at `Shipped`, encrypted at rest, keyed hash to the driver service, never returned to the rider app, 3 attempts then lock); cancel-Fulfillment-then-`cancelDispatch` sequence and blocked cancellation once `Shipped`; quarantine of late events; recipient phone visible only between `ACCEPTED` and a terminal status; seller GPS on the pickup profile and an optional buyer pin from the PWA (stored only in the purgeable `DeliveryDropPin` record, section 8.4); pilot zone as a pincode allowlist with `maxDistanceKm`; 5 code attempts. Still needs the driver-service amendment (its own repo), a geocoding provider with suitable terms and a pilot zone. **Acceptance:** the rider-facing API never returns the code or its hash; geocoded drop-offs only warn on proximity; disabling the zone stops new dispatches and leaves in-flight ones running.
 
 ## Reviewing AI output (checklist for you, per task)
 
@@ -365,4 +365,4 @@ Needs the driver-service contract amendment, OTP channel, geocoding provider and
 | 7.1–7.6 | ADR-014 (7.6 with ADR-015 §3) |
 | 8.1–8.5 | ADR-015, ADR-011 §5, §6, §9, ADR-012 |
 | 9.1–9.3 | ADR-016, ADR-011 §4, ADR-015 §4 |
-| 10.1–10.3 | ADR-017 (Proposed), ADR-011 §4, §5, §7, ADR-013 §5 |
+| 10.1–10.3 | ADR-017 (Accepted direction; §8 for the pilot), ADR-011 §4, §5, §7, ADR-013 §5 |
