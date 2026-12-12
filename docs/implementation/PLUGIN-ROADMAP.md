@@ -177,7 +177,7 @@ Rules for using a reference plugin: read it, write the rule down in the roadmap 
 
 ### Pinelab plugins (study only, MIT-licensed)
 
-Studied on 12 Dec 2026 from `Pinelab-studio/pinelab-vendure-plugins` (`main`, read-only sparse clone): `vendure-plugin-qls-fulfillment` 3.4.0, `vendure-plugin-order-export` 2.1.0, `vendure-plugin-admin-social-auth` 2.4.2, `vendure-plugin-stock-monitoring` 3.1.3. All are small, use the React Dashboard and declare Vendure 3.x compatibility; **none was installed or run here**, so behaviour on 3.8.2 is unverified. They are MIT-licensed, so copying would be legal, but the project rule is unchanged (AI-GUIDE rule 8): read, write the rule down, implement here with tests.
+Studied on 12 Dec 2026 from `Pinelab-studio/pinelab-vendure-plugins` (`main`, read-only sparse clone): `vendure-plugin-qls-fulfillment` 3.4.0, `vendure-plugin-order-export` 2.1.0, `vendure-plugin-admin-social-auth` 2.4.2, `vendure-plugin-stock-monitoring` 3.1.3, `vendure-plugin-alerting` 1.1.0. All are small, use the React Dashboard and declare Vendure 3.x compatibility; **none was installed or run here**, so behaviour on 3.8.2 is unverified. They are MIT-licensed, so copying would be legal, but the project rule is unchanged (AI-GUIDE rule 8): read, write the rule down, implement here with tests.
 
 | Plugin | Size | Verdict | Where our version lives |
 |---|---|---|---|
@@ -185,6 +185,7 @@ Studied on 12 Dec 2026 from `Pinelab-studio/pinelab-vendure-plugins` (`main`, re
 | `order-export` | about 440 lines | **Logic only; dependency is an open owner decision** (below) | Seller Dashboard reports in `SellerMarketplacePlugin` (ADR-007), no new plugin |
 | `admin-social-auth` | about 340 lines | **Logic only**; confirms the ADR-010 design and adds three hardening rules | `AdminSocialAuthPlugin` (ADR-010) |
 | `stock-monitoring` | about 500 lines | **Logic only** | `SellerMarketplacePlugin` seller Dashboard and notifications (ADR-009, ADR-015 §4) |
+| `alerting` | about 580 lines | **Logic only; dependency is an open owner decision** (below) | Operator alert routing in `vendure-config.ts` (ADR-019 §4) |
 
 **QLS fulfilment (Q1 to Q6, W1).** In our case the warehouse is the seller's shop, which is also the seller's `StockLocation`, so Vendure holds the stock and nothing is mirrored from outside.
 
@@ -233,6 +234,32 @@ Open owner decision: installing `order-export` as a dependency (with our own str
 | M5 | Deliver the alert to the seller's Administrator by email through an ADR-009-style handler; never in the Shop API |
 
 Cautions for M1 to M5: the reference sums stock over all StockLocations, which is right for one location per seller Channel and wrong if a seller later gets two; it reads `GlobalSettings.trackInventory`, which its own comment calls deprecated in favour of `Channel.trackInventory` (check 3.8.2); and the ADR-013 §8 stock-allocation point (aggregate or seller Order) must be decided first, or alerts fire twice or in the wrong Channel. Automatically pausing a listing at zero stock is not in the reference and is a separate decision.
+
+**Operations alerting (L1 to L7).** The plugin turns Vendure events (and optionally log lines) into notifications: rules declared in `vendure-config.ts`, one queued job per notifier, webhook and email notifiers, deduplication of identical messages. Our ADRs already say "operations alert" in many places and ADR-019 leaves alert routing open; this is the missing delivery mechanism. It is for **operators**, not sellers: seller notices (low stock, new enquiry) stay with the `EmailPlugin` handlers of ADR-009.
+
+| # | Rule |
+|---|---|
+| L1 | Alert rules live in `vendure-config.ts` and subscribe to **domain events** that each plugin publishes (`DispatchFailedEvent`, a settlement-held event, and so on). Feature plugins never import a notifier, so no plugin depends on another (ARCHITECTURE §4) |
+| L2 | **Event alerts only.** No rule on log lines: the reference wraps the global logger, so any `error` log, which may carry an address, phone or token, would leave the system for a third-party webhook, and volume is hard to bound. Alert messages are built from identifiers and reason codes (ADR-017 minimisation, ADR-019) |
+| L3 | One queued job per notifier, with the retry count set per queue (ADR-019 Task 11.1); the notify callback runs before enqueue, so it stays light |
+| L4 | Deduplicate identical alerts inside a window so one outage is one page. **Defects to avoid in the reference:** the duplicate marker is stored before the send, so a retry of a failed send inside the window is dropped as a duplicate and the alert is lost; the marker is an in-memory map, so with several workers or after a restart it neither dedups nor survives; and its 32-bit hash can in rare cases suppress a different alert. Ours marks only after a successful send, keeps the key in Redis or the database and uses a stronger hash |
+| L5 | Webhook notifiers need a request timeout (the reference's `fetch` has none, so a hung endpoint holds a job) and keep the URL, which is a secret, in an environment variable read in `vendure-config.ts` |
+| L6 | The alerting plugin must be loaded in the server **and** the worker process, because each process only sees events it publishes itself (ADR-019 runs them separately) |
+| L7 | A catalogue of alerts, each with an owner and a runbook line (below), is the contract; an alert nobody acts on is removed |
+
+Alerts the ADRs already require (the catalogue seed; owner is Operations unless noted):
+
+| Source | Trigger |
+|---|---|
+| ADR-017 §2, §6 | Dispatch failed after retries (`DispatchFailedEvent`) |
+| ADR-017 §4, §8 step 9 | Event for an unknown or cancelled Fulfillment quarantined |
+| PLUGIN-ROADMAP P7 | Payment inbox row reached its maximum attempts |
+| ADR-022 D2 | Settlement invariant failed: aggregate held, no transfer created |
+| ADR-023 | Platform Razorpay balance low before transfers start failing |
+| PLUGIN-ROADMAP B9 | BBB unreachable or checksum unverifiable, so reconciliation skipped |
+| ADR-019 §4 | Queue age, failed-job count, Redis memory and worker liveness: these are **infrastructure metrics** from the monitoring stack, not Vendure events, so this plugin does not cover them |
+
+Open owner decision: installing `vendure-plugin-alerting` (MIT, 582 lines, 1.1.0, declares Vendure `>=3.2.0`, not run here) as a dependency versus writing the small event-to-notifier service ourselves. Because of the L4 defects and the logger wrapping, the default is study-only; if installed, use event alerts only and set the deduplication window to 0, which disables it and so avoids the dropped-retry defect, until a Redis-backed marker exists.
 
 
 ---

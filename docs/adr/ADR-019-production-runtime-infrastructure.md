@@ -73,6 +73,8 @@ Launch may run **one** server instance and one worker. Before a second server in
 
 The runbook gains a section covering: Redis memory against its limit (with `noeviction`, a full Redis makes enqueueing fail instead of dropping data, so alert well before the limit), queue depth and age of the oldest waiting job, failed-job count by queue, worker liveness, bucket errors and storage growth, and a restore drill for Redis (AOF) and for the bucket. The metrics source is chosen when the monitoring stack is chosen; BullMQ exposes the counts.
 
+**Application alerts (added 12 Dec 2026, DEC-066).** Alerts that come from domain events (a dispatch that failed after retries, a payment inbox row out of attempts, a settlement held by the ADR-022 invariant, a low platform Razorpay balance) are a separate stream from these infrastructure metrics. They are routed by rules declared in `vendure-config.ts` that subscribe to events the plugins publish, and are sent through a queued job per notifier (webhook, email). Rules L1 to L7 and the catalogue of alerts the ADRs already require are in [PLUGIN-ROADMAP §3.8](../implementation/PLUGIN-ROADMAP.md).
+
 ### 5. Configuration and environment
 
 `validateRequiredProdEnv()` additionally requires `REDIS_HOST` (and `REDIS_PASSWORD` unless the network is private by policy) and the S3 variables in section 2. Values are passed into the plugins through `init()` options, read in `vendure-config.ts` only, as the project rules require.
@@ -122,4 +124,4 @@ The runbook gains a section covering: Redis memory against its limit (with `noev
 | Confirm `DefaultSchedulerPlugin` behaviour with more than one worker against the Vendure reference | Engineering | Running a second worker |
 | Confirm the `RedisCachePlugin` reference (options, required packages) at the installed Vendure version | Engineering | Running a second server instance |
 | Retention values for completed and failed jobs, tuned from pilot volume | Engineering / Legal | Widening the pilot |
-| Monitoring stack and alert routing for the metrics in section 4 | Operations | Production launch |
+| Monitoring stack and alert routing for the metrics in section 4, and the destination (chat, email, pager) and on-call owner for application alerts | Operations | Production launch |

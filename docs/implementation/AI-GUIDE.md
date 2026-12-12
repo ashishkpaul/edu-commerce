@@ -354,6 +354,9 @@ Add `@aws-sdk/client-s3` and `@aws-sdk/lib-storage`; `storageStrategyFactory: co
 ### Task 11.4: Scale-out prerequisites (only before a second server instance)
 `RedisCachePlugin`, Redis-backed rate-limit counters, the Channel-cache delay decision, and the scheduler confirmation. Check each against the Vendure reference first (ADR-019 §3).
 
+### Task 11.5: Application alert routing (draft)
+A small event-to-notifier service (or the Pinelab `alerting` plugin if the owner decides to install it, PLUGIN-ROADMAP §3.8): rules declared in `vendure-config.ts` that subscribe to plugin domain events, one queued job per notifier, webhook and email notifiers with a request timeout, deduplication marked only after a successful send and kept in Redis or the database, event alerts only (no log rules), messages built from identifiers and reason codes, loaded in the server and the worker. **Acceptance:** a failed send is retried and not dropped as a duplicate; one outage produces one alert across two workers; no alert text contains an address, phone, token or coordinates; each alert in the catalogue has an owner and a runbook line.
+
 ## Phase 12 — Razorpay payments (ADR-013 §2, ADR-003, PLUGIN-ROADMAP §3.2) — draft; money paths wait for the marketplace payment gate
 
 > Tasks 12.1 to 12.4 are plumbing and can start behind a flag with Razorpay test keys. 12.5 and 12.6 change who receives money and wait for the Finance/Legal gate in ADR-013 §8 and ARCHITECTURE §12. Rules P1 to P8 are in PLUGIN-ROADMAP §3.2; the `saa9vi.com` payments plugin is **study only**: read it, then write the code here. Do not copy files.
@@ -451,6 +454,7 @@ Signed webhook with constant-time check and `401` on bad signature, persist-befo
 | 8.6–8.7 | PLUGIN-ROADMAP §3.8 (E1–E5, M1–M5), ADR-007, ADR-009, ADR-013 §8, ADR-015 §4 |
 | 9.1–9.3 | ADR-016, ADR-011 §4, ADR-015 §4 |
 | 11.1–11.4 | ADR-019, ARCHITECTURE §13 |
+| 11.5 | ADR-019 §4, PLUGIN-ROADMAP §3.8 (L1–L7) |
 | 10.1–10.3 | ADR-017 (Accepted direction; §8 for the pilot), ADR-020, ADR-011 §4, §5, §7, ADR-013 §5 |
 | 12.1–12.6 | ADR-013 §2, §3, §8, ADR-003, ADR-002, ADR-019 §1, PLUGIN-ROADMAP §3.2 (P1–P8), Vendure Payment core concept |
 | 13.1–13.5 | ADR-004 (amended 11 Dec 2026), ADR-017 §5, ADR-013 §8, PLUGIN-ROADMAP §3.3 (R1–R8) |
