@@ -327,3 +327,61 @@ export const UPDATE_SELLER_CATEGORIES_MUTATION = /* GraphQL */ `
         }
     }
 `;
+
+const PICKUP_PROFILE_FIELDS = `
+    id
+    sellerId
+    channelId
+    stockLocationId
+    contactName
+    contactPhone
+    addressLine1
+    addressLine2
+    landmark
+    city
+    district
+    stateCode
+    postalCode
+    latitude
+    longitude
+    coordinateSource
+    coordinateAccuracyM
+    coordinatesCapturedAt
+    hasPickupPoint
+    updatedAt
+`;
+
+export const MY_SELLER_PICKUP_PROFILE_QUERY = /* GraphQL */ `
+    query MySellerPickupProfile {
+        mySellerPickupProfile {
+            ${PICKUP_PROFILE_FIELDS}
+        }
+    }
+`;
+
+export const UPSERT_MY_SELLER_PICKUP_PROFILE_MUTATION = /* GraphQL */ `
+    mutation UpsertMySellerPickupProfile($input: UpsertSellerPickupProfileInput!) {
+        upsertMySellerPickupProfile(input: $input) {
+            ${PICKUP_PROFILE_FIELDS}
+        }
+    }
+`;
+
+export const SET_MY_SELLER_PICKUP_COORDINATES_MUTATION = /* GraphQL */ `
+    mutation SetMySellerPickupCoordinates($input: SetSellerPickupCoordinatesInput!) {
+        setMySellerPickupCoordinates(input: $input) {
+            ${PICKUP_PROFILE_FIELDS}
+        }
+    }
+`;
+
+export const RECONCILE_SELLER_CATEGORY_CHANNELS_MUTATION = /* GraphQL */ `
+    mutation ReconcileSellerCategoryChannels {
+        reconcileSellerCategoryChannels {
+            scanned
+            synced
+            failed
+            skipped
+        }
+    }
+`;

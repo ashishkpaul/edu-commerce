@@ -45,6 +45,11 @@ export const manageSellerCategoriesPermission = new PermissionDefinition({
     description: 'Portal permission to manage platform seller categories and assign categories to sellers',
 });
 
+export const manageSellerPickupProfilePermission = new PermissionDefinition({
+    name: 'ManageSellerPickupProfile',
+    description: 'Allows managing the pickup address, contact and pickup point of the active seller Channel (ADR-017 §3)',
+});
+
 export const SELLER_MARKETPLACE_CUSTOM_PERMISSIONS = [
     manageSellerVerificationPermission,
     readSellerEnquiriesPermission,
@@ -55,4 +60,5 @@ export const SELLER_MARKETPLACE_CUSTOM_PERMISSIONS = [
     deleteSellerPermission,
     manageQuotaSettingsPermission,
     manageSellerCategoriesPermission,
+    manageSellerPickupProfilePermission,
 ];

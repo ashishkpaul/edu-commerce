@@ -5,10 +5,12 @@ import {
     ShieldCheckIcon,
     SlidersHorizontalIcon,
     TagsIcon,
+    WarehouseIcon,
 } from 'lucide-react';
 import React from 'react';
 
 import { MARKETPLACE_NAV_SECTION_ID } from './navigation.js';
+import { PickupProfilePage } from './pages/pickup-profile/PickupProfilePage.js';
 import { PostpaidDisputesPage } from './pages/postpaid-disputes/PostpaidDisputesPage.js';
 import { QuotaSettingsPage } from './pages/quota-settings/QuotaSettingsPage.js';
 import { SellerCategoriesPage } from './pages/seller-categories/SellerCategoriesPage.js';
@@ -74,6 +76,18 @@ export const marketplaceRoutes: DashboardRouteDefinition[] = [
             icon: TagsIcon,
             order: 50,
             requiresPermission: ['ManageSellerCategories'],
+        },
+    },
+    {
+        path: '/marketplace/pickup-profile',
+        component: () => <PickupProfilePage />,
+        navMenuItem: {
+            id: 'marketplace-pickup-profile',
+            title: 'Pickup Profile',
+            sectionId: MARKETPLACE_NAV_SECTION_ID,
+            icon: WarehouseIcon,
+            order: 15,
+            requiresPermission: ['ManageSellerPickupProfile'],
         },
     },
 ];

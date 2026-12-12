@@ -4,6 +4,7 @@ import { MarketplaceQuotaAdminResolver } from './api/admin-api/marketplace-quota
 import { PostpaidDisputeAdminResolver } from './api/admin-api/postpaid-dispute-admin.resolver';
 import { adminApiSchema } from './api/admin-api/schema';
 import { SellerCategoryAdminResolver } from './api/admin-api/seller-category-admin.resolver';
+import { SellerPickupProfileAdminResolver } from './api/admin-api/seller-pickup-profile-admin.resolver';
 import { SellerLifecycleAdminResolver } from './api/admin-api/seller-lifecycle-admin.resolver';
 import { SellerVerificationAdminResolver } from './api/admin-api/seller-verification-admin.resolver';
 import { ServiceCompletionAdminResolver } from './api/admin-api/service-completion-admin.resolver';
@@ -32,6 +33,7 @@ import { ServiceEnquiryService } from './enquiries/service-enquiry.service';
 import { SellerApplication } from './entities/seller-application.entity';
 import { SellerCategory } from './entities/seller-category.entity';
 import { SellerLifecycleAudit } from './entities/seller-lifecycle-audit.entity';
+import { SellerPickupProfile } from './entities/seller-pickup-profile.entity';
 import { SellerVerificationToken } from './entities/seller-verification-token.entity';
 import { ServiceEnquiryAudit } from './entities/service-enquiry-audit.entity';
 import { ServiceEnquiry } from './entities/service-enquiry.entity';
@@ -45,8 +47,10 @@ import {
 } from './fields/settings-store-fields';
 import { MarketplaceRateLimitGuard } from './guards/marketplace-rate-limit.guard';
 import { applicationExpiryScheduledTask } from './jobs/application-expiry.job';
+import { reconcileSellerCategoriesScheduledTask } from './jobs/reconcile-seller-categories.job';
 import { expireConfirmationTokensScheduledTask } from './jobs/expire-confirmation-tokens.job';
 import { verificationExpiryScheduledTask } from './jobs/verification-expiry.job';
+import { SellerPickupProfileService } from './logistics/seller-pickup-profile.service';
 import { ContactTokenService } from './onboarding/contact-token.service';
 import { PhoneOtpService } from './onboarding/phone-otp.service';
 import { SellerApplicationService } from './onboarding/seller-application.service';
@@ -71,6 +75,7 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
         SellerApplication,
         SellerCategory,
         SellerLifecycleAudit,
+        SellerPickupProfile,
         ServiceEnquiry,
         ServiceEnquiryAudit,
     ],
@@ -84,6 +89,7 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
         PhoneOtpService,
         SellerReadinessPolicy,
         SellerCategoryService,
+        SellerPickupProfileService,
         SellerProvisioningService,
         SellerVerificationService,
         SellerApplicationService,
@@ -103,6 +109,7 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
     exports: [
         SellerReadinessPolicy,
         SellerCategoryService,
+        SellerPickupProfileService,
         SellerVerificationService,
         SellerProvisioningService,
         MarketplaceQuotaService,
@@ -125,6 +132,7 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
             SellerVerificationAdminResolver,
             SellerLifecycleAdminResolver,
             SellerCategoryAdminResolver,
+            SellerPickupProfileAdminResolver,
             MarketplaceQuotaAdminResolver,
             ServiceEnquiryAdminResolver,
             ServiceCompletionAdminResolver,
@@ -171,6 +179,7 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
             verificationExpiryScheduledTask,
             expireConfirmationTokensScheduledTask,
             applicationExpiryScheduledTask,
+            reconcileSellerCategoriesScheduledTask,
         ];
 
         return config;

@@ -162,6 +162,13 @@ export const adminApiSchema = gql`
         updatedRoleCodes: [String!]!
     }
 
+    type ReconcileSellerCategoriesResult {
+        scanned: Int!
+        synced: Int!
+        failed: Int!
+        skipped: Int!
+    }
+
     type ChannelOwnershipViolation {
         sellerId: ID!
         sellerName: String!
@@ -219,7 +226,50 @@ export const adminApiSchema = gql`
         sortOrder: Int
     }
 
+    type SellerPickupProfile {
+        id: ID!
+        sellerId: ID!
+        channelId: ID!
+        stockLocationId: ID!
+        contactName: String!
+        contactPhone: String!
+        addressLine1: String!
+        addressLine2: String
+        landmark: String
+        city: String!
+        district: String!
+        stateCode: String!
+        postalCode: String!
+        latitude: Float
+        longitude: Float
+        coordinateSource: String
+        coordinateAccuracyM: Float
+        coordinatesCapturedAt: DateTime
+        hasPickupPoint: Boolean!
+        updatedAt: DateTime!
+    }
+
+    input UpsertSellerPickupProfileInput {
+        contactName: String!
+        contactPhone: String!
+        addressLine1: String!
+        addressLine2: String
+        landmark: String
+        city: String!
+        district: String!
+        stateCode: String!
+        postalCode: String!
+    }
+
+    input SetSellerPickupCoordinatesInput {
+        latitude: Float!
+        longitude: Float!
+        accuracyM: Float
+    }
+
     extend type Query {
+        mySellerPickupProfile: SellerPickupProfile
+        sellerPickupProfile(sellerId: ID!): SellerPickupProfile
         mySellerReadiness: SellerMarketplaceReadiness!
         sellerVerificationQueue(statuses: [SellerMarketplaceStatus!]): [SellerVerificationQueueItem!]!
         sellerLifecycleAudits(sellerId: ID!): [SellerLifecycleAudit!]!
@@ -233,6 +283,8 @@ export const adminApiSchema = gql`
     }
 
     extend type Mutation {
+        upsertMySellerPickupProfile(input: UpsertSellerPickupProfileInput!): SellerPickupProfile!
+        setMySellerPickupCoordinates(input: SetSellerPickupCoordinatesInput!): SellerPickupProfile!
         initiateSellerEmailVerification: OtpDispatchResult!
         initiateSellerPhoneOtp(phoneNumber: String): OtpDispatchResult!
         verifySellerPhoneOtp(otp: String!): SellerMarketplaceReadiness!
@@ -242,6 +294,7 @@ export const adminApiSchema = gql`
         reactivateSeller(sellerId: ID!, reason: String): SellerMarketplaceReadiness!
         deleteMarketplaceSeller(sellerId: ID!, reason: String!, confirm: Boolean!): DeleteSellerResult!
         reconcileSellerOwnerRoles: ReconcileSellerRolesResult!
+        reconcileSellerCategoryChannels: ReconcileSellerCategoriesResult!
         updateMarketplaceQuotaSettings(
             input: UpdateMarketplaceQuotaSettingsInput!
         ): MarketplaceQuotaSettings!

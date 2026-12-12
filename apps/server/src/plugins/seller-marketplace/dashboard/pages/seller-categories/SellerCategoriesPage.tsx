@@ -19,6 +19,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 
 import {
     CREATE_SELLER_CATEGORY_MUTATION,
+    RECONCILE_SELLER_CATEGORY_CHANNELS_MUTATION,
     SELLER_CATEGORIES_ADMIN_QUERY,
     UPDATE_SELLER_CATEGORY_MUTATION,
 } from '../../gql/operations.js';
@@ -118,6 +119,22 @@ export function SellerCategoriesPage() {
         }
     };
 
+    const syncSellerChannels = async () => {
+        setErrorMessage(null);
+        setNotice(null);
+        try {
+            const res = (await api.mutate(RECONCILE_SELLER_CATEGORY_CHANNELS_MUTATION, {})) as {
+                reconcileSellerCategoryChannels: { scanned: number; synced: number; failed: number; skipped: number };
+            };
+            const r = res.reconcileSellerCategoryChannels;
+            setNotice(
+                `Seller Channels checked: ${r.scanned}. Synced ${r.synced}, skipped ${r.skipped}, failed ${r.failed}.`,
+            );
+        } catch (err) {
+            setErrorMessage(err instanceof Error ? err.message : 'Unable to sync seller Channels.');
+        }
+    };
+
     return (
         <Page pageId="seller-marketplace-categories">
             <PageTitle>Seller Categories</PageTitle>
@@ -125,6 +142,11 @@ export function SellerCategoriesPage() {
                 <Button variant="outline" onClick={() => void loadCategories()} disabled={loading}>
                     Refresh
                 </Button>
+                {canManage && (
+                    <Button variant="outline" onClick={() => void syncSellerChannels()}>
+                        Sync seller Channels
+                    </Button>
+                )}
             </PageActionBar>
             <PageLayout>
                 <PageBlock column="main" blockId="seller-categories-content" layout="bare">

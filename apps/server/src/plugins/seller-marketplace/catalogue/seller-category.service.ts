@@ -7,6 +7,7 @@ import {
     EntityNotFoundError,
     FacetService,
     ID,
+    Logger,
     Product,
     RequestContext,
     Seller,
@@ -324,6 +325,56 @@ export class SellerCategoryService {
 
             return seller;
         });
+    }
+
+    /**
+     * ADR-012 §5 propagation. A Facet assigned to a Channel brings the values that existed at that moment;
+     * values and sub-collections added to the platform catalogue later do not follow on their own.
+     * This re-applies every active category's Facets and Collections (with ancestors) to each seller Channel.
+     * Assignment is idempotent in Vendure (already-assigned entities are skipped) and additive only:
+     * removal stays the explicit, guarded path in `updateSellerCategories`.
+     * One failing seller never blocks the others. Logs carry IDs and counts only.
+     */
+    async reconcileAllSellerChannels(
+        ctx: RequestContext,
+    ): Promise<{ scanned: number; synced: number; failed: number; skipped: number }> {
+        const active = await this.connection
+            .getRepository(ctx, SellerCategory)
+            .find({ where: { isActive: true } });
+        const byCode = new Map(active.map(c => [c.code, c]));
+
+        const channels = await this.connection.getRepository(ctx, Channel).find({
+            where: {},
+            relations: { seller: true },
+        });
+        const sellerChannels = channels.filter(c => c.seller && c.sellerId != null);
+
+        let synced = 0;
+        let failed = 0;
+        let skipped = 0;
+        for (const channel of sellerChannels) {
+            const codes: string[] = channel.seller?.customFields?.categoryCodes ?? [];
+            const categories = codes
+                .map(code => byCode.get(code))
+                .filter((c): c is SellerCategory => Boolean(c));
+            if (categories.length === 0) {
+                skipped += 1;
+                continue;
+            }
+            try {
+                await this.syncChannelForCategories(ctx, channel.id, categories);
+                synced += 1;
+            } catch (err) {
+                failed += 1;
+                Logger.error(
+                    `Category reconcile failed for channel ${String(channel.id)}: ${
+                        err instanceof Error ? err.message : String(err)
+                    }`,
+                    'SellerCategoryReconcile',
+                );
+            }
+        }
+        return { scanned: sellerChannels.length, synced, failed, skipped };
     }
 
     async getAllowedClassificationsForSeller(
