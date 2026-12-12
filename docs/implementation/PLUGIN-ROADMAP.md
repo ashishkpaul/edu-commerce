@@ -161,7 +161,9 @@ Provider interface, handlers, `DispatchRequest`, signed inbox, transition worker
 
 Rate card, per-seller overrides, append-only ledger, invoices, entitlements for BBB capacity, reach and ads, hosting plans (ADR-014, AI-GUIDE Phase 7). Last, because it sells things plugins 2 and 4 provide, and every price is blank until Finance signs off (DEC-053).
 
-### 3.8 Reference plugins in `saa9vi.com` (study only)
+### 3.8 Reference plugins (study only)
+
+#### `saa9vi.com`
 
 The owner's earlier project `ashishkpaul/saa9vi.com` has working plugins for payments, reviews and BigBlueButton. They are **study material**: the rules in §3.2 to §3.4 were picked from them and rewritten against our ADRs. No code is copied, the reference project has no licence file, and it targets older Vendure lines (3.5.x for reviews, 3.8.1 for payments), so a copy would also carry version drift.
 
@@ -172,6 +174,66 @@ The owner's earlier project `ashishkpaul/saa9vi.com` has working plugins for pay
 | `src/plugins/bigbluebutton-plugin` | 126 files, about 45,000 lines | **Logic only** | A different product (organisations, billing, learning dashboard). Release 1.0 needs the state machines, one-path completion, webhook and reconciliation rules (B1 to B12) |
 
 Rules for using a reference plugin: read it, write the rule down in the roadmap or an ADR, then implement against the ADR in this repository; every rule must be backed by a test here, not by the fact that the reference works. When a reference rule conflicts with an accepted ADR, the ADR wins and the difference is recorded here.
+
+### Pinelab plugins (study only, MIT-licensed)
+
+Studied on 12 Dec 2026 from `Pinelab-studio/pinelab-vendure-plugins` (`main`, read-only sparse clone): `vendure-plugin-qls-fulfillment` 3.4.0, `vendure-plugin-order-export` 2.1.0, `vendure-plugin-admin-social-auth` 2.4.2, `vendure-plugin-stock-monitoring` 3.1.3. All are small, use the React Dashboard and declare Vendure 3.x compatibility; **none was installed or run here**, so behaviour on 3.8.2 is unverified. They are MIT-licensed, so copying would be legal, but the project rule is unchanged (AI-GUIDE rule 8): read, write the rule down, implement here with tests.
+
+| Plugin | Size | Verdict | Where our version lives |
+|---|---|---|---|
+| `qls-fulfillment` | about 3,500 lines apart from generated types | **Logic only.** A connector to a third-party warehouse that holds the stock, not a dispatcher | `FulfilmentDispatchPlugin` (ADR-017, ADR-020) |
+| `order-export` | about 440 lines | **Logic only; dependency is an open owner decision** (below) | Seller Dashboard reports in `SellerMarketplacePlugin` (ADR-007), no new plugin |
+| `admin-social-auth` | about 340 lines | **Logic only**; confirms the ADR-010 design and adds three hardening rules | `AdminSocialAuthPlugin` (ADR-010) |
+| `stock-monitoring` | about 500 lines | **Logic only** | `SellerMarketplacePlugin` seller Dashboard and notifications (ADR-009, ADR-015 §4) |
+
+**QLS fulfilment (Q1 to Q6, W1).** In our case the warehouse is the seller's shop, which is also the seller's `StockLocation`, so Vendure holds the stock and nothing is mirrored from outside.
+
+| # | Rule |
+|---|---|
+| Q1 | Push to the provider from a queued job with a small retry count; the job carries identifiers and the serialized request context only (ADR-019) |
+| Q2 | A lane does nothing unless it is configured for that zone and seller (the reference's `getConfig(ctx)` returns nothing to switch a Channel off). ADR-017 §1 already does this per zone and seller opt-in |
+| Q3 | On failure add a **private** order note with no personal data and publish a `DispatchFailedEvent`, so operations can monitor failures without reading logs |
+| Q4 | Write the local record first and give the provider an idempotency key. The reference saves its order-to-QLS mapping after the remote create and swallows errors from that save, so a failed save can lead to a second remote order on retry. Ours: `DispatchRequest` exists before the call and the provider deduplicates (driver service `POST /deliveries`) |
+| Q5 | Ops-only actions (retry dispatch, force re-send) sit behind a custom permission added through `authOptions.customPermissions` |
+| Q6 | Several parcels for one order are several Fulfillments, each with its own `trackingCode`, not list fields on the Order |
+| W1 | The pickup origin is the seller's `StockLocation`: `SellerPickupProfile.stockLocationId`, unique (ADR-017 §3) |
+
+Not adopted from QLS: product and stock sync (our StockLocation is the source of truth); its rule that only the default stock location may hold stock (we have one per seller Channel under `MultiChannelStockLocationStrategy`); moving the Order straight to `Delivered` with `checkFulfillmentStates: false` (bypasses Fulfillments, per-line coverage and evidence levels, ADR-004 and ADR-017 §5); the shared secret in the webhook URL query string and synchronous processing without an event id (ADR-017 §4 is stricter).
+
+**Order export, for a seller sales register and inventory movement report (E1 to E5).** The plugin is an admin-only date-range download with a permission and a pluggable strategy.
+
+| # | Rule |
+|---|---|
+| E1 | A custom `ExportOrders`-style permission; the export runs in the request Channel only and fails if there is none, so a seller exports only their own Channel's orders |
+| E2 | One strategy interface (name, content type, file extension, `createExportFile`), so reports are added as strategies and the controller never changes. Two strategies for us: a **sales register** with one row per seller-Order line, and an **inventory movement ledger** built from Vendure's stock movements per variant and StockLocation (movement types to be confirmed against the 3.8.2 stock-control docs) |
+| E3 | Filter on `orderPlacedAt` between two dates. Rows come from **seller Orders**, never the aggregate (ADR-013 §8) |
+| E4 | Not adopted: the reference builds the whole file inside the request into a local temp file, its sample strategy fails when the result exceeds one page, and it deletes the temp file only on stream `end`. Ours reads in pages, caps the date range, queues large exports as a job writing to the private bucket (ADR-019 §2) with a time-limited link, deletes the file on `close` and `error` too, and writes an audit row per export |
+| E5 | Minimise personal data: no buyer phone or full address in a seller export unless a report needs it. Tax columns follow ADR-015 once decided. Money is converted from minor units in one place |
+
+Open owner decision: installing `order-export` as a dependency (with our own strategies) is consistent with "reuse a community package before writing one", but it is a community package whose compatibility with 3.8.2 is unverified and whose controller builds files in-request. Default until decided: study only.
+
+**Admin social auth (A1 to A5).** The reference matches ADR-010 closely, and shows the Dashboard login extension works in practice, which is the spike ADR-010 §5 asks for.
+
+| # | Rule |
+|---|---|
+| A1 | Verify the Google ID token server-side with an audience check; match exactly one existing Administrator; zero or several is a rejection; never create an account (ADR-010 §3) |
+| A2 | **Hardening the reference lacks:** require `email_verified` true in the token (the reference reads only `email`); compare emails case-insensitively; link the first login by email, store Google's stable `sub` as the external identifier, and match on `sub` afterwards so a changed or reassigned email cannot take over a seller account |
+| A3 | Check seller status at login (provisioned and Channel `ACTIVE`; ADR-010 §3). The reference does not know about sellers |
+| A4 | **Append** the strategy to `adminAuthenticationStrategy`. The reference resets the array to social-only, which would remove password login and breaks DEC-026 |
+| A5 | Dashboard UI: `defineDashboardExtension({ login: { afterForm } })` loads the Google Identity Services script, calls the Admin API `authenticate` mutation through the Dashboard's `api.mutate` (which stores the session token) and then reloads to `/dashboard`. A public `GET` endpoint returns only the OAuth client id. Still to prove on 3.8.2, per ADR-010 §5 |
+
+**Stock monitoring (M1 to M5).** A seller needs to know before stock runs out, because stock-outs after payment become seller cancellations (ADR-015 §4).
+
+| # | Rule |
+|---|---|
+| M1 | **Edge-triggered alert:** publish a low-stock event only when available stock crosses the threshold (it was at or above and is now below), so a seller gets one alert, not one per order |
+| M2 | React to stock movements of type allocation and negative adjustment only, through a queued job carrying ids; sales (fulfilments) do not change saleable stock |
+| M3 | A per-variant threshold custom field with a fallback default. Ours: the fallback is a per-seller setting (settings store), not a global constant |
+| M4 | A Dashboard widget lists variants below threshold, scoped to the Channel, with the id list cached per Channel for about a minute and cleared on every stock movement; variants that do not track inventory are ignored |
+| M5 | Deliver the alert to the seller's Administrator by email through an ADR-009-style handler; never in the Shop API |
+
+Cautions for M1 to M5: the reference sums stock over all StockLocations, which is right for one location per seller Channel and wrong if a seller later gets two; it reads `GlobalSettings.trackInventory`, which its own comment calls deprecated in favour of `Channel.trackInventory` (check 3.8.2); and the ADR-013 §8 stock-allocation point (aggregate or seller Order) must be decided first, or alerts fire twice or in the wrong Channel. Automatically pausing a listing at zero stock is not in the reference and is a separate decision.
+
 
 ---
 
