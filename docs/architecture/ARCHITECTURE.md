@@ -81,7 +81,7 @@ Keeping these separate prevents policy being mistaken for platform behaviour (an
 | `Seller.customFields.status` (`ACTIVE` / `SUSPENDED` / `REJECTED` …) — a **custom** lifecycle field, not a native Vendure state | **Saa9vi custom state** |
 | `SellerApplication` state machine and verify-then-provision | **Saa9vi custom** (modelled on Vendure's customer-verification pattern) |
 | Single-seller Orders; no order splitting | **Saa9vi policy** (Vendure supports splitting via `OrderSellerStrategy`; not adopted — ADR-003) |
-| Four-plugin ownership boundaries | **Saa9vi policy** (ADR-001 §9) |
+| Plugin ownership boundaries | **Saa9vi policy:** four plugins per ADR-001 §9, extended to five with `PortalServicesPlugin` (ADR-014 D5) and six with `FulfilmentDispatchPlugin` (ADR-020); seven including `AdminSocialAuthPlugin` (PLUGIN-ROADMAP §1) |
 
 ### Channel policy (concrete)
 

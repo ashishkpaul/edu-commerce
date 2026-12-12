@@ -53,7 +53,7 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 | **`PHYSICAL_GOODS`** | `SHIPPED` only | Seller Razorpay (prepaid Order) | **Yes** | **Yes** |
 
 - `SHIPPED` is valid only with `PHYSICAL_GOODS`; `PHYSICAL_GOODS` is valid only with `SHIPPED`.
-- *Saleable digital resources* (e-books, recorded courses, paid PDFs) are a valid prepaid use case; the 1.0 block concerns only the secure-delivery mechanism, not the payment model. The official Vendure digital-downloads plugin is the reference implementation to evaluate for unblocking (open gate below).
+- *Saleable digital resources* (e-books, recorded courses, paid PDFs) are a valid prepaid use case; the 1.0 block concerns only the secure-delivery mechanism, not the payment model. Vendure publishes a how-to guide for digital products, and the complete example plugin lives in the Vendure monorepo's `dev-server/example-plugins/digital-products` folder — reference code, not an installable package, and no community `digital-downloads` plugin exists in `@vendure-community/*`. As of 12 Dec 2026 the community repository `vendurehq/community-plugins` (npm scope `@vendure-community/*`) has no digital-downloads plugin. Evaluate it against installed Vendure 3.8.2 before unblocking (open gate below).
 
 ### 2. Payment model
 
@@ -172,6 +172,6 @@ Shipping has two distinct layers that must not be conflated:
 | Courier integration, weight/dimension rating, pincode serviceability (carrier fulfillment layer deferred from 1.x) | Product/Engineering |
 | Returns/refund SLA and dispute handling | Product/Support |
 | Whether `fulfillmentType` is retired | Architecture |
-| Secure digital delivery (signed URLs, per-customer download limits) and evaluation of the official digital-downloads plugin | Engineering |
+| Secure digital delivery (signed URLs, per-customer download limits) and evaluation of the Vendure digital-products example plugin (reference code in `dev-server/example-plugins/digital-products`, not an installable package; no community plugin by that name) | Engineering |
 | Physical goods review: whether seller/admin `manual-fulfillment` `Delivered` is sufficient, or carrier-confirmed / buyer-confirmed delivery is required | Product |
 | Partial-shipment review UX (communicate per-line eligibility to buyer) | Product/Engineering |

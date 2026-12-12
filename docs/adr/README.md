@@ -26,6 +26,9 @@
 | [ADR-018](ADR-018-platform-delivery-fees-and-settlement.md) | Platform delivery fees and rider/partner settlement (deferred; ready for sign-off, see [sign-off pack](../governance/ADR-018-SIGNOFF-PACK.md)) | Proposed | Not scheduled |
 | [ADR-019](ADR-019-production-runtime-infrastructure.md) | Production runtime infrastructure: Redis (BullMQ) job queue, S3-compatible asset storage, scaling prerequisites | Accepted (direction) | Before first production launch |
 | [ADR-020](ADR-020-fulfilment-dispatch-plugin.md) | Plugin ownership for automated fulfilment: a new `FulfilmentDispatchPlugin`, with a dependency-free `fulfilment-contracts` for shared events | Accepted (direction) | 1.1+ |
+| [ADR-021](ADR-021-guest-checkout-policy.md) | Guest checkout policy: authenticated buyer required for marketplace checkout; guest enquiries remain available | Accepted | 1.0+ |
+| [ADR-022](ADR-022-promotion-policy-across-split.md) | Promotion policy across the Order split: no marketplace promotions in 1.0, fail-closed settlement invariant | Proposed | 1.0+ |
+| [ADR-023](ADR-023-fee-bearer-decision.md) | Gateway and transfer fee-bearer decision: platform bears both Razorpay fees during the pilot, capped (needs Finance/Legal) | Proposed | 1.0+ |
 
 ## Cross-ADR amendments
 
@@ -43,6 +46,9 @@ Where one ADR changes or extends a section of another. Read the later ADR for th
 | ADR-018 | Platform delivery fee and settlement (deferred) | ADR-013 §8, ADR-014 §3 |
 | ADR-019 | Production job queue (BullMQ on Redis), object storage for assets, identifier-only job payloads; scale-out checklist | ARCHITECTURE §13; ADR-017 §8.2 (job payloads) |
 | ADR-020 | Adds `FulfilmentDispatchPlugin` to the target layout; names the owner of ADR-017's entities and endpoint | ARCHITECTURE §4; ADR-017 §3, §7 |
+| ADR-021 | Decides that marketplace payment requires an authenticated buyer; guest enquiries stay open | ADR-013 §5 (checkout), ADR-004 (guest enquiry claim) |
+| ADR-022 | Promotion policy and settlement invariant across the Order split | ADR-013 §3 and §8; ADR-014 §3 (netting) |
+| ADR-023 | Platform bears gateway and transfer fees (pilot, capped); per-order fee is separate | ADR-002 decision 4, ADR-013 §2, ADR-014 §3 |
 
 ---
 
@@ -60,7 +66,7 @@ Each ADR contains:
 
 ## Numbering
 
-ADRs are numbered sequentially from 001. The temporary `ADR-DRAFT-*` set was retired on 2026-12-04 when this repository's numbering was finalized. Next available number: 021.
+ADRs are numbered sequentially from 001. The temporary `ADR-DRAFT-*` set was retired on 2026-12-04 when this repository's numbering was finalized. Next available number: 024.
 
 ---
 

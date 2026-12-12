@@ -47,11 +47,17 @@ Purpose: say, for each part of Saa9vi, how it lands on Vendure at ground level, 
 | Split moves to `ArrangingPayment` as a fallback (ADR-013) | Default `OrderPlacedStrategy` places and splits only after `PaymentAuthorized`/`PaymentSettled`; the fallback needs a spike |
 | `navMenuItem` is a top-level Dashboard option (ADR-007) | It belongs to a route definition |
 | Seller ShippingMethod "appears in that channel only" (code comment) | Created in the Default Channel context, then assigned: it is in both (ADR-008 is right, the comment is stale) |
+| ADR-021 draft: "no mechanism to convert a guest cart; re-add items after login" | On login `SessionService` calls `OrderService.mergeOrders`; the default `MergeOrdersStrategy` adopts or merges the guest cart (v3.8.2) |
+| ADR-021 draft: guest payment excluded because "Razorpay requires an authenticated user" | That is Saa9vi rule P2 (PLUGIN-ROADMAP §3.2), not a Razorpay or Vendure limitation; Vendure supports guest checkout natively |
+| ADR-022 draft: aggregate and seller totals may diverge and the platform absorbs it | The splitter reprices seller Orders in the seller Channel and does not carry aggregate-Channel discounts over; divergence is a settlement risk and is guarded by an invariant (ADR-022) |
+| ADR-011: "official Vendure digital-downloads plugin" | Vendure publishes a how-to guide and an example plugin (`dev-server/example-plugins/digital-products`), not an installable package |
 | ADR-002 "payments go directly to the seller" | True only on seller storefronts; marketplace uses Default Channel `PaymentMethod` plus split settlement |
 
 ## 4. Not verified here (treat as assumptions)
 
 - Razorpay Route / linked-account behaviour, terms and regulatory fit (Finance/Legal gate).
+- Splitter behaviour in ADR-021/022 was read against Vendure v3.8.2 source on 12 Dec 2026; re-check on every Vendure upgrade (ADR-022 gate).
+- Razorpay Route fee, refund-reversal and transfer-lane behaviour: measured by [RAZORPAY-ROUTE-SPIKE](../implementation/RAZORPAY-ROUTE-SPIKE.md), not assumed.
 - RUNBOOK's `DashboardPlugin` health-check and proxy behaviour.
 - Dashboard login extension actually completing a social sign-in (ADR-010 spike).
 - Double stock allocation between aggregate and seller Orders (ADR-013 §8: needs a test).

@@ -36,7 +36,7 @@ Vendure's native model is **many Channels per Seller**, not a strict one-to-one 
    - **Tenant isolation** — cross-Seller reads and writes are impossible in normal application flows; Channel association alone is insufficient.
 6. Derive active Channel from the validated Vendure `RequestContext` (`ctx.channelId`); never accept an unauthenticated or unsanitized client-supplied Channel ID as ownership proof. Any seller-owned mutation or read must additionally verify authoritative ownership and the caller's effective permission on the target Channel.
 7. Test isolation from Default Channel, cross-Channel ID guessing, cross-Seller reads and writes, suspended Seller access, and multi-Role Administrators.
-8. Four focused plugins with explicit ownership:
+8. Focused plugins with explicit ownership (four at acceptance; the target is now seven, see the note below the table):
 
 Target layout (**project policy**). Repository status on 7 Dec 2026: only `SellerMarketplacePlugin` is implemented; `CustomerAvatarPlugin` (registered) and `MixedFulfillmentPlugin` (unregistered) exist outside this list — see ARCHITECTURE §4.
 
@@ -46,6 +46,8 @@ Target layout (**project policy**). Repository status on 7 Dec 2026: only `Selle
 | RazorpayCommercePlugin | Payment handlers, secrets, webhooks, platform Orders | Planned |
 | BuyerEngagementPlugin | Favorites, reviews, moderation | Planned |
 | BigBlueButtonPlugin | Rooms, grants, meetings, servers, recordings | Planned |
+
+*Updated 12 Dec 2026:* later ADRs add `PortalServicesPlugin` (ADR-014), `FulfilmentDispatchPlugin` (ADR-017, ADR-020) and `AdminSocialAuthPlugin` (ADR-010). The authoritative list, order of work and blockers are in [PLUGIN-ROADMAP §1](../implementation/PLUGIN-ROADMAP.md). The ownership rule (no plugin writes another's tables) is unchanged.
 
 9. Plugins expose services and events through documented project contracts and avoid direct writes to entities owned by another plugin. This is a **project-specific plugin-isolation policy**, not a Vendure core rule — Vendure plugins may share core entities and services, and "public services and versioned events" is stronger than Vendure's built-in conventions require.
 
