@@ -1,9 +1,9 @@
 # ADR-023 — Gateway and Transfer Fee-Bearer Decision
 
-**Status:** Proposed (needs Finance/Legal sign-off; see D4)
-**Date:** 11 December 2026 · Revised: 12 December 2026
-**Owners:** Finance / Legal / Product / Engineering
-**Releases:** 1.0 (gateway and transfer fees apply from the first marketplace payment); 1.1+ (per-order fee modes)
+**Status:** Proposed (needs Finance/Legal sign-off; see D4)  
+**Date:** 11 December 2026 · **Revised:** 12 December 2026  
+**Owners:** Finance / Legal / Product / Engineering  
+**Releases:** 1.0 (gateway and transfer fees apply from the first marketplace payment); 1.1+ (per-order fee modes)  
 **Related:** [ADR-002](ADR-002-free-marketplace.md), [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md), [ADR-014](ADR-014-portal-revenue-services.md), [ADR-018 sign-off pack](../governance/ADR-018-SIGNOFF-PACK.md), [RAZORPAY-ROUTE-SPIKE](../implementation/RAZORPAY-ROUTE-SPIKE.md)
 
 ---
@@ -30,6 +30,8 @@ Gateway 2% + GST = 2.36% of the payment; transfer 0.25% + GST = 0.295% of what i
 | ₹300 | ₹7.08 | ₹0.89 | ₹7.97 | ₹5.00 | ₹2.97 |
 | ₹1,000 | ₹23.60 | ₹2.95 | ₹26.55 | ₹5.00 | ₹21.55 |
 | ₹5,000 | ₹118.00 | ₹14.75 | ₹132.75 | ₹5.00 | ₹127.75 |
+
+Negotiated rates may differ, and whether GST on the fees can be claimed as input credit is a Finance question. The per-order fee does not close this gap at any realistic order size, and it is not intended to.
 
 ## Decision
 
@@ -79,7 +81,4 @@ Finance/Legal confirm D1 to D3 before NETTED mode, and confirm GST treatment of 
 | Monthly cap and review date (D5) | Finance | Pilot start |
 | Spike measures actual debits and the balance-too-low behaviour (RAZORPAY-ROUTE-SPIKE Task 4) | Engineering | Fee-model confirmation |
 | Document refund and reversal fee behaviour: refund is paid from the primary account, matching linked-account reversal required (<https://razorpay.com/docs/route/dashboard/>); whether fees are returned on refund | Engineering / Finance | Refunds per seller Order (ADR-013 §8) |
-
 ---
-
-Negotiated rates may differ, and whether GST on the fees can be claimed as input credit is a Finance question. The per-order fee does not close this gap at any realistic order size, and it is not intended to.

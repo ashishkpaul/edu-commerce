@@ -1,9 +1,9 @@
 # ADR-022 — Promotion Policy Across the Order Split
 
-**Status:** Proposed (revised 12 December 2026; accept after Product/Finance review)
-**Date:** 11 December 2026 · Revised: 12 December 2026
-**Owners:** Product / Engineering / Finance
-**Releases:** 1.0+
+**Status:** Proposed (revised 12 December 2026; accept after Product/Finance review)  
+**Date:** 11 December 2026 · **Revised:** 12 December 2026  
+**Owners:** Product / Engineering / Finance  
+**Releases:** 1.0+  
 **Related:** [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md) (§3, §8), [ADR-014](ADR-014-portal-revenue-services.md) (§3), [ADR-023](ADR-023-fee-bearer-decision.md), [RAZORPAY-ROUTE-SPIKE](../implementation/RAZORPAY-ROUTE-SPIKE.md)
 
 ---
@@ -64,6 +64,8 @@ Before D1 is lifted, Product/Finance decide who funds a marketplace promotion (p
 |---|---|---|
 | Accept divergence, platform absorbs it | Rejected (earlier draft) | Silent platform-funded discounts or held buyer money; failures indistinguishable from normal cases. |
 | Apply aggregate promotions unchanged on seller Orders | Not available | The splitter re-resolves promotions in the seller Channel (#4117). |
+| Allow promotions now, assign each to Default + seller Channels | Deferred | Funding model undecided; per-seller evaluation changes basket semantics. |
+| True-up transfers to the aggregate total | Deferred | Needs a funding mechanism (D5). |
 
 ## Consequences
 
@@ -81,7 +83,4 @@ Before D1 is lifted, Product/Finance decide who funds a marketplace promotion (p
 | Test: a promotion created by mistake in a Default or seller Channel trips the invariant (hold, no transfer) | Engineering | M-CHECKOUT |
 | Test: throwing in `afterSellerOrdersCreated` rolls back or leaves a recoverable state (hook runs with the order's context) | Engineering | Marketplace payment gate |
 | Funding model for marketplace promotions (D5) | Product / Finance | Promotions |
-
 ---
-| Allow promotions now, assign each to Default + seller Channels | Deferred | Funding model undecided; per-seller evaluation changes basket semantics. |
-| True-up transfers to the aggregate total | Deferred | Needs a funding mechanism (D5). |

@@ -150,9 +150,9 @@
 | 2026-12-11 | Reference plugins (payments, reviews, BigBlueButton) studied; logged-in-only review rule added to ADR-004; roadmap §3.2 to §3.4 and AI-GUIDE Phases 12 to 14 written | ADR-004, DEC-060, PLUGIN-ROADMAP |
 | 2026-12-11 | ADR-020 fulfilment dispatch plugin ownership and the plugin roadmap added | ADR-020, DEC-059, PLUGIN-ROADMAP |
 | 2026-12-11 | ADR-019 production runtime infrastructure added (BullMQ on Redis, S3-compatible asset storage, scale-out prerequisites) | ADR-019, DEC-058 |
+| 2026-12-12 | Assessment follow-up: ADR-021 (guest checkout), ADR-022 (promotions and settlement invariant, proposed), ADR-023 (fee bearer, proposed) and the Razorpay Route spike plan added; stale "four plugins" wording corrected; digital-products wording corrected; ADR rows moved out of the decision table into §5 | ADR-021, ADR-022, ADR-023, DEC-061–063, RAZORPAY-ROUTE-SPIKE |
 | 2026-12-10 | Production v1 operating profile added to ADR-017 §8 (accepted as a direction; handover-code, proximity, attempts, cancellation, PII, per-zone config, review-evidence gates closed) and a proposed v1 profile for ADR-018 with a four-question Finance/Legal sign-off pack | ADR-017, ADR-018, DEC-055, DEC-056, DEC-057 |
 | 2026-12-10 | ADR-017 (automated fulfilment integration) and ADR-018 (platform delivery fees and settlement, deferred) proposed after review of a combined draft; a cross-ADR amendment map added to the ADR index | ADR-017, ADR-018, DEC-055–056 |
-| 2026-12-12 | Assessment follow-up: ADR-021 (guest checkout), ADR-022 (promotions and settlement invariant, proposed), ADR-023 (fee bearer, proposed) and the Razorpay Route spike plan added; stale "four plugins" wording corrected; digital-products wording corrected; ADR rows moved out of the decision table into §5 | ADR-021, ADR-022, ADR-023, DEC-061–063, RAZORPAY-ROUTE-SPIKE |
 
 ---
 

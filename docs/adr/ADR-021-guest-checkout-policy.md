@@ -1,9 +1,9 @@
 # ADR-021 — Guest Checkout Policy
 
-**Status:** Accepted
-**Date:** 11 December 2026 · Revised: 12 December 2026
-**Owners:** Product / Engineering
-**Releases:** 1.0+
+**Status:** Accepted  
+**Date:** 11 December 2026 · **Revised:** 12 December 2026  
+**Owners:** Product / Engineering  
+**Releases:** 1.0+  
 **Related:** [ADR-003](ADR-003-service-commerce.md), [ADR-004](ADR-004-buyer-engagement.md), [ADR-008](ADR-008-seller-onboarding-auto-provision.md), [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md), [PLUGIN-ROADMAP §3.2](../implementation/PLUGIN-ROADMAP.md)
 
 ---
@@ -60,5 +60,4 @@ A post-payment guest Order has to be tied to a Customer for the review claim (AD
 | E2E test: anonymous cart → login → same cart at checkout (default `MergeOrdersStrategy`; existing non-empty cart merges) | Engineering | M-CHECKOUT |
 | Metric and threshold for abandonment at the login step | Product | Post-launch review |
 | ADR for email-OTP sign-in at checkout (if the threshold is exceeded) | Product / Engineering | Guest-friendly checkout |
-
 ---

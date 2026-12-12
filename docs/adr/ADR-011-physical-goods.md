@@ -53,7 +53,7 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 | **`PHYSICAL_GOODS`** | `SHIPPED` only | Seller Razorpay (prepaid Order) | **Yes** | **Yes** |
 
 - `SHIPPED` is valid only with `PHYSICAL_GOODS`; `PHYSICAL_GOODS` is valid only with `SHIPPED`.
-- *Saleable digital resources* (e-books, recorded courses, paid PDFs) are a valid prepaid use case; the 1.0 block concerns only the secure-delivery mechanism, not the payment model. Vendure publishes a how-to guide for digital products, and the complete example plugin lives in the Vendure monorepo's `dev-server/example-plugins/digital-products` folder — reference code, not an installable package, and no community `digital-downloads` plugin exists in `@vendurehq/community-plugins`. Evaluate it against installed Vendure 3.8.2 before unblocking (open gate below).
+- *Saleable digital resources* (e-books, recorded courses, paid PDFs) are a valid prepaid use case; the 1.0 block concerns only the secure-delivery mechanism, not the payment model. Vendure publishes a how-to guide for digital products, and the complete example plugin lives in the Vendure monorepo's `dev-server/example-plugins/digital-products` folder — reference code, not an installable package, and no community `digital-downloads` plugin exists in `@vendure-community/*`. As of 12 Dec 2026 the community repository `vendurehq/community-plugins` (npm scope `@vendure-community/*`) has no digital-downloads plugin. Evaluate it against installed Vendure 3.8.2 before unblocking (open gate below).
 
 ### 2. Payment model
 

@@ -1,9 +1,9 @@
 # Razorpay Route Spike Plan — Marketplace Settlement & Refund Reversal
 
-**Status:** Proposed (not yet implemented) · **Revised:** 12 December 2026
-**Owner:** Engineering (Finance/Legal for Task 0)
-**Blocks:** Marketplace checkout gate (M-CHECKOUT), `RazorpayCommercePlugin` (plugin 2), ADR-013 §8 payment gate
-**Related:** [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md), [ADR-022](ADR-022-promotion-policy-across-split.md), [ADR-023](ADR-023-fee-bearer-decision.md), [PLUGIN-ROADMAP §3.2](PLUGIN-ROADMAP.md), [ADR-018 sign-off pack](ADR-018-SIGNOFF-PACK.md)
+**Status:** Proposed (not yet implemented) · **Revised:** 12 December 2026  
+**Owner:** Engineering (Finance/Legal for Task 0)  
+**Blocks:** Marketplace checkout gate (M-CHECKOUT), `RazorpayCommercePlugin` (plugin 2), ADR-013 §8 payment gate  
+**Related:** [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md), [ADR-022](../adr/ADR-022-promotion-policy-across-split.md), [ADR-023](../adr/ADR-023-fee-bearer-decision.md), [PLUGIN-ROADMAP §3.2](PLUGIN-ROADMAP.md), [ADR-018 sign-off pack](../governance/ADR-018-SIGNOFF-PACK.md)  
 
 ---
 
@@ -49,6 +49,7 @@ The buyer pays **before** the split, and seller Order totals exist only **after*
 |---|---|
 | 0.1 Written confirmation from Razorpay that this model is supported: platform collects, 0% commission lines, per-seller linked accounts, education marketplace with individual sellers | Written answer on file |
 | 0.2 Review Razorpay's RBI compliance FAQ for Route (<https://razorpay.com/docs/payments/route/faqs>) against the e-commerce operator position (TCS, GST) | Finance/Legal note on file |
+| 0.3 Pricing: negotiated gateway and transfer rates | Rates recorded for ADR-023 |
 
 ### Task 1 — Linked-account setup and fees
 
@@ -59,7 +60,6 @@ The buyer pays **before** the split, and seller Order totals exist only **after*
 | 1.3 **Measure** gateway and transfer fee debits on the platform account (input to ADR-023; do not assume) | Actual debits recorded |
 | 1.4 Platform balance too low for fees: what happens to the transfer? | Behaviour documented; alert rule defined |
 | 1.5 `transfer.processed` webhook: persist first, idempotent processing (roadmap P6) | Duplicate events create no duplicate transfers |
-
 
 ### Task 2 — Transfer lane and mapping
 
@@ -120,6 +120,3 @@ The buyer pays **before** the split, and seller Order totals exist only **after*
 
 - Does Route support the expected transaction volume?
 - What is the operating procedure when a reversal cannot be funded by the seller?
-
----
-| 0.3 Pricing: negotiated gateway and transfer rates | Rates recorded for ADR-023 |
