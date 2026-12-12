@@ -1,6 +1,6 @@
 # ADR-010 — Admin Social Login for Sellers (Post-Provision Only)
 
-**Status:** Accepted  
+**Status:** Accepted (amended 12 December 2026: token and identifier hardening, spike evidence; DEC-065)  
 **Date:** 5 December 2026  
 **Owners:** Product / Security / Architecture  
 **Releases:** 1.0+ (lands after onboarding Phase 2)  
@@ -33,9 +33,10 @@ Vendure's `AuthenticationStrategy` interface works for the Admin API the same wa
    - ID token verifies against the configured client ID; email extracted.
    - Exactly one Administrator exists with that email; otherwise reject (no account creation, log the attempt).
    - That Administrator's seller application is `PROVISIONED` and the seller Channel is `ACTIVE`. `SUSPENDED`/`REJECTED` sellers are rejected at login (extends ADR-008 §4 enforcement to the login boundary).
-   - Only then: if no existing `ExternalAuthenticationMethod` for this strategy, link it (audited); return the user. Core's `ExternalAuthenticationService` offers `findAdministratorUser` and `createAdministratorAndUser` but no helper that links an *existing* Administrator, so the strategy creates the `ExternalAuthenticationMethod` row itself.
+   - The token's `email_verified` claim is true, and the email is compared case-insensitively (amended 12 Dec 2026).
+   - Only then: if no existing `ExternalAuthenticationMethod` for this strategy, link it (audited); return the user. The first login is matched by email; the link stores Google's stable `sub` as the external identifier and later logins match on `sub`, so a changed or reassigned email cannot take over a seller account (amended 12 Dec 2026). Core's `ExternalAuthenticationService` offers `findAdministratorUser` and `createAdministratorAndUser` but no helper that links an *existing* Administrator, so the strategy creates the `ExternalAuthenticationMethod` row itself.
 4. **Native password login remains available.** The strategy is *appended* to `adminAuthenticationStrategy`, not replacing it. (The reference resets the array to social-only — we do not.)
-5. **Login UI:** use the React Dashboard login-page customization extension point (Vendure 3.8.2), adding a "Sign in with Google" button that posts `credentialJWT` to the Admin API `authenticate` mutation. A custom Nest controller serving HTML (as in the reference) is the fallback only if the extension point cannot host the Google Identity Services script. **Spike first:** the Dashboard's own auth provider signs in with the `login(username, password)` mutation, and the `login` extension offers only `beforeForm`/`afterForm` slots. A component there must call `authenticate` itself and then make the Dashboard pick up the new session (for example a reload), which has to be proven.
+5. **Login UI:** use the React Dashboard login-page customization extension point (Vendure 3.8.2), adding a "Sign in with Google" button that posts `credentialJWT` to the Admin API `authenticate` mutation. A custom Nest controller serving HTML (as in the reference) is the fallback only if the extension point cannot host the Google Identity Services script. **Spike first** (evidence added 12 Dec 2026: Pinelab's `vendure-plugin-admin-social-auth` 2.4.2 does exactly this, with `defineDashboardExtension({ login: { afterForm } })`, the Dashboard `api.mutate` call and a reload to `/dashboard`, on Vendure 3.x; still to be proven on 3.8.2)**:** the Dashboard's own auth provider signs in with the `login(username, password)` mutation, and the `login` extension offers only `beforeForm`/`afterForm` slots. A component there must call `authenticate` itself and then make the Dashboard pick up the new session (for example a reload), which has to be proven.
 6. **Config:** `GOOGLE_OAUTH_CLIENT_ID` read in `vendure-config.ts`, passed via `AdminSocialAuthPlugin.init({ google: { oAuthClientId } })`. Enabled in production only (`IS_DEV` guard, as the reference does).
 7. Rate-limit the social `authenticate` mutation per IP, same policy as native login failures.
 

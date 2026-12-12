@@ -1,7 +1,7 @@
 # ADR-017 — Automated Fulfilment Integration (Provider-Agnostic)
 
 **Status:** Accepted (direction): technical rails and the v1 operating profile in section 8; money stays gated by ADR-018  
-**Date:** 10 December 2026  
+**Date:** 10 December 2026 (amended 12 December 2026: pickup profile linked to the seller's StockLocation, dispatch failure visibility; DEC-065)  
 **Owners:** Product / Architecture / Engineering / Operations  
 **Releases:** 1.1+ (feature-flagged; pilot zone first, see Release plan and section 8)  
 **Extends:** [ADR-011](ADR-011-physical-goods.md) §4 (shipping), §5 (stock location and ship-from), §7 (fulfilment); [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md) §5 (payment boundary); [ADR-016](ADR-016-delivery-promise.md) §8 (later providers)  
@@ -79,7 +79,7 @@ The **job** (payload: identifiers only, never addresses or phones, per [ADR-019]
 
 ### 3. Pickup profile and dispatch payload
 
-**Pickup profile.** A platform-validated entity `SellerPickupProfile` (one per seller location in 1.x, one per Seller), not a set of fields bolted onto `StockLocation`, which stays a stock record:
+**Pickup profile.** A platform-validated entity `SellerPickupProfile` (one per seller location in 1.x, one per Seller), not a set of fields bolted onto `StockLocation`, which stays a stock record. **The seller's shop is the warehouse** (amended 12 Dec 2026, DEC-065): the profile carries a required, unique `stockLocationId` pointing at the seller Channel's provisioned `StockLocation` (ADR-008 §5), so the rider's pickup address is always where the stock is allocated and sold from (`MultiChannelStockLocationStrategy`, ADR-011 §5). With one StockLocation per seller in 1.x the choice is deterministic. A seller with a second shop later needs one profile per location and an explicit rule for which location ships a Fulfillment; that rule is an open gate (how Vendure's `StockLocationStrategy` picks the sale location at fulfilment time must be verified against 3.8.2 first):
 
 | Field | Notes |
 |---|---|
@@ -128,6 +128,7 @@ The draft rule "Delivered only with proof of delivery" is workable for the local
 
 ### 6. Failure, fallback and attribution
 
+- **Visibility (amended 12 Dec 2026).** A failed dispatch after retries publishes a `DispatchFailedEvent` (identifiers and reason code only) and adds a **private** note to the seller Order with no personal data; operations monitor the event, not logs. Retry and force re-send are Super Admin actions behind a custom permission. Several parcels for one seller Order are several Fulfillments, each with its own `trackingCode`.
 - **Dispatch not accepted within a window** (set per zone): retry, then fail over to a configured alternate provider, then offer the seller **self-delivery** (their consent, ADR-016 zone promise applies), then Super Admin decision to cancel and refund. There is no automatic cancellation or refund in v1 (ADR-015 D3).
 - **Attribution.** Lateness before the Fulfillment exists is the seller's (ADR-015 §4). Failures after it, such as no rider, provider outage or failed attempts, are recorded as provider events and **do not** count against the seller's reliability metrics.
 - **Promise.** A provider-dispatched shipping method gets its promise from a `DeliveryPromiseProvider` (ADR-016 §8): the local hub supplies a time-window estimate, couriers their transit estimate, and `SELLER_ZONE` remains the default. A promise is an estimate, as in ADR-016.
