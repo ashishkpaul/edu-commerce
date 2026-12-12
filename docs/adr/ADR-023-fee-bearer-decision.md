@@ -1,75 +1,85 @@
 # ADR-023 — Gateway and Transfer Fee-Bearer Decision
 
-**Status:** Accepted  
-**Date:** 11 December 2026  
-**Owners:** Finance / Legal / Product / Engineering  
-**Releases:** 1.1+ (fee models)  
-**Related:** [ADR-002](../adr/ADR-002-free-marketplace.md), [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md), [ADR-014](../adr/ADR-014-portal-revenue-services.md), [ADR-018-SIGNOFF-PACK](../governance/ADR-018-SIGNOFF-PACK.md), [DEC-044](../governance/DECISION-REGISTER.md#dec-044)
+**Status:** Proposed (needs Finance/Legal sign-off; see D4)
+**Date:** 11 December 2026 · Revised: 12 December 2026
+**Owners:** Finance / Legal / Product / Engineering
+**Releases:** 1.0 (gateway and transfer fees apply from the first marketplace payment); 1.1+ (per-order fee modes)
+**Related:** [ADR-002](ADR-002-free-marketplace.md), [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md), [ADR-014](ADR-014-portal-revenue-services.md), [ADR-018 sign-off pack](../governance/ADR-018-SIGNOFF-PACK.md), [RAZORPAY-ROUTE-SPIKE](../implementation/RAZORPAY-ROUTE-SPIKE.md)
 
 ---
 
 ## Context
 
-Razorpay's Route / linked-accounts product charges two categories of fees on marketplace transactions:
+Razorpay Route charges the account that collects the payment (the platform) in two places. Source: Razorpay's published Route fee example, <https://razorpay.com/docs/payments/route/transfer-fees-example.md>, and Route pricing, <https://razorpay.com/docs/payments/route/pricing.md>.
 
-1. **Gateway fee:** Charged on capture of the **full** payment amount, before any split. Razorpay's published example: ₹1,000 payment at a 2% plan → gateway fee = 1000 × 2% × 1.18 GST = **₹23.60**, debited from "Your Account Balance" (the platform account).
+1. **Gateway fee**, on capture, on the **full** payment amount, before any split. Example: ₹1,000 at 2% + 18% GST = **₹23.60**.
+2. **Transfer fee**, **0.25% + GST** of each linked-account transfer. Example: ₹900 → **₹2.66**.
 
-2. **Transfer fee:** Charged on each linked-account transfer at **0.25% + GST** of the transfer amount. Razorpay's example: ₹900 transfer → transfer fee = 900 × 0.25% × 1.18 GST = **₹2.66**, also debited from the platform account balance. The transfer happens **only if the platform balance covers** the fees (e.g. balance ≥ ₹26.56 in the example).
+Both are debited from the **platform account balance**, on top of the transfer. The seller receives the full transfer amount. A transfer only happens if the platform balance covers the fees.
 
-Both fees land on the **platform account**, not the seller's linked account. The seller receives the transfer amount net of the transfer fee.
+ADR-002 describes the platform account as a pass-through for seller settlement; that is true for the *principal*, not for these fees. ADR-014's per-order fee (default ₹5, `SHADOW` then `NETTED`) is a separate seller-borne charge. ADR-018's sign-off pack covers delivery fees only. No ADR has decided who bears the gateway and transfer fees.
 
-ADR-002 describes the platform account as a "pass-through" for seller settlement. ADR-014 §3 NETTED mode adds a seller-borne per-order fee (default ₹5 per seller Order) via a negative `Surcharge` on the split seller Order. ADR-018's sign-off pack covers delivery fees only — neither ADR decides who bears gateway + transfer fees for the per-order marketplace fee.
+On a seller's own storefront the seller's own Razorpay account pays its own gateway fee. On marketplace checkout the platform does. Sellers therefore get fee-free sales on the marketplace; that asymmetry is part of this decision.
 
-A ₹5 per-order fee does **not** cover a ₹23.60 gateway fee on a ₹1,000 payment plus per-transfer fees. The platform absorbs the difference unless a different bearer is decided.
+### Size of the exposure (at Razorpay's published example rates)
 
----
+Gateway 2% + GST = 2.36% of the payment; transfer 0.25% + GST = 0.295% of what is transferred; together **about 2.65% of marketplace GMV**.
+
+| Order | Gateway | Transfer | Total fees | ₹5 per-order fee | Net platform cost |
+|---|---|---|---|---|---|
+| ₹300 | ₹7.08 | ₹0.89 | ₹7.97 | ₹5.00 | ₹2.97 |
+| ₹1,000 | ₹23.60 | ₹2.95 | ₹26.55 | ₹5.00 | ₹21.55 |
+| ₹5,000 | ₹118.00 | ₹14.75 | ₹132.75 | ₹5.00 | ₹127.75 |
 
 ## Decision
 
-### D1 — Gateway fee: platform bears it
+### D1 — Gateway fee: the platform bears it (pilot)
 
-The Razorpay gateway fee (charged on the full payment amount, before the split) is borne by the **platform**. It is not passed through to the seller or the buyer. This is consistent with ADR-002's zero-commission promise to sellers and ADR-013 §2's description of the platform account as a pass-through for settlement (fees are a platform cost of operating the gateway, not a seller charge).
+The gateway fee is borne by the platform and is not passed to the seller or the buyer. It is accepted **for the pilot**, within the cap in D5.
 
-### D2 — Transfer fee: platform bears it
+### D2 — Transfer fee: the platform bears it (pilot)
 
-The Razorpay linked-account transfer fee (0.25% + GST per transfer) is borne by the **platform**. It is debited from the platform account balance along with the gateway fee. It is **not** deducted from the seller's transfer amount or invoiced to the seller.
+The 0.25% + GST transfer fee is borne by the platform, debited from the platform balance, not deducted from the seller's transfer, within the cap in D5.
 
-### D3 — Per-order marketplace fee is separate
+### D3 — The per-order marketplace fee is separate
 
-The seller-borne per-order marketplace fee (ADR-014 §3, default ₹5 per seller Order) is a distinct charge, netted via a negative `Surcharge` on the split seller Order in NETTED mode. It does **not** offset or cover the gateway fee or transfer fee. The platform bears both gateway and transfer fees in addition to any seller-borne fee revenue.
+The per-order fee (ADR-014 §3) does not offset or cover D1 and D2. It stays a distinct, seller-borne charge.
 
-### D4 — Fee-bearer decision is a Finance/Legal precondition for NETTED mode
+### D4 — Finance/Legal precondition
 
-NETTED mode (ADR-014 §3) goes live only after Finance/Legal approve who bears gateway + transfer fees. Until then, the per-order fee runs in SHADOW mode (ledger entry only, no deduction).
+Finance/Legal confirm D1 to D3 before NETTED mode, and confirm GST treatment of the fees, before the first real marketplace payment. Until then the per-order fee runs in `SHADOW` mode.
 
----
+### D5 — Cap and review trigger
+
+- The platform tracks marketplace gateway and transfer fees in the ledger from the first payment.
+- Finance sets a monthly cap (absolute or percent of GMV). Reaching it, or a date set at pilot start, triggers a review of this ADR.
+- The platform Razorpay balance is monitored; low balance alerts before transfers start failing.
 
 ## Alternatives considered
 
 | Alternative | Disposition | Reason |
 |---|---|---|
-| Seller bears gateway + transfer fees | Rejected | Would contradict ADR-002's zero-commission promise; requires invoicing sellers for gateway costs; a ₹5 fee cannot cover ₹23.60+ gateway fee anyway. |
-| Buyer bears gateway + transfer fees | Rejected | Would add a buyer-facing line, contradicting ADR-002 and ADR-014 principle 3 ("buyers are not charged"). |
-| Platform absorbs all fees | Accepted | Consistent with pass-through model; platform cost of operating Razorpay Route; reviewed by Finance/Legal before NETTED mode. |
-
----
+| Platform bears all gateway and transfer fees (pilot, capped) | **Proposed** | Matches the "free marketplace" promise at launch; cost is bounded and visible. |
+| Platform bears fees indefinitely, no cap | Rejected | About 2.65% of GMV with no revenue to match; unbounded as GMV grows. |
+| Pass payment-processing cost to the seller at cost, netted from the transfer | Open for Legal | Razorpay supports deducting fees before transfers (<https://razorpay.com/docs/partners/technology-partners/control-of-funds/process-fees.md>). It is cost recovery, not commission, but ADR-002 promises sellers a free marketplace; Legal decides whether this fits. Needs a superseding amendment to ADR-002. |
+| Buyer pays a payment-processing line | Rejected | Contradicts ADR-014 §0 principle 3 ("Sellers are charged, buyers are not"). |
 
 ## Consequences
 
-- The platform's Razorpay account must maintain sufficient balance to cover gateway fees + transfer fees per payout cycle (Razorpay only transfers if balance covers fees).
-- The per-order marketplace fee revenue (₹5 default, NETTED mode) is incremental to the platform and does not cover gateway/transfer costs.
-- ADR-014 NETTED mode requires Finance/Legal sign-off on this fee-bearer model before going live.
-- Razorpay negotiated rates may differ from the published example rates; this decision should be re-reviewed when actual pricing is confirmed.
-
----
+- The platform Razorpay balance must cover fees as well as float; it needs funding and monitoring (D5).
+- Marketplace checkout has a real variable cost per order from day one of 1.0.
+- If actual negotiated rates differ materially from the table above, this ADR is re-reviewed.
 
 ## Validation / open gates
 
 | Gate | Owner | Blocks |
 |---|---|---|
-| Finance/Legal confirm platform bearing gateway + transfer fees | Finance / Legal | NETTED mode go-live |
-| Confirm actual Razorpay negotiated rates (gateway %, transfer %) | Finance | Fee model accuracy |
-| Verify platform balance covers fees before each transfer cycle | Engineering | Refund/reversal logic |
-| Document refund reversal: refund paid out of primary account, matching linked-account reversal required | Engineering | Refunds per seller Order (ADR-013 §8) |
+| Finance/Legal confirm D1 to D4, including GST on fees | Finance / Legal | First marketplace payment; NETTED mode |
+| Actual negotiated gateway and transfer rates | Finance | Fee model accuracy |
+| Monthly cap and review date (D5) | Finance | Pilot start |
+| Spike measures actual debits and the balance-too-low behaviour (RAZORPAY-ROUTE-SPIKE Task 4) | Engineering | Fee-model confirmation |
+| Document refund and reversal fee behaviour: refund is paid from the primary account, matching linked-account reversal required (<https://razorpay.com/docs/route/dashboard/>); whether fees are returned on refund | Engineering / Finance | Refunds per seller Order (ADR-013 §8) |
 
 ---
+
+Negotiated rates may differ, and whether GST on the fees can be claimed as input credit is a Finance question. The per-order fee does not close this gap at any realistic order size, and it is not intended to.

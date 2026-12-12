@@ -1,95 +1,125 @@
 # Razorpay Route Spike Plan — Marketplace Settlement & Refund Reversal
 
-**Status:** Proposed (not yet implemented)  
-**Date:** 11 December 2026  
-**Owner:** Engineering  
-**Blocks:** Marketplace checkout gate (M-CHECKOUT), `RazorpayCommercePlugin` (plugin 2)  
-**Related:** [ADR-013](../adr/ADR-013-storefront-deployment-and-channel-resolution.md), [ADR-023](ADR-023-fee-bearer-decision.md), [PLUGIN-ROADMAP §3.2](../implementation/PLUGIN-ROADMAP.md), [ADR-018-SIGNOFF-PACK](../governance/ADR-018-SIGNOFF-PACK.md)
+**Status:** Proposed (not yet implemented) · **Revised:** 12 December 2026
+**Owner:** Engineering (Finance/Legal for Task 0)
+**Blocks:** Marketplace checkout gate (M-CHECKOUT), `RazorpayCommercePlugin` (plugin 2), ADR-013 §8 payment gate
+**Related:** [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md), [ADR-022](ADR-022-promotion-policy-across-split.md), [ADR-023](ADR-023-fee-bearer-decision.md), [PLUGIN-ROADMAP §3.2](PLUGIN-ROADMAP.md), [ADR-018 sign-off pack](ADR-018-SIGNOFF-PACK.md)
 
 ---
 
 ## Goal
 
-Prove that Razorpay Route (linked accounts) can reliably settle each split seller Order to the correct seller's linked Razorpay account after a single buyer payment on the Default Channel aggregate, and that refunds correctly reverse both the buyer charge and the linked-account transfer.
+Decide, with evidence, whether Razorpay Route can settle each split seller Order to the right seller's linked account after one buyer payment on the Default Channel aggregate, and whether refunds can reverse the buyer charge and the seller transfer together. The output is a **go / go-with-changes / no-go** decision, recorded in the register.
 
-## Background
+This spike is the **critical path** for 1.0 marketplace checkout: ADR-013 rejected split-before-pay, so a no-go has no cheap fallback. Run it in parallel with code, starting now.
 
-From the cross-check of Razorpay docs (11 Dec 2026):
+## Time-box and decision
 
-- **Transfer via Orders API:** Transfers can be set up at order creation. After payment is captured and the order is paid, the transfer is automatically created and settled to the respective Linked Accounts.
-- **Transfer via Payments API:** Transfers can be initiated from a payment received from a customer.
-- **Direct Transfer:** Transfer funds directly from account balance.
-- **Linked account cooling period:** 24 hours after creation before transfers can be initiated.
-- **Transfer via Order constraints:** Only via API, `partial_payment` must be `false`, INR currency only, max 3 retries on failure (starting next day, consecutive days).
-- **Webhook:** `transfer.processed` event.
-- **Fees:** Gateway fee charged on capture of the full payment amount (before split). Transfer fee (0.25% + GST) charged on each transfer amount. Both debited from the platform account. Transfer happens only if platform balance covers the fees (ADR-023).
-- **Refunds:** A refund is paid out of the primary (platform) account. A matching reversal must be created for the linked account, manually or via the reverse-all option.
+| Item | Value |
+|---|---|
+| Time-box | 2 weeks of calendar time (fill in start date and owner) |
+| **Go** | Tasks 0 to 3 pass; fee debits and refund reversal behave as documented; seller approval rate acceptable (Task 5). |
+| **Go with changes** | Works through a different lane than planned (for example Payments API instead of Orders API); design updated and ADR-013 §8 amended. |
+| **No-go** | Regulatory or commercial blocker (Task 0), or refund reversal cannot be made reliable. Then decide: postpaid-only marketplace plus seller storefront checkout, or a different gateway/settlement model. Pre-agree who decides. |
 
-From Vendure core 3.8.2 source (`order-splitter.js`):
+## Background (checked 12 Dec 2026)
 
-- `OrderSplitter.createSellerOrders()` runs `afterSellerOrdersCreated(ctx, aggregate, sellerOrders)` after creating seller Orders (post-payment).
-- Seller OrderLines are copies with new IDs.
-- Shipping line prices are not recalculated; shipping promotions are re-applied in the seller Channel.
+Razorpay Route (docs: <https://razorpay.com/docs/payments/route/transfer-funds-to-linked-accounts.md>):
 
----
+- **Transfer via Orders API:** declared **at Razorpay order creation**, API only; `partial_payment` must be off; INR only; created after capture; on failure retried on consecutive days, up to 3 retries.
+- **Transfer via Payments API:** created from a **captured** payment, full or partial amount.
+- **Direct Transfer:** from account balance; on request only.
+- **Linked accounts:** 24-hour cooling period before transfers; webhook `transfer.processed`.
+- **Fees:** gateway fee on the full payment plus 0.25% + GST per transfer, both from the platform balance (ADR-023).
+- **Refunds:** paid from the primary account; a matching linked-account reversal is needed, manually or with the reverse-all option (<https://razorpay.com/docs/route/dashboard/>).
 
-## Spike Tasks
+Vendure 3.8.2 (`packages/core/src/service/helpers/order-splitter/order-splitter.ts`): `createSellerOrders` duplicates lines and shipping lines (new IDs), reprices in the seller Channel, then calls `afterSellerOrdersCreated(ctx, aggregate, sellerOrders)` with the order's context. See ADR-022.
 
-### Task 1 — Razorpay Route linked-account setup feasibility
+## Design constraint the spike must settle: which transfer lane
 
-| Sub-task | Detail | Exit criteria |
-|---|---|---|
-| 1.1 | Confirm Razorpay Route API availability for the project's Razorpay account (merchant must be onboarded to Route) | Route product enabled on platform Razorpay merchant |
-| 1.2 | Create linked accounts for test sellers via Razorpay API | Linked accounts created, 24h cooling period observed |
-| 1.3 | Verify transfer fee and gateway fee debit behaviour on the platform account | Fees match ADR-023 D1/D2 (platform bears both) |
-| 1.4 | Test Transfer via Orders API: create order with transfer to linked account, capture payment, verify auto-transfer | Transfer auto-created after capture, settled to linked account |
-| 1.5 | Test Transfer via Payments API as alternative | Transfer initiated from payment, settled to linked account |
-| 1.6 | Handle `transfer.processed` webhook idempotently | Webhook persisted, duplicate transfers not created |
+The buyer pays **before** the split, and seller Order totals exist only **after** it. An Orders-API transfer must be declared when the Razorpay order is created, i.e. from aggregate lines, before seller Orders exist. A Payments-API transfer is created after capture, inside `afterSellerOrdersCreated`, from the real seller Order totals (ADR-022 D2/D3).
 
-### Task 2 — Split seller Order to Razorpay transfer mapping
+**Working hypothesis:** Payments API after capture is the primary lane. The spike must confirm this, and compare it with a pre-computed Orders-API lane (amounts computed from aggregate lines by the same grouping as `splitOrder`, then asserted equal to seller Order totals after the split).
 
-| Sub-task | Detail | Exit criteria |
-|---|---|---|
-| 2.1 | Map each Vendure seller Order to one Razorpay linked-account transfer | One transfer per seller Order |
-| 2.2 | Store binding: Razorpay order_id/payment_id → Vendure seller Order ID | `receipt` or `notes.vendureOrderCode` binding stored |
-| 2.3 | Verify exact amount and currency match between Razorpay payment and Vendure seller Order | Amount/currency match enforced (PLUGIN-ROADMAP P3) |
-| 2.4 | Global `transactionId` uniqueness check (Vendure Payment is not Channel-aware) | Cross-Channel replay prevented (PLUGIN-ROADMAP P4) |
-| 2.5 | Handle partial failure: one transfer fails while others succeed | Failed transfer retried (max 3), others unaffected |
+## Spike tasks
 
-### Task 3 — Refund reversal for linked accounts
+### Task 0 — Eligibility and compliance (Finance / Legal, in parallel)
 
-| Sub-task | Detail | Exit criteria |
-|---|---|---|
-| 3.1 | Confirm Razorpay refund flow: refund paid out of primary account | Refund debit confirmed on platform account |
-| 3.2 | Create matching reversal for the linked account (manual or reverse-all) | Linked account reversal created for each refund |
-| 3.3 | Idempotent refund per seller Order | Duplicate refunds prevented |
-| 3.4 | Refund must reverse both the buyer charge (aggregate) and the seller transfer (seller Order) | Cross-Payment reversal verified |
-| 3.5 | Partial refund: proportional reversal across split seller Orders | Proportional reversal logic verified |
+| Sub-task | Exit criteria |
+|---|---|
+| 0.1 Written confirmation from Razorpay that this model is supported: platform collects, 0% commission lines, per-seller linked accounts, education marketplace with individual sellers | Written answer on file |
+| 0.2 Review Razorpay's RBI compliance FAQ for Route (<https://razorpay.com/docs/payments/route/faqs>) against the e-commerce operator position (TCS, GST) | Finance/Legal note on file |
 
-### Task 4 — Fee model validation (ADR-023)
+### Task 1 — Linked-account setup and fees
 
-| Sub-task | Detail | Exit criteria |
-|---|---|---|
-| 4.1 | Verify gateway fee debited from platform account on full payment amount | Matches ADR-023 D1 |
-| 4.2 | Verify transfer fee (0.25% + GST) debited per transfer | Matches ADR-023 D2 |
-| 4.3 | Confirm transfer only happens if platform balance covers fees | Balance check verified |
-| 4.4 | Verify per-order marketplace fee (₹5, NETTED mode) is separate from gateway/transfer fees | Surcharge on seller Order distinct from Razorpay fees |
+| Sub-task | Exit criteria |
+|---|---|
+| 1.1 Route enabled on the platform merchant | Route product enabled |
+| 1.2 Create linked accounts for test sellers (individual and business), observe 24h cooling | Accounts activated |
+| 1.3 **Measure** gateway and transfer fee debits on the platform account (input to ADR-023; do not assume) | Actual debits recorded |
+| 1.4 Platform balance too low for fees: what happens to the transfer? | Behaviour documented; alert rule defined |
+| 1.5 `transfer.processed` webhook: persist first, idempotent processing (roadmap P6) | Duplicate events create no duplicate transfers |
+
+
+### Task 2 — Transfer lane and mapping
+
+| Sub-task | Exit criteria |
+|---|---|
+| 2.1 Build both lanes (Payments API after capture; Orders API with pre-computed amounts) for a 3-seller cart | Both work or one is ruled out |
+| 2.2 One transfer per seller Order; store `razorpay payment/transfer id ↔ seller Order id` binding | Binding persisted |
+| 2.3 Exact amount and currency match against the provider (roadmap P3); global `transactionId` uniqueness (P4) | Enforced |
+| 2.4 ADR-022 invariant (Σ seller totals + fees = aggregate) checked before any transfer; forced mismatch → hold, no transfer | Hold state works |
+| 2.5 Partial failure: one transfer fails, others succeed; retry is idempotent | Others unaffected; no duplicates |
+| 2.6 Throw inside `afterSellerOrdersCreated`: is the split rolled back or left in a recoverable state? | Behaviour documented (it runs with the order's context) |
+| 2.7 `on_hold` transfers: usable to delay release until delivery, and its effect on refunds | Documented |
+
+
+### Task 3 — Refund reversal
+
+| Sub-task | Exit criteria |
+|---|---|
+| 3.1 Full refund: platform refund plus linked-account reversal for each affected seller | Both legs complete |
+| 3.2 Partial refund of one seller's line (including that seller's share of shipping) leaves other sellers untouched | Proportional reversal verified |
+| 3.3 Idempotent refund and reversal per seller Order | No duplicates on retry |
+| 3.4 Seller's linked-account balance too low to reverse: what happens, and who covers it? | Behaviour and policy documented |
+| 3.5 Vendure side: how the refund is recorded when the buyer's Payment is on the aggregate and settlement Payments on seller Orders (ADR-013 §8) | Data model decision |
+| 3.6 Chargebacks/disputes on a split payment | Flow documented |
+
+
+### Task 4 — Fee model (ADR-023)
+
+| Sub-task | Exit criteria |
+|---|---|
+| 4.1 Fees on a single-seller and a 3-seller cart match, or differ from, the ADR-023 table | Table updated with measured values |
+| 4.2 Whether fees are returned on refund | Documented |
+| 4.3 Per-order marketplace fee (NETTED) stays distinct from Razorpay fees in the ledger | Separate ledger lines |
+
+
+### Task 5 — Seller KYC funnel
+
+| Sub-task | Exit criteria |
+|---|---|
+| 5.1 Create linked accounts for a sample of real seller types (individual tutor without GST, small academy, GST-registered business) | Approval/needs-clarification outcome and elapsed time per type |
+| 5.2 Estimate the share of sellers who can accept prepaid (`canAcceptPrepaidPayments`) and what the marketplace looks like at that share | Number recorded; product impact noted |
+
 
 ## Dependencies
 
-- `RazorpayCommercePlugin` (plugin 2) not yet started — spike informs its design
-- PLUGIN-ROADMAP P1–P8 payment-handler rules must be followed
-- Finance/Legal sign-off on fee-bearer model (ADR-023 D4) before NETTED mode
-- ADR-018 sign-off pack (Q1–Q4) if delivery fees are in scope
+- `RazorpayCommercePlugin` not yet started; the spike informs its design.
+- Roadmap P1 to P8 payment-handler rules apply to spike code.
+- Finance/Legal sign-off on ADR-023 for the fee model; ADR-018 sign-off pack only if delivery fees are in scope.
 
 ## Deliverables
 
-1. Spike report documenting Route API behaviour, transfer flow, refund reversal, and fee debits
-2. Updated `RazorpayCommercePlugin` design doc incorporating spike findings
-3. Test cases for: linked-account transfer, partial failure, refund reversal, idempotency
+1. Spike report: lane decision, fee debits, refund reversal behaviour, KYC funnel result, go/no-go.
+2. Updated `RazorpayCommercePlugin` design doc.
+3. Test cases: transfer, partial failure, hold on invariant failure, refund reversal, idempotency.
+4. Register update: ADR-013 §8 gate closed or amended; ADR-023 and ADR-022 updated with findings.
 
-## Open questions after spike
+## Open questions after the spike
 
-- Does Razorpay Route support the project's expected transaction volume?
-- What are the actual negotiated gateway and transfer rates (vs. published example rates)?
-- How are disputes/chargebacks handled for split seller Orders?
+- Does Route support the expected transaction volume?
+- What is the operating procedure when a reversal cannot be funded by the seller?
+
+---
+| 0.3 Pricing: negotiated gateway and transfer rates | Rates recorded for ADR-023 |
