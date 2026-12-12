@@ -38,7 +38,7 @@ Vendure's native model is **many Channels per Seller**, not a strict one-to-one 
 7. Test isolation from Default Channel, cross-Channel ID guessing, cross-Seller reads and writes, suspended Seller access, and multi-Role Administrators.
 8. Focused plugins with explicit ownership (four at acceptance; the target is now seven, see the note below the table):
 
-Target layout (**project policy**). Repository status on 7 Dec 2026: only `SellerMarketplacePlugin` is implemented; `CustomerAvatarPlugin` (registered) and `MixedFulfillmentPlugin` (unregistered) exist outside this list — see ARCHITECTURE §4.
+Target layout (**project policy**). Repository status on 7 Dec 2026: only `SellerMarketplacePlugin` is implemented; `CustomerAvatarPlugin` (registered) and `MixedFulfillmentPlugin` (unregistered) existed outside this list; `MixedFulfillmentPlugin` was deleted on 12 Dec 2026 (DEC-064) — see ARCHITECTURE §4.
 
 | Plugin | Owns | Implementation status |
 |---|---|---|

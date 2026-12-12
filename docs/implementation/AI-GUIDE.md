@@ -223,7 +223,7 @@ Order matters: **4.1 must land before 4.4**, otherwise sellers would receive wri
 
 ### Task 5.5: Payment boundary, fulfillment, review eligibility
 
-> Extend the aggregate-level payment boundary (ADR-013 §5; do not replace it): require a shipping line and `canListPhysicalGoods` when a `PHYSICAL_GOODS` line exists. Configure `arrangingPaymentRequiresShipping: false` only together with that guard. Use native `manual-fulfillment` with `trackingCode`; make review eligibility depend on per-line `Delivered` FulfillmentLine quantity coverage on the seller Order (ADR-004, ADR-011 §7). Do not register `MixedFulfillmentPlugin`.
+> Extend the aggregate-level payment boundary (ADR-013 §5; do not replace it): require a shipping line and `canListPhysicalGoods` when a `PHYSICAL_GOODS` line exists. Configure `arrangingPaymentRequiresShipping: false` only together with that guard. Use native `manual-fulfillment` with `trackingCode`; make review eligibility depend on per-line `Delivered` FulfillmentLine quantity coverage on the seller Order (ADR-004, ADR-011 §7). `MixedFulfillmentPlugin` was deleted (DEC-064); do not recreate a second classification axis.
 
 ## Phase 6 — Storefront deployment and Channel resolution (ADR-013) — only after ADR-013 is Accepted
 

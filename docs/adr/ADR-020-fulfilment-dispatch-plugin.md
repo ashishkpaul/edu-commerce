@@ -93,7 +93,7 @@ Delivery fees, netting and rider or partner payouts are decided by ADR-018 and i
 
 ## Consequences
 
-- The target layout becomes six plugins, with two further repository plugins outside it (`CustomerAvatarPlugin`, and `MixedFulfillmentPlugin` which stays unregistered): see [PLUGIN-ROADMAP.md](../implementation/PLUGIN-ROADMAP.md).
+- The target layout becomes six plugins, with one further repository plugin outside it (`CustomerAvatarPlugin`; `MixedFulfillmentPlugin` was deleted on 12 Dec 2026, DEC-064): see [PLUGIN-ROADMAP.md](../implementation/PLUGIN-ROADMAP.md).
 - ARCHITECTURE §4 gains the plugin in the diagram and its statement of ownership; the implementation-status paragraph is brought up to date.
 - ADR-017 §3 and §7 name this plugin as the owner of the new entities and endpoint.
 - A `fulfilment-contracts` folder is created before the first event crosses a plugin boundary, and a lint or import rule keeps it dependency-free.
