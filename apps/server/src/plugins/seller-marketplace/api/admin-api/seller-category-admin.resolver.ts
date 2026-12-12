@@ -76,4 +76,11 @@ export class SellerCategoryAdminResolver {
         );
         return this.readinessPolicy.evaluate(seller);
     }
+
+    /** On-demand version of the nightly reconcile task (ADR-012 §5). */
+    @Mutation()
+    @Allow(manageSellerCategoriesPermission.Permission)
+    async reconcileSellerCategoryChannels(@Ctx() ctx: RequestContext) {
+        return this.categoryService.reconcileAllSellerChannels(ctx);
+    }
 }

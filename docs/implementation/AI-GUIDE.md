@@ -175,6 +175,8 @@ Work through these tasks **in order**; each builds on the previous.
 
 ## Phase 4 — Seller categories (ADR-012) — only after ADR-012 is Accepted
 
+> **Status (12 Dec 2026):** tasks 4.1 to 4.4 exist in code on `main` (written before acceptance), and 4.5 propagation is now the nightly `seller-marketplace-reconcile-seller-categories` task plus the `reconcileSellerCategoryChannels` admin mutation. Not built: §9 `SellerCategoryFacetRule`, seed categories, an event-driven propagation job. Treat further Phase 4 work as gated on the ADR-012 acceptance decision.
+
 Order matters: **4.1 must land before 4.4**, otherwise sellers would receive write access to shared master Facets/Collections.
 
 ### Task 4.1: Narrow the seller-owner Role
@@ -330,6 +332,8 @@ Compute at `ArrangingPayment` from the shipping-address pincode, store as `deliv
 > Rails and the local-hub pilot may be built behind flags, using the defaults in ADR-017 section 8. Dispatch code goes in `apps/server/src/plugins/fulfilment-dispatch/`; `SellerPickupProfile` stays in `seller-marketplace` and shared events in a dependency-free `fulfilment-contracts` (ADR-020). Plugin order and blockers: [PLUGIN-ROADMAP.md](PLUGIN-ROADMAP.md). No delivery fee or payout code at all: that is ADR-018 and is deferred until Finance and Legal answer the sign-off pack.
 
 ### Task 10.1: Pickup profile and handler rails
+> **Status (12 Dec 2026, DEC-067):** the `SellerPickupProfile` part is built (entity, `SellerPickupProfileService`, Admin API `mySellerPickupProfile` / `upsertMySellerPickupProfile` / `setMySellerPickupCoordinates`, dashboard page, permission `ManageSellerPickupProfile` in the seller-owner Role, migration `…-seller-category-and-pickup-profile`). Still open: the `PincodeRegion` cross-check of pincode and state (ADR-015), the recipient-phone guard and the `DispatchProvider` rails.
+
 `SellerPickupProfile` (validated pincode, required unique `stockLocationId` linking it to the seller's StockLocation, derived `shipFromPostalCode`), required recipient phone in the ADR-013 §5 guard, `DispatchProvider` interface with the `manual` provider re-implemented behind it, provider `FulfillmentHandler` with the eligibility guard (handlers are global and sellers hold `UpdateOrder`), `DispatchRequest`, dispatch job. **Acceptance:** guard rejections make no external call; retried jobs are idempotent; a profile without a StockLocation cannot enable a lane; a failed dispatch publishes `DispatchFailedEvent` and a private note with no personal data (PLUGIN-ROADMAP §3.8 rules Q1 to Q6).
 
 ### Task 10.2: Inbound inbox and transitions

@@ -52,19 +52,19 @@ So the target is **seven custom plugins** (one partly built, six to build), plus
 
 ### 3.1 `SellerMarketplacePlugin` — finish and extend
 
-**Done and verified (AI-GUIDE status, 6 Dec):** seller application and OTP, auto-provisioning, `ServiceEnquiry` workflow, hourly application expiry, login-attempt monitoring, hardened startup, 36 unit and security tests.
+**Done and verified (AI-GUIDE status, 6 Dec):** seller application and OTP, auto-provisioning, `ServiceEnquiry` workflow, hourly application expiry, login-attempt monitoring, hardened startup, 36 unit and security tests. **Added 12 Dec:** the seller pickup profile and nightly category reconcile (DEC-067), plus a catch-up migration for tables and columns that earlier commits added without one.
 
 **Still to do inside it, in dependency order:**
 
 | Work | ADR | AI-GUIDE | Notes |
 |---|---|---|---|
-| Remove the retired review handler; superadmin `deleteSeller` and quota UI | 009, 008 §4 | 2.6, 2.7 | Small, finishes 1.0 onboarding |
-| Seller categories: role narrowing, `SellerCategory`, provisioning step, propagation | 012 | 4.1–4.5 | Still Proposed; needs acceptance first |
-| Marketplace aggregate checkout (`MvOrderSellerStrategy`, per-seller shipping) | 013 §1–5 | 6.0 | Release gate M-CHECKOUT. Payment handlers sit in plugin 2 |
+| ~~Remove the retired review handler; superadmin `deleteSeller` and quota UI~~ | 009, 008 §4 | 2.6, 2.7 | **Done** (commits `8ec8c18`, `febd752`) |
+| Seller categories: ~~role narrowing, `SellerCategory`, provisioning step~~, ~~propagation~~ | 012 | 4.1–4.5 | **Code done** (role narrowing, entity, service, admin API, dashboard, nightly reconcile + on-demand sync). ADR still Proposed; **no categories are seeded** (platform data), `SellerCategoryFacetRule` (§9) not built |
+| Marketplace aggregate checkout (`MvOrderSellerStrategy`, per-seller shipping) | 013 §1–5 | 6.0 | Seller strategy, shipping checker/assignment, stock allocation exist; release gate M-CHECKOUT still needs the payment handlers (plugin 2) |
 | Physical goods: classification, readiness, shipping eligibility, review eligibility | 011 | 5.2–5.5 | Needs checkout first |
 | Pincode reference data, tax profile, service areas, reliability events | 015 | 8.1–8.5 | Enforcement waits for Legal gates |
 | Delivery estimate calculator and binding promise | 016 | 9.1–9.2 | After pincode data |
-| `SellerPickupProfile` and the seller GPS capture screen | 017 §8.4 | 10.1 | Stays here (ADR-020 §2) |
+| ~~`SellerPickupProfile` and the seller GPS capture screen~~ | 017 §8.4 | 10.1 | **Done** (DEC-067): entity linked to the seller StockLocation, Admin API, dashboard page, derives `shipFromPostalCode`. Stays here (ADR-020 §2) |
 
 **Watch:** this plugin is the one most likely to become unwieldy. If a module needs splitting later, raise an ADR before moving code.
 

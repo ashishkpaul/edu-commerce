@@ -43,6 +43,7 @@ import { SellerLifecycleAudit } from '../entities/seller-lifecycle-audit.entity'
 import {
     manageSellerDigitalDownloadsPermission,
     manageSellerEnquiriesPermission,
+    manageSellerPickupProfilePermission,
     manageSellerVerificationPermission,
     readSellerEnquiriesPermission,
     reportPostpaidCompletionPermission,
@@ -100,6 +101,7 @@ const SELLER_OWNER_BASE_PERMISSIONS: string[] = [
     manageSellerEnquiriesPermission.Permission,
     reportPostpaidCompletionPermission.Permission,
     manageSellerDigitalDownloadsPermission.Permission,
+    manageSellerPickupProfilePermission.Permission,
 ];
 
 const PORTAL_ONLY_PERMISSIONS = new Set<string>([
@@ -728,6 +730,14 @@ export class SellerProvisioningService {
         );
 
         return stockLocation;
+    }
+
+    /**
+     * System-level admin RequestContext for scheduled reconciliation work that must act across
+     * Channels (no inbound request exists). Same identity as the provisioning flow.
+     */
+    async createSystemContext(): Promise<RequestContext> {
+        return this.createSuperAdminContext();
     }
 
     private async createSuperAdminContext(sourceCtx?: RequestContext): Promise<RequestContext> {
