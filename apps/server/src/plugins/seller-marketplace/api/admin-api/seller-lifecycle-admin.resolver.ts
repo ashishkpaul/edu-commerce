@@ -93,7 +93,7 @@ export class SellerLifecycleAdminResolver {
 
     @Mutation()
     @Allow(deleteSellerPermission.Permission)
-    async deleteSeller(
+    async deleteMarketplaceSeller(
         @Ctx() ctx: RequestContext,
         @Args('sellerId') sellerId: ID,
         @Args('reason') reason: string,

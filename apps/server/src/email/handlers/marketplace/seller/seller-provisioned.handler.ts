@@ -7,7 +7,7 @@ const loggerCtx = 'SellerProvisionedHandler';
 
 /**
  * Resolves ops notification addresses from SELLER_NOTIFICATION_RECIPIENTS
- * (comma-separated). Replaces the retired SELLER_REVIEW_RECIPIENTS (ADR-009).
+ * (comma-separated) per ADR-009.
  */
 export function resolveNotificationRecipients(): string[] {
     return (process.env.SELLER_NOTIFICATION_RECIPIENTS ?? '')

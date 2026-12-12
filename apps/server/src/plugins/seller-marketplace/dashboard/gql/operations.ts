@@ -246,8 +246,8 @@ export const RESOLVE_POSTPAID_DISPUTE_MUTATION = /* GraphQL */ `
 `;
 
 export const DELETE_SELLER_MUTATION = /* GraphQL */ `
-    mutation DeleteSeller($sellerId: ID!, $reason: String!, $confirm: Boolean!) {
-        deleteSeller(sellerId: $sellerId, reason: $reason, confirm: $confirm) {
+    mutation DeleteMarketplaceSeller($sellerId: ID!, $reason: String!, $confirm: Boolean!) {
+        deleteMarketplaceSeller(sellerId: $sellerId, reason: $reason, confirm: $confirm) {
             deleted
             sellerId
             deletedChannelIds

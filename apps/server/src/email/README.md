@@ -23,12 +23,16 @@ apps/server/src/email/
 │   │   ├── seller/
 │   │   │   ├── seller-registration.handler.ts
 │   │   │   ├── seller-email-verification.handler.ts
+│   │   │   ├── seller-application-otp.handler.ts
+│   │   │   ├── seller-provisioned.handler.ts
 │   │   │   ├── seller-approved.handler.ts
-│   │   │   └── seller-rejected.handler.ts
+│   │   │   ├── seller-rejected.handler.ts
+│   │   │   ├── seller-suspended.handler.ts
+│   │   │   └── seller-reactivated.handler.ts
 │   │   ├── buyer/
 │   │   │   └── service-enquiry.handler.ts
 │   │   └── admin/
-│   │       └── seller-review-required.handler.ts
+│   │       └── index.ts
 │   └── index.ts
 ├── templates/
 │   ├── index.ts
@@ -96,7 +100,9 @@ Channel codes are validated (alphanumeric, dashes, underscores only) and path tr
 | Email verification | `SellerEmailVerificationEvent` | `SellerEmailVerificationHandler` | `seller-email-verification` |
 | Seller approval | `SellerApprovedEvent` | `SellerApprovedHandler` | `seller-approved` |
 | Seller rejection | `SellerRejectedEvent` | `SellerRejectedHandler` | `seller-rejected` |
-| Seller review required | `SellerReviewRequiredEvent` | `SellerReviewRequiredHandler` | (admin notification) |
+| Seller provisioned (ops) | `SellerProvisionedEvent` | `SellerProvisionedHandler` | `seller-provisioned` |
+| Seller suspended | `SellerSuspendedEvent` | `SellerSuspendedHandler` | `seller-suspended` |
+| Seller reactivated | `SellerReactivatedEvent` | `SellerReactivatedHandler` | `seller-reactivated` |
 | New service enquiry | `ServiceEnquiryCreatedEvent` | `NewServiceEnquiryHandler` | `service-enquiry` |
 
 ## Security

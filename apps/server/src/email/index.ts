@@ -26,8 +26,9 @@
  * 2. Email verification resend → SellerEmailVerificationEvent → verification email
  * 3. Seller approval → SellerApprovedEvent → approval email
  * 4. Seller rejection → SellerRejectedEvent → rejection email
- * 5. Seller review required → SellerReviewRequiredEvent → admin notification
- * 6. New service enquiry → ServiceEnquiryCreatedEvent → seller notification
+ * 5. Seller provisioned (ops notice) → SellerProvisionedEvent → ops notification
+ * 6. Seller suspension / reactivation → SellerSuspendedEvent / SellerReactivatedEvent
+ * 7. New service enquiry → ServiceEnquiryCreatedEvent → seller notification
  */
 
 export { createEmailPluginConfig, readEmailOptionsFromEnv } from './configuration/email.config';

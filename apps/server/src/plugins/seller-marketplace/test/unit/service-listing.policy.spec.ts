@@ -1,4 +1,4 @@
-import { GlobalFlag, Seller } from '@vendure/core';
+import { Seller } from '@vendure/core';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -110,7 +110,7 @@ describe('ServiceListingPolicy', () => {
                 serviceClassification: ServiceClassification.PHYSICAL_GOODS,
                 deliveryMode: DeliveryMode.SHIPPED,
                 pricingDisplayMode: PricingDisplayMode.FIXED,
-                trackInventory: GlobalFlag.TRUE,
+                trackInventory: 'TRUE',
             }),
         ).toEqual({ normalizedPostpaidNotice: null });
 
@@ -121,7 +121,7 @@ describe('ServiceListingPolicy', () => {
                 serviceClassification: ServiceClassification.PHYSICAL_GOODS,
                 deliveryMode: DeliveryMode.SHIPPED,
                 pricingDisplayMode: PricingDisplayMode.FIXED,
-                trackInventory: GlobalFlag.TRUE,
+                trackInventory: 'TRUE',
             }),
         ).toThrow(/ship-from postal code/i);
 
@@ -142,7 +142,7 @@ describe('ServiceListingPolicy', () => {
                 serviceClassification: ServiceClassification.PHYSICAL_GOODS,
                 deliveryMode: DeliveryMode.SHIPPED,
                 pricingDisplayMode: PricingDisplayMode.FIXED,
-                trackInventory: GlobalFlag.FALSE,
+                trackInventory: 'FALSE',
             }),
         ).toThrow(/inventory tracking/i);
 

@@ -1,11 +1,9 @@
 import {
     Administrator,
     Channel,
-    DeletionResult,
     ForbiddenError,
     Order,
     OrderLine,
-    OrderType,
     Product,
     ProductVariant,
     RequestContext,
@@ -83,16 +81,24 @@ function makeOrderLine(opts: {
         sku: `SKU-${opts.id}`,
         product,
     });
-    return new OrderLine({
+    const line = new OrderLine({
         id: opts.id,
         productVariant: variant,
         sellerChannel: opts.sellerChannel,
         sellerChannelId: opts.sellerChannel.id,
         quantity: 1,
-        linePriceWithTax: opts.priceWithTax ?? 1000,
-        proratedLinePriceWithTax: opts.priceWithTax ?? 1000,
         shippingLineId: opts.shippingLineId,
     });
+    const priceWithTax = opts.priceWithTax ?? 1000;
+    Object.defineProperty(line, 'linePriceWithTax', {
+        value: priceWithTax,
+        configurable: true,
+    });
+    Object.defineProperty(line, 'proratedLinePriceWithTax', {
+        value: priceWithTax,
+        configurable: true,
+    });
+    return line;
 }
 
 describe('ADR-013 Multi-Seller Checkout, Stock Allocation & Shipping', () => {
@@ -139,7 +145,7 @@ describe('ADR-013 Multi-Seller Checkout, Stock Allocation & Shipping', () => {
         const aggOrder = new Order({
             id: 500,
             code: 'AGG-500',
-            type: OrderType.Regular,
+            type: 'Regular' as any,
             state: 'PaymentSettled',
             lines: [lineA, lineB],
             shippingLines: [slA, slB],
@@ -172,7 +178,7 @@ describe('ADR-013 Multi-Seller Checkout, Stock Allocation & Shipping', () => {
         expect(
             await strategy.splitOrder(
                 defaultCtx,
-                new Order({ ...aggOrder, type: OrderType.Seller }),
+                new Order({ ...aggOrder, type: 'Seller' as any }),
             ),
         ).toEqual([]);
     });
@@ -237,7 +243,7 @@ describe('ADR-013 Multi-Seller Checkout, Stock Allocation & Shipping', () => {
                 ctx,
                 'ArrangingPayment',
                 'PaymentSettled',
-                new Order({ type: OrderType.Aggregate }),
+                new Order({ type: 'Aggregate' as any }),
             ),
         ).toBe(true);
         expect(
@@ -245,7 +251,7 @@ describe('ADR-013 Multi-Seller Checkout, Stock Allocation & Shipping', () => {
                 ctx,
                 'ArrangingPayment',
                 'PaymentAuthorized',
-                new Order({ type: OrderType.Regular }),
+                new Order({ type: 'Regular' as any }),
             ),
         ).toBe(true);
         expect(
@@ -253,7 +259,7 @@ describe('ADR-013 Multi-Seller Checkout, Stock Allocation & Shipping', () => {
                 ctx,
                 'ArrangingPayment',
                 'PaymentSettled',
-                new Order({ type: OrderType.Seller }),
+                new Order({ type: 'Seller' as any }),
             ),
         ).toBe(false);
         expect(
@@ -261,7 +267,7 @@ describe('ADR-013 Multi-Seller Checkout, Stock Allocation & Shipping', () => {
                 ctx,
                 'AddingItems',
                 'ArrangingPayment',
-                new Order({ type: OrderType.Aggregate }),
+                new Order({ type: 'Aggregate' as any }),
             ),
         ).toBe(false);
     });
@@ -301,7 +307,7 @@ describe('ADR-013 Multi-Seller Checkout, Stock Allocation & Shipping', () => {
                 ctx: defaultCtx,
                 order: new Order({
                     id: 1,
-                    type: OrderType.Regular,
+                    type: 'Regular' as any,
                     lines: [linePhysicalA, lineServiceB],
                     shippingLines: [],
                 }),
@@ -316,7 +322,7 @@ describe('ADR-013 Multi-Seller Checkout, Stock Allocation & Shipping', () => {
                 ctx: defaultCtx,
                 order: new Order({
                     id: 1,
-                    type: OrderType.Regular,
+                    type: 'Regular' as any,
                     lines: [linePhysicalA, lineServiceB],
                     shippingLines: [slA],
                 }),
@@ -338,7 +344,7 @@ describe('ADR-013 Multi-Seller Checkout, Stock Allocation & Shipping', () => {
                 ctx: sellerCtx,
                 order: new Order({
                     id: 2,
-                    type: OrderType.Regular,
+                    type: 'Regular' as any,
                     lines: [linePhysicalA, lineServiceB],
                     shippingLines: [slA],
                 }),
@@ -541,7 +547,13 @@ describe('Lifecycle Cleanup, Quotas, Categories & Role Reconciliation', () => {
                 delete: vi.fn(async () => ({ affected: 1 })),
             },
             Channel: {
-                find: vi.fn(async () => [defaultChannel, sellerChannel]),
+                find: vi.fn(async (opts?: any) => {
+                    const all = [defaultChannel, sellerChannel];
+                    if (opts?.where?.sellerId !== undefined) {
+                        return all.filter(ch => String(ch.sellerId) === String(opts.where.sellerId));
+                    }
+                    return all;
+                }),
             },
             Role: {
                 find: vi.fn(async () => [scopedRole]),
@@ -566,10 +578,10 @@ describe('Lifecycle Cleanup, Quotas, Categories & Role Reconciliation', () => {
         });
 
         const deleteSessionsByUser = vi.fn(async () => undefined);
-        const softDeleteAdmin = vi.fn(async () => ({ result: DeletionResult.DELETED }));
-        const deleteRole = vi.fn(async () => ({ result: DeletionResult.DELETED }));
-        const deleteChannel = vi.fn(async () => ({ result: DeletionResult.DELETED }));
-        const deleteSeller = vi.fn(async () => ({ result: DeletionResult.DELETED }));
+        const softDeleteAdmin = vi.fn(async () => ({ result: 'DELETED' as const }));
+        const deleteRole = vi.fn(async () => ({ result: 'DELETED' as const }));
+        const deleteChannel = vi.fn(async () => ({ result: 'DELETED' as const }));
+        const deleteSeller = vi.fn(async () => ({ result: 'DELETED' as const }));
         const publishedEvents: any[] = [];
 
         const verification = new SellerVerificationService(

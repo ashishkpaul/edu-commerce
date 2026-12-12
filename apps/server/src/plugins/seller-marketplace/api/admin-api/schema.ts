@@ -240,7 +240,7 @@ export const adminApiSchema = gql`
         rejectSeller(sellerId: ID!, reason: String!): SellerMarketplaceReadiness!
         suspendSeller(sellerId: ID!, reason: String!): SellerMarketplaceReadiness!
         reactivateSeller(sellerId: ID!, reason: String): SellerMarketplaceReadiness!
-        deleteSeller(sellerId: ID!, reason: String!, confirm: Boolean!): DeleteSellerResult!
+        deleteMarketplaceSeller(sellerId: ID!, reason: String!, confirm: Boolean!): DeleteSellerResult!
         reconcileSellerOwnerRoles: ReconcileSellerRolesResult!
         updateMarketplaceQuotaSettings(
             input: UpdateMarketplaceQuotaSettingsInput!
