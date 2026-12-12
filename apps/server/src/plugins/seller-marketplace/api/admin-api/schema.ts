@@ -14,6 +14,7 @@ export const adminApiSchema = gql`
         PREPAID_SERVICE
         POSTPAID_SERVICE
         DIGITAL_DOWNLOAD
+        PHYSICAL_GOODS
     }
 
     enum MarketplaceDeliveryMode {
@@ -21,6 +22,7 @@ export const adminApiSchema = gql`
         DIGITAL_DOWNLOAD
         IN_PERSON
         ASYNC_SERVICE
+        SHIPPED
     }
 
     enum MarketplacePricingDisplayMode {
@@ -57,9 +59,12 @@ export const adminApiSchema = gql`
         canPublishListings: Boolean!
         canAcceptPrepaidPayments: Boolean!
         canAcceptPostpaidEnquiries: Boolean!
+        canListPhysicalGoods: Boolean!
         canUseBbb: Boolean!
         approvedAt: DateTime
         statusReason: String
+        shipFromPostalCode: String
+        shippingConfiguredAt: DateTime
     }
 
     type SellerVerificationQueueItem {
@@ -143,6 +148,77 @@ export const adminApiSchema = gql`
         expiresAt: DateTime!
     }
 
+    type DeleteSellerResult {
+        deleted: Boolean!
+        sellerId: ID!
+        deletedChannelIds: [ID!]!
+        deletedRoleIds: [ID!]!
+        deletedAdministratorIds: [ID!]!
+    }
+
+    type ReconcileSellerRolesResult {
+        scannedRoles: Int!
+        updatedRoles: Int!
+        updatedRoleCodes: [String!]!
+    }
+
+    type ChannelOwnershipViolation {
+        sellerId: ID!
+        sellerName: String!
+        channelIds: [ID!]!
+    }
+
+    type MarketplaceQuotaSettings {
+        channelId: ID!
+        freeRoomDailyMinutes: Int!
+        freeRoomMonthlyBudgetMinutes: Int!
+        maxBbbRoomsPerSeller: Int!
+        previewCapMinutes: Int!
+    }
+
+    input UpdateMarketplaceQuotaSettingsInput {
+        channelId: ID
+        freeRoomDailyMinutes: Int
+        freeRoomMonthlyBudgetMinutes: Int
+        maxBbbRoomsPerSeller: Int
+        previewCapMinutes: Int
+    }
+
+    type SellerCategory implements Node {
+        id: ID!
+        createdAt: DateTime!
+        updatedAt: DateTime!
+        code: String!
+        name: String!
+        description: String
+        facetIds: [ID!]!
+        collectionIds: [ID!]!
+        allowedClassifications: [MarketplaceServiceClassification!]
+        isActive: Boolean!
+        sortOrder: Int!
+    }
+
+    input CreateSellerCategoryInput {
+        code: String!
+        name: String!
+        description: String
+        facetIds: [ID!]
+        collectionIds: [ID!]
+        allowedClassifications: [MarketplaceServiceClassification!]
+        isActive: Boolean
+        sortOrder: Int
+    }
+
+    input UpdateSellerCategoryInput {
+        name: String
+        description: String
+        facetIds: [ID!]
+        collectionIds: [ID!]
+        allowedClassifications: [MarketplaceServiceClassification!]
+        isActive: Boolean
+        sortOrder: Int
+    }
+
     extend type Query {
         mySellerReadiness: SellerMarketplaceReadiness!
         sellerVerificationQueue(statuses: [SellerMarketplaceStatus!]): [SellerVerificationQueueItem!]!
@@ -151,6 +227,9 @@ export const adminApiSchema = gql`
         serviceEnquiry(id: ID!): ServiceEnquiry
         serviceEnquiryAudits(enquiryId: ID!): [ServiceEnquiryAudit!]!
         disputedPostpaidEnquiries(skip: Int, take: Int): ServiceEnquiryList!
+        marketplaceQuotaSettings(channelId: ID): MarketplaceQuotaSettings!
+        sellerCategories(includeInactive: Boolean): [SellerCategory!]!
+        singleChannelOwnershipViolations: [ChannelOwnershipViolation!]!
     }
 
     extend type Mutation {
@@ -161,6 +240,17 @@ export const adminApiSchema = gql`
         rejectSeller(sellerId: ID!, reason: String!): SellerMarketplaceReadiness!
         suspendSeller(sellerId: ID!, reason: String!): SellerMarketplaceReadiness!
         reactivateSeller(sellerId: ID!, reason: String): SellerMarketplaceReadiness!
+        deleteSeller(sellerId: ID!, reason: String!, confirm: Boolean!): DeleteSellerResult!
+        reconcileSellerOwnerRoles: ReconcileSellerRolesResult!
+        updateMarketplaceQuotaSettings(
+            input: UpdateMarketplaceQuotaSettingsInput!
+        ): MarketplaceQuotaSettings!
+        createSellerCategory(input: CreateSellerCategoryInput!): SellerCategory!
+        updateSellerCategory(id: ID!, input: UpdateSellerCategoryInput!): SellerCategory!
+        updateSellerCategories(
+            sellerId: ID!
+            categoryCodes: [String!]!
+        ): SellerMarketplaceReadiness!
         acknowledgeServiceEnquiry(id: ID!, note: String): ServiceEnquiry!
         markServiceEnquiryContacted(id: ID!, note: String): ServiceEnquiry!
         convertServiceEnquiry(id: ID!, note: String): ServiceEnquiry!

@@ -1,10 +1,12 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { ID, RequestContext, TransactionalConnection, UserInputError } from '@vendure/core';
 import crypto from 'crypto';
 import { IsNull, MoreThan } from 'typeorm';
 
 import { VerificationTokenPurpose } from '../catalogue/service-classification';
+import { SELLER_MARKETPLACE_PLUGIN_OPTIONS } from '../constants';
 import { SellerVerificationToken } from '../entities/seller-verification-token.entity';
+import { ResolvedSellerMarketplacePluginOptions } from '../seller-marketplace.options';
 
 export interface IssueVerificationTokenInput {
     sellerId: ID;
@@ -28,7 +30,12 @@ export interface VerifyTokenResult {
 
 @Injectable()
 export class ContactTokenService {
-    constructor(private readonly connection: TransactionalConnection) {}
+    constructor(
+        private readonly connection: TransactionalConnection,
+        @Optional()
+        @Inject(SELLER_MARKETPLACE_PLUGIN_OPTIONS)
+        private readonly options?: ResolvedSellerMarketplacePluginOptions,
+    ) {}
 
     generateOpaqueToken(byteLength = 32): string {
         return crypto.randomBytes(byteLength).toString('hex');
@@ -46,11 +53,11 @@ export class ContactTokenService {
     }
 
     private getHmacSecret(): string {
-        const configured = process.env.OTP_HMAC_SECRET || process.env.COOKIE_SECRET;
+        const configured = this.options?.otpHmacSecret;
         if (configured && configured.trim().length > 0) {
             return configured;
         }
-        if (process.env.APP_ENV === 'dev' || process.env.NODE_ENV === 'test' || process.env.VITEST) {
+        if (this.options?.isDev !== false) {
             return 'dev-only-otp-hmac-secret-do-not-use-in-prod';
         }
         throw new Error('OTP_HMAC_SECRET or COOKIE_SECRET is required in production.');

@@ -61,6 +61,22 @@ export interface SellerMarketplacePluginOptions {
     applicationRetentionDays?: number;
     /** Minimum reCAPTCHA v3 score (default 0.5) */
     recaptchaMinScore?: number;
+    /** Development mode flag sourced from vendure-config.ts */
+    isDev?: boolean;
+    /** Storefront base URL sourced from vendure-config.ts */
+    storefrontUrl?: string;
+    /** Dashboard base URL sourced from vendure-config.ts */
+    dashboardUrl?: string;
+    /** Server-side Google reCAPTCHA v3 secret key sourced from vendure-config.ts */
+    recaptchaSecretKey?: string;
+    /** Allowed reCAPTCHA v3 hostnames sourced from vendure-config.ts */
+    recaptchaAllowedHostnames?: string[];
+    /** Operations notification recipients sourced from vendure-config.ts (ADR-009) */
+    sellerNotificationRecipients?: string[];
+    /** Maximum categories a seller can select at registration or update (ADR-012) */
+    maxSellerCategories?: number;
+    /** HMAC secret for contact tokens / OTPs sourced from vendure-config.ts */
+    otpHmacSecret?: string;
     /** Per-endpoint rate limits (independent from HardenPlugin) */
     rateLimits?: {
         sellerRegistration?: MarketplaceRateLimitRule;
@@ -91,6 +107,14 @@ export interface ResolvedSellerMarketplacePluginOptions {
     buyerConfirmationTtlDays: number;
     applicationRetentionDays: number;
     recaptchaMinScore: number;
+    isDev: boolean;
+    storefrontUrl: string;
+    dashboardUrl: string;
+    recaptchaSecretKey?: string;
+    recaptchaAllowedHostnames: string[];
+    sellerNotificationRecipients: string[];
+    maxSellerCategories: number;
+    otpHmacSecret?: string;
     rateLimits: {
         sellerRegistration: MarketplaceRateLimitRule;
         verificationInitiation: MarketplaceRateLimitRule;
@@ -105,8 +129,10 @@ export interface ResolvedSellerMarketplacePluginOptions {
 export function resolveSellerMarketplaceOptions(
     options?: SellerMarketplacePluginOptions,
 ): ResolvedSellerMarketplacePluginOptions {
-    const parsedMinScore = Number(process.env.RECAPTCHA_MIN_SCORE ?? 0.5);
-    const defaultMinScore = Number.isFinite(parsedMinScore) ? parsedMinScore : 0.5;
+    const parsedMinScore = Number(options?.recaptchaMinScore ?? 0.5);
+    const recaptchaMinScore = Number.isFinite(parsedMinScore) ? parsedMinScore : 0.5;
+    const storefrontUrl = (options?.storefrontUrl?.trim() || 'http://localhost:3001').replace(/\/+$/, '');
+    const dashboardUrl = (options?.dashboardUrl?.trim() || 'http://localhost:3000/dashboard').replace(/\/+$/, '');
     return {
         enableSelfRegistration: options?.enableSelfRegistration ?? true,
         enableLegacySellerRegistration: options?.enableLegacySellerRegistration ?? false,
@@ -123,7 +149,19 @@ export function resolveSellerMarketplaceOptions(
         phoneOtpResendCooldownSeconds: options?.phoneOtpResendCooldownSeconds ?? 60,
         buyerConfirmationTtlDays: options?.buyerConfirmationTtlDays ?? 30,
         applicationRetentionDays: options?.applicationRetentionDays ?? 30,
-        recaptchaMinScore: options?.recaptchaMinScore ?? defaultMinScore,
+        recaptchaMinScore,
+        isDev: options?.isDev ?? false,
+        storefrontUrl,
+        dashboardUrl,
+        recaptchaSecretKey: options?.recaptchaSecretKey?.trim() || undefined,
+        recaptchaAllowedHostnames: (options?.recaptchaAllowedHostnames ?? [])
+            .map(h => h.trim().toLowerCase())
+            .filter(Boolean),
+        sellerNotificationRecipients: (options?.sellerNotificationRecipients ?? [])
+            .map(r => r.trim())
+            .filter(Boolean),
+        maxSellerCategories: Math.max(1, options?.maxSellerCategories ?? 3),
+        otpHmacSecret: options?.otpHmacSecret?.trim() || undefined,
         rateLimits: {
             sellerRegistration: options?.rateLimits?.sellerRegistration ?? {
                 windowMs: 15 * 60 * 1000,

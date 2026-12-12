@@ -1,4 +1,4 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
     ConfigService,
     EventBus,
@@ -10,6 +10,7 @@ import {
 } from '@vendure/core';
 import crypto from 'crypto';
 
+import { SellerCategoryService } from '../catalogue/seller-category.service';
 import { SellerApplicationStatus } from '../catalogue/service-classification';
 import { SELLER_MARKETPLACE_PLUGIN_OPTIONS } from '../constants';
 import { SellerApplication } from '../entities/seller-application.entity';
@@ -74,6 +75,7 @@ export interface StartApplicationInput {
     businessName: string;
     emailAddress: string;
     phone?: string;
+    categoryCodes?: string[];
     captchaToken: string;
 }
 
@@ -96,6 +98,8 @@ export class SellerApplicationService {
         private readonly provisioningService: SellerProvisioningService,
         @Inject(SELLER_MARKETPLACE_PLUGIN_OPTIONS)
         private readonly options: ResolvedSellerMarketplacePluginOptions,
+        @Optional()
+        private readonly categoryService?: SellerCategoryService,
     ) {}
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -137,6 +141,15 @@ export class SellerApplicationService {
         // 3. Disposable domain blocklist
         this.assertNotDisposableDomain(email);
 
+        // 3b. Validate optional seller category codes (ADR-012)
+        const validatedCategories =
+            input.categoryCodes?.length && this.categoryService
+                ? await this.categoryService.validateCategoryCodes(ctx, input.categoryCodes)
+                : { normalizedCodes: [] as string[] };
+        const categoryCodes = validatedCategories.normalizedCodes.length
+            ? validatedCategories.normalizedCodes
+            : null;
+
         const repo = this.connection.rawConnection.getRepository(SellerApplication);
 
         // 4. Generate a fresh opaque 256-bit public session token for every start
@@ -172,6 +185,7 @@ export class SellerApplicationService {
             // Overwrite applicant metadata & rotate session token on reuse (blocks pre-hijack)
             existing.businessName = businessName;
             existing.phone = phone;
+            existing.categoryCodes = categoryCodes;
             existing.passwordHash = null;
             existing.publicTokenHash = publicTokenHash;
             existing.rejectionReason = null;
@@ -184,6 +198,7 @@ export class SellerApplicationService {
             businessName,
             email,
             phone,
+            categoryCodes,
             passwordHash: null,
             publicTokenHash,
             status: SellerApplicationStatus.PENDING_OTP,
@@ -524,7 +539,7 @@ export class SellerApplicationService {
         );
 
         const encryptedOtp = await encryptVerificationToken(rawOtp);
-        const storefrontUrl = process.env.STOREFRONT_URL ?? 'https://storefront.saa9vi.com';
+        const storefrontUrl = this.options.storefrontUrl;
         this.eventBus.publish(
             new SellerApplicationOtpEvent(ctx, {
                 applicationId: String(saved.id),
@@ -536,7 +551,7 @@ export class SellerApplicationService {
             }),
         );
 
-        if (process.env.APP_ENV === 'dev') {
+        if (this.options.isDev) {
             Logger.warn(
                 `[DEV ONLY] Application ${String(saved.id)} OTP: ${rawOtp}`,
                 loggerCtx,
@@ -574,9 +589,9 @@ export class SellerApplicationService {
     }
 
     private async verifyCaptcha(token: string, remoteIp: string): Promise<void> {
-        const secretKey = process.env.RECAPTCHA_SECRET_KEY;
+        const secretKey = this.options.recaptchaSecretKey;
         if (!secretKey) {
-            if (process.env.APP_ENV === 'dev') {
+            if (this.options.isDev) {
                 Logger.warn(
                     'RECAPTCHA_SECRET_KEY not set — skipping captcha verification in dev',
                     loggerCtx,
@@ -631,12 +646,9 @@ export class SellerApplicationService {
             throw new UserInputError('Captcha verification failed. Please try again.');
         }
 
-        const allowedHostnames = process.env.RECAPTCHA_ALLOWED_HOSTNAMES
-            ?.split(',')
-            .map(h => h.trim().toLowerCase())
-            .filter(Boolean);
+        const allowedHostnames = this.options.recaptchaAllowedHostnames;
         if (
-            allowedHostnames?.length &&
+            allowedHostnames.length &&
             (!data.hostname || !allowedHostnames.includes(data.hostname.toLowerCase()))
         ) {
             Logger.warn(`reCAPTCHA hostname mismatch: ${data.hostname ?? 'none'}`, loggerCtx);

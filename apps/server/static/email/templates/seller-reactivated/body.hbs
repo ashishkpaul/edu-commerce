@@ -1,0 +1,27 @@
+{{> header title="Seller Account Reactivated" }}
+
+<mj-section background-color="#fafafa" padding="30px 0">
+    <mj-column>
+        <mj-text color="#525252" font-size="16px">
+            Hello {{ sellerName }},
+        </mj-text>
+        <mj-text color="#525252" font-size="16px">
+            Your Saa9vi Marketplace seller account has been <strong>reactivated</strong>.
+        </mj-text>
+        <mj-text color="#525252" font-size="16px">
+            You can now sign in to the seller dashboard and resume managing your listings, enquiries, and orders.
+        </mj-text>
+        {{#if reason}}
+        <mj-text color="#888888" font-size="14px">
+            Note: {{ reason }}
+        </mj-text>
+        {{/if}}
+        {{#if dashboardUrl}}
+        <mj-text color="#888888" font-size="14px">
+            Dashboard: {{ dashboardUrl }}
+        </mj-text>
+        {{/if}}
+    </mj-column>
+</mj-section>
+
+{{> footer }}

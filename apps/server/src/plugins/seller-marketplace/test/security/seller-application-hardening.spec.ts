@@ -156,6 +156,7 @@ describe('Seller onboarding security hardening (P0-1 .. P0-7, P1-1, P1-4, P1-5)'
         } as unknown as SellerProvisioningService;
 
         const resolvedOpts = resolveSellerMarketplaceOptions({
+            isDev: true,
             enableSellerApplications: opts?.enableSellerApplications ?? true,
             rateLimits: opts?.rateLimits,
         });
@@ -444,11 +445,22 @@ describe('Seller onboarding security hardening (P0-1 .. P0-7, P1-1, P1-4, P1-5)'
         expect(failedApp.status).toBe(SellerApplicationStatus.PROVISIONING_FAILED);
         expect(failedApp.rejectionReason).toContain('Shipping provisioning boom');
 
-        // P1-1 & P1-4: inspect seller owner permissions resolved by SellerProvisioningService
+        // P1-1, P1-4, & ADR-012 §6: inspect seller owner permissions resolved by SellerProvisioningService
         const grantedRolePerms: string[] = roleService.create.mock.calls[0][1].permissions;
         expect(grantedRolePerms).toContain(Permission.ReadTaxCategory);
         expect(grantedRolePerms).toContain(Permission.ReadZone);
         expect(grantedRolePerms).toContain(Permission.ReadCountry);
+        expect(grantedRolePerms).toContain(Permission.ReadCatalog);
+        expect(grantedRolePerms).toContain(Permission.ReadCollection);
+        expect(grantedRolePerms).toContain(Permission.ReadFacet);
+        expect(grantedRolePerms).not.toContain(Permission.CreateCatalog);
+        expect(grantedRolePerms).not.toContain(Permission.UpdateCatalog);
+        expect(grantedRolePerms).not.toContain(Permission.DeleteCatalog);
+        expect(grantedRolePerms).not.toContain(Permission.CreateCollection);
+        expect(grantedRolePerms).not.toContain(Permission.UpdateCollection);
+        expect(grantedRolePerms).not.toContain(Permission.DeleteCollection);
+        expect(grantedRolePerms).not.toContain(Permission.CreateFacet);
+        expect(grantedRolePerms).not.toContain(Permission.UpdateFacet);
         expect(grantedRolePerms).not.toContain(Permission.CreatePaymentMethod);
         expect(grantedRolePerms).not.toContain(Permission.UpdatePaymentMethod);
     });

@@ -19,6 +19,9 @@ declare module '@vendure/core/dist/entity/custom-entity-fields' {
         approvedAt?: Date | null;
         statusReason?: string | null;
         publicHeadline?: string | null;
+        shipFromPostalCode?: string | null;
+        shippingConfiguredAt?: Date | null;
+        categoryCodes?: string[] | null;
     }
 
     interface CustomProductFields {
@@ -52,7 +55,10 @@ export interface SellerReadinessView {
     canPublishListings: boolean;
     canAcceptPrepaidPayments: boolean;
     canAcceptPostpaidEnquiries: boolean;
+    canListPhysicalGoods: boolean;
     canUseBbb: boolean;
     approvedAt: Date | null;
     statusReason: string | null;
+    shipFromPostalCode?: string | null;
+    shippingConfiguredAt?: Date | null;
 }

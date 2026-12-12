@@ -51,6 +51,7 @@ function makeVariant(opts: {
     sellerStatus: SellerStatus;
     prepaidReady: boolean;
     classification: ServiceClassification;
+    shippingConfigured?: boolean;
 }): ProductVariant {
     const seller = new Seller({
         id: opts.channelId * 10,
@@ -61,6 +62,8 @@ function makeVariant(opts: {
             phoneVerified: true,
             testIntegrationVerified: opts.prepaidReady,
             livePaymentsEnabled: opts.prepaidReady,
+            shipFromPostalCode: opts.shippingConfigured ? '560001' : null,
+            shippingConfiguredAt: opts.shippingConfigured ? new Date() : null,
         },
     });
     const channel = new Channel({
@@ -110,11 +113,18 @@ describe('SingleSellerOrderInterceptor & Anti-Self-Confirmation Security', () =>
         expect(err).toMatch(/Postpaid services cannot be added/i);
     });
 
-    it('rejects mixing items from two different seller Channels in one Order', async () => {
+    it('allows multi-seller aggregate carts on Default Channel (ADR-013) while rejecting cross-seller mixing on Seller Channels', async () => {
         const interceptor = buildInterceptor();
-        const ctx = new RequestContext({
+        const defaultCtx = new RequestContext({
             apiType: 'shop',
             channel: new Channel({ id: 1, code: '__default_channel__' }),
+            authorizedAsOwnerOnly: false,
+            isAuthorized: true,
+            session: undefined,
+        });
+        const sellerACtx = new RequestContext({
+            apiType: 'shop',
+            channel: new Channel({ id: 2, code: 'seller-2' }),
             authorizedAsOwnerOnly: false,
             isAuthorized: true,
             session: undefined,
@@ -135,20 +145,68 @@ describe('SingleSellerOrderInterceptor & Anti-Self-Confirmation Security', () =>
             classification: ServiceClassification.PREPAID_SERVICE,
         });
 
-        const ok = await interceptor.willAddItemToOrder(ctx, new Order({ lines: [] }), {
+        // Default Channel allows adding Seller A and Seller B to the same aggregate cart
+        const okDefaultA = await interceptor.willAddItemToOrder(defaultCtx, new Order({ lines: [] }), {
             productVariant: sellerAVariant,
             quantity: 1,
         });
-        expect(ok).toBeUndefined();
+        expect(okDefaultA).toBeUndefined();
 
         const orderWithA = new Order({
             lines: [new OrderLine({ productVariant: sellerAVariant, quantity: 1 })],
         });
-        const blocked = await interceptor.willAddItemToOrder(ctx, orderWithA, {
+        const okDefaultB = await interceptor.willAddItemToOrder(defaultCtx, orderWithA, {
             productVariant: sellerBVariant,
             quantity: 1,
         });
-        expect(blocked).toMatch(/single seller/i);
+        expect(okDefaultB).toBeUndefined();
+
+        // Seller Channel still blocks items from any other seller Channel
+        const blockedSellerCtx = await interceptor.willAddItemToOrder(sellerACtx, orderWithA, {
+            productVariant: sellerBVariant,
+            quantity: 1,
+        });
+        expect(blockedSellerCtx).toMatch(/does not belong to the active seller Channel|single seller/i);
+    });
+
+    it('blocks PHYSICAL_GOODS items when seller shipping configuration is incomplete', async () => {
+        const interceptor = buildInterceptor();
+        const defaultCtx = new RequestContext({
+            apiType: 'shop',
+            channel: new Channel({ id: 1, code: '__default_channel__' }),
+            authorizedAsOwnerOnly: false,
+            isAuthorized: true,
+            session: undefined,
+        });
+
+        const unconfiguredPhysical = makeVariant({
+            id: 10,
+            channelId: 2,
+            sellerStatus: SellerStatus.ACTIVE,
+            prepaidReady: true,
+            classification: ServiceClassification.PHYSICAL_GOODS,
+            shippingConfigured: false,
+        });
+        const configuredPhysical = makeVariant({
+            id: 11,
+            channelId: 2,
+            sellerStatus: SellerStatus.ACTIVE,
+            prepaidReady: true,
+            classification: ServiceClassification.PHYSICAL_GOODS,
+            shippingConfigured: true,
+        });
+
+        const blocked = await interceptor.willAddItemToOrder(defaultCtx, new Order({ lines: [] }), {
+            productVariant: unconfiguredPhysical,
+            quantity: 1,
+        });
+        expect(blocked).toMatch(/shipping configuration/i);
+
+        const allowed = await interceptor.willAddItemToOrder(defaultCtx, new Order({ lines: [] }), {
+            productVariant: configuredPhysical,
+            quantity: 1,
+        });
+        expect(allowed).toBeUndefined();
     });
 
     it('rejects seller admin self-confirmation on postpaid completion token', async () => {

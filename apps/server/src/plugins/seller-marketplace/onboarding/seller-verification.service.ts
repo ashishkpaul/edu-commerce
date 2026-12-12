@@ -1,6 +1,7 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import crypto from 'crypto';
 import {
+    Administrator,
     AdministratorService,
     Channel,
     ChannelService,
@@ -9,13 +10,21 @@ import {
     ForbiddenError,
     ID,
     Logger,
-    Permission,
     RequestContext,
+    Role,
+    RoleService,
     Seller,
+    SellerService,
+    SessionService,
+    ShippingMethod,
+    ShippingMethodService,
+    StockLocation,
+    StockLocationService,
     TransactionalConnection,
+    User,
     UserInputError,
 } from '@vendure/core';
-import { IsNull, LessThanOrEqual } from 'typeorm';
+import { In, IsNull, LessThanOrEqual } from 'typeorm';
 
 import {
     SellerApplicationStatus,
@@ -32,12 +41,12 @@ import { ContactTokenService } from './contact-token.service';
 import { PhoneOtpService } from './phone-otp.service';
 import { SellerReadinessPolicy } from './seller-readiness.policy';
 import {
-    SellerEmailVerificationEvent,
-    SellerReviewRequiredEvent,
     SellerApprovedEvent,
+    SellerDeletedEvent,
+    SellerReactivatedEvent,
     SellerRejectedEvent,
+    SellerSuspendedEvent,
 } from '../../../contracts/events/seller-events';
-import { encryptVerificationToken } from '../../../email/configuration/email.token-encryption';
 
 const loggerCtx = 'SellerVerificationService';
 
@@ -46,6 +55,25 @@ export interface SellerVerificationQueueItem {
     channelId: ID | null;
     channelCode: string | null;
     readiness: SellerReadinessView;
+}
+
+export interface DeleteSellerResult {
+    deleted: boolean;
+    sellerId: ID;
+    deletedChannelIds: ID[];
+    deletedRoleIds: ID[];
+    deletedAdministratorIds: ID[];
+}
+
+export interface ChannelOwnershipViolation {
+    sellerId: ID;
+    sellerName: string;
+    channelIds: ID[];
+}
+
+interface DetachedRoleSnapshot {
+    userId: string;
+    roleIds: string[];
 }
 
 @Injectable()
@@ -60,6 +88,11 @@ export class SellerVerificationService {
         private readonly eventBus: EventBus,
         @Inject(SELLER_MARKETPLACE_PLUGIN_OPTIONS)
         private readonly options: ResolvedSellerMarketplacePluginOptions,
+        @Optional() private readonly sessionService?: SessionService,
+        @Optional() private readonly roleService?: RoleService,
+        @Optional() private readonly shippingMethodService?: ShippingMethodService,
+        @Optional() private readonly stockLocationService?: StockLocationService,
+        @Optional() private readonly sellerService?: SellerService,
     ) {}
 
     async initiateEmailVerification(ctx: RequestContext): Promise<{
@@ -128,24 +161,6 @@ export class SellerVerificationService {
             };
         });
 
-        // Publish seller review required event after transaction commits if status changed to PENDING_REVIEW
-        if (result.readiness.status === SellerStatus.PENDING_REVIEW) {
-            const contactEmail = result.contactEmail;
-            if (contactEmail) {
-                this.eventBus.publish(
-                    new SellerReviewRequiredEvent(ctx, {
-                        eventId: crypto.randomUUID(),
-                        occurredAt: new Date().toISOString(),
-                        sellerId: result.sellerId,
-                        recipientEmail: contactEmail,
-                        sellerName: result.sellerName,
-                        channelId: result.channelId,
-                        reason: 'Both contact email and phone verified; manual review required before activation',
-                    }),
-                );
-            }
-        }
-
         return result.readiness;
     }
 
@@ -205,24 +220,6 @@ export class SellerVerificationService {
                 channelId: seller.customFields?.primaryChannelId ?? null,
             };
         });
-
-        // Publish seller review required event after transaction commits if status changed to PENDING_REVIEW
-        if (result.readiness.status === SellerStatus.PENDING_REVIEW) {
-            const contactEmail = result.contactEmail;
-            if (contactEmail) {
-                this.eventBus.publish(
-                    new SellerReviewRequiredEvent(ctx, {
-                        eventId: crypto.randomUUID(),
-                        occurredAt: new Date().toISOString(),
-                        sellerId: result.sellerId,
-                        recipientEmail: contactEmail,
-                        sellerName: result.sellerName,
-                        channelId: result.channelId,
-                        reason: 'Both contact email and phone verified; manual review required before activation',
-                    }),
-                );
-            }
-        }
 
         return result.readiness;
     }
@@ -375,10 +372,84 @@ export class SellerVerificationService {
         sellerId: ID,
         reason: string,
     ): Promise<SellerReadinessView> {
-        if (!reason.trim()) {
+        const trimmedReason = reason.trim();
+        if (!trimmedReason) {
             throw new UserInputError('A suspension reason is required.');
         }
-        return this.transitionSellerByPortalAdmin(ctx, sellerId, SellerStatus.SUSPENDED, reason);
+
+        const { view, seller, revokedSessions } = await this.connection.withTransaction(
+            ctx,
+            async txCtx => {
+                const targetSeller = await this.findSellerByIdOrThrow(txCtx, sellerId);
+                const cf = targetSeller.customFields ?? {};
+                const previousStatus =
+                    cf.status ?? SellerStatus.PENDING_CONTACT_VERIFICATION;
+
+                if (previousStatus === SellerStatus.REJECTED) {
+                    throw new UserInputError(
+                        'Rejected sellers cannot transition directly to SUSPENDED.',
+                    );
+                }
+
+                const channelIds = await this.findNonDefaultSellerChannelIds(txCtx, sellerId);
+                const detachedRoles = await this.detachSellerChannelRolesAndSessions(
+                    txCtx,
+                    channelIds,
+                );
+
+                const updatedCustomFields = {
+                    ...cf,
+                    status: SellerStatus.SUSPENDED,
+                    statusReason: trimmedReason,
+                };
+                await this.connection.getRepository(txCtx, Seller).update(
+                    { id: targetSeller.id },
+                    { customFields: updatedCustomFields },
+                );
+                targetSeller.customFields = updatedCustomFields;
+
+                const actorAdmin = await this.administratorService.resolveActorAdministrator(txCtx);
+                await this.connection.getRepository(txCtx, SellerLifecycleAudit).save(
+                    new SellerLifecycleAudit({
+                        sellerId: targetSeller.id,
+                        channelId: cf.primaryChannelId ?? null,
+                        actorAdministratorId: actorAdmin?.id ?? null,
+                        actorType: 'PORTAL_ADMIN',
+                        previousStatus,
+                        newStatus: SellerStatus.SUSPENDED,
+                        reason: trimmedReason,
+                        metadata: {
+                            detachedRoles,
+                            revokedUserCount: detachedRoles.length,
+                        },
+                    }),
+                );
+
+                return {
+                    view: this.readinessPolicy.evaluate(targetSeller),
+                    seller: targetSeller,
+                    revokedSessions: detachedRoles.length,
+                };
+            },
+        );
+
+        const contactEmail = seller.customFields?.contactEmail?.trim();
+        if (contactEmail) {
+            this.eventBus.publish(
+                new SellerSuspendedEvent(ctx, {
+                    eventId: crypto.randomUUID(),
+                    occurredAt: new Date().toISOString(),
+                    sellerId: seller.id,
+                    recipientEmail: contactEmail,
+                    sellerName: seller.name,
+                    channelId: seller.customFields?.primaryChannelId ?? null,
+                    reason: trimmedReason,
+                    revokedSessions,
+                }),
+            );
+        }
+
+        return view;
     }
 
     async reactivateSeller(
@@ -386,9 +457,333 @@ export class SellerVerificationService {
         sellerId: ID,
         reason?: string | null,
     ): Promise<SellerReadinessView> {
-        return this.transitionSellerByPortalAdmin(ctx, sellerId, SellerStatus.ACTIVE, reason, {
-            requireContactsVerified: true,
+        const { view, seller, restoredRoleCount } = await this.connection.withTransaction(
+            ctx,
+            async txCtx => {
+                const targetSeller = await this.findSellerByIdOrThrow(txCtx, sellerId);
+                const cf = targetSeller.customFields ?? {};
+                const previousStatus =
+                    cf.status ?? SellerStatus.PENDING_CONTACT_VERIFICATION;
+                const requirePhone = this.options.requirePhoneVerification;
+
+                if (!cf.emailVerified || (requirePhone && !cf.phoneVerified)) {
+                    throw new UserInputError(
+                        requirePhone
+                            ? 'Seller cannot be activated until both contact email and phone are verified.'
+                            : 'Seller cannot be activated until contact email is verified.',
+                    );
+                }
+
+                const restoredCount = await this.restoreDetachedRolesFromAudit(txCtx, sellerId);
+                const now = new Date();
+                const updatedCustomFields = {
+                    ...cf,
+                    status: SellerStatus.ACTIVE,
+                    approvedAt: cf.approvedAt ?? now,
+                    statusReason: reason?.trim() || null,
+                };
+
+                await this.connection.getRepository(txCtx, Seller).update(
+                    { id: targetSeller.id },
+                    { customFields: updatedCustomFields },
+                );
+                targetSeller.customFields = updatedCustomFields;
+
+                const actorAdmin = await this.administratorService.resolveActorAdministrator(txCtx);
+                await this.connection.getRepository(txCtx, SellerLifecycleAudit).save(
+                    new SellerLifecycleAudit({
+                        sellerId: targetSeller.id,
+                        channelId: cf.primaryChannelId ?? null,
+                        actorAdministratorId: actorAdmin?.id ?? null,
+                        actorType: 'PORTAL_ADMIN',
+                        previousStatus,
+                        newStatus: SellerStatus.ACTIVE,
+                        reason: reason?.trim() || `Seller transitioned to ${SellerStatus.ACTIVE}`,
+                        metadata: {
+                            restoredRoleCount: restoredCount,
+                        },
+                    }),
+                );
+
+                return {
+                    view: this.readinessPolicy.evaluate(targetSeller),
+                    seller: targetSeller,
+                    restoredRoleCount: restoredCount,
+                };
+            },
+        );
+
+        const contactEmail = seller.customFields?.contactEmail?.trim();
+        if (contactEmail) {
+            this.eventBus.publish(
+                new SellerReactivatedEvent(ctx, {
+                    eventId: crypto.randomUUID(),
+                    occurredAt: new Date().toISOString(),
+                    sellerId: seller.id,
+                    recipientEmail: contactEmail,
+                    sellerName: seller.name,
+                    channelId: seller.customFields?.primaryChannelId ?? null,
+                    reason: reason?.trim() || undefined,
+                    restoredRoles: restoredRoleCount,
+                }),
+            );
+        }
+
+        return view;
+    }
+
+    async deleteSeller(
+        ctx: RequestContext,
+        sellerId: ID,
+        reason: string,
+        confirm: boolean,
+    ): Promise<DeleteSellerResult> {
+        if (!confirm) {
+            throw new UserInputError(
+                'Explicit confirmation (confirm: true) is required to delete a seller.',
+            );
+        }
+        const trimmedReason = reason.trim();
+        if (!trimmedReason) {
+            throw new UserInputError('A deletion reason is required.');
+        }
+
+        const outcome = await this.connection.withTransaction(ctx, async txCtx => {
+            const seller = await this.findSellerByIdOrThrow(txCtx, sellerId);
+            const defaultChannel = await this.channelService.getDefaultChannel(txCtx);
+            const sellerChannels = await this.connection.getRepository(txCtx, Channel).find({
+                where: { sellerId: seller.id },
+            });
+
+            if (sellerChannels.some(ch => String(ch.id) === String(defaultChannel.id))) {
+                throw new ForbiddenError();
+            }
+
+            const channelIds = sellerChannels.map(ch => ch.id);
+            const previousStatus =
+                seller.customFields?.status ?? SellerStatus.PENDING_CONTACT_VERIFICATION;
+
+            const deletedRoleIds: ID[] = [];
+            const deletedAdministratorIds: ID[] = [];
+            const deletedShippingMethodIds: ID[] = [];
+            const deletedStockLocationIds: ID[] = [];
+
+            if (channelIds.length > 0) {
+                const roles = await this.findRolesScopedOnlyToChannels(txCtx, channelIds);
+                const roleIdSet = new Set(roles.map(r => String(r.id)));
+
+                // Revoke sessions and soft-delete administrators belonging solely to these channel roles.
+                const affectedUsers = await this.findUsersWithRoleIds(txCtx, Array.from(roleIdSet));
+                for (const user of affectedUsers) {
+                    if (this.sessionService) {
+                        await this.sessionService.deleteSessionsByUser(txCtx, user);
+                    }
+                    const remainingRoles = (user.roles ?? []).filter(
+                        r => !roleIdSet.has(String(r.id)),
+                    );
+                    user.roles = remainingRoles;
+                    await this.connection.getRepository(txCtx, User).save(user);
+
+                    if (remainingRoles.length === 0) {
+                        const admin = await this.connection
+                            .getRepository(txCtx, Administrator)
+                            .findOne({ where: { user: { id: user.id } as any } });
+                        if (admin) {
+                            await this.administratorService.softDelete(txCtx, admin.id);
+                            deletedAdministratorIds.push(admin.id);
+                        }
+                    }
+                }
+
+                for (const role of roles) {
+                    if (this.roleService) {
+                        await this.roleService.delete(txCtx, role.id);
+                    } else {
+                        await this.connection.getRepository(txCtx, Role).delete({ id: role.id });
+                    }
+                    deletedRoleIds.push(role.id);
+                }
+
+                // Soft-delete ShippingMethods belonging exclusively to the seller's Channel(s)
+                if (this.shippingMethodService) {
+                    const methods = await this.connection
+                        .getRepository(txCtx, ShippingMethod)
+                        .createQueryBuilder('sm')
+                        .leftJoinAndSelect('sm.channels', 'channel')
+                        .where('sm.deletedAt IS NULL')
+                        .getMany();
+                    const channelIdSet = new Set(channelIds.map(String));
+                    const sellerMethods = methods.filter(sm => {
+                        const smChannelIds = (sm.channels ?? []).map(c => String(c.id));
+                        return (
+                            smChannelIds.some(id => channelIdSet.has(id)) &&
+                            smChannelIds.every(
+                                id => channelIdSet.has(id) || id === String(defaultChannel.id),
+                            )
+                        );
+                    });
+                    for (const sm of sellerMethods) {
+                        await this.shippingMethodService.softDelete(txCtx, sm.id);
+                        deletedShippingMethodIds.push(sm.id);
+                    }
+                }
+
+                // Remove StockLocations from channel & delete if unused elsewhere
+                if (this.stockLocationService) {
+                    const locations = await this.connection
+                        .getRepository(txCtx, StockLocation)
+                        .createQueryBuilder('sl')
+                        .leftJoinAndSelect('sl.channels', 'channel')
+                        .getMany();
+                    const channelIdSet = new Set(channelIds.map(String));
+                    for (const loc of locations) {
+                        const locChannelIds = (loc.channels ?? []).map(c => String(c.id));
+                        const matching = locChannelIds.filter(id => channelIdSet.has(id));
+                        if (!matching.length) {
+                            continue;
+                        }
+                        for (const chId of matching) {
+                            await this.stockLocationService.removeStockLocationsFromChannel(txCtx, {
+                                channelId: chId,
+                                stockLocationIds: [loc.id],
+                            });
+                        }
+                        if (locChannelIds.every(id => channelIdSet.has(id))) {
+                            try {
+                                const delRes = await this.stockLocationService.delete(txCtx, {
+                                    id: loc.id,
+                                });
+                                if (String(delRes.result) === 'DELETED') {
+                                    deletedStockLocationIds.push(loc.id);
+                                }
+                            } catch (err) {
+                                Logger.warn(
+                                    `Could not delete StockLocation ${String(loc.id)}: ${err instanceof Error ? err.message : String(err)}`,
+                                    loggerCtx,
+                                );
+                            }
+                        }
+                    }
+                }
+
+                // Release active SellerApplication links
+                await this.connection
+                    .getRepository(txCtx, SellerApplication)
+                    .update(
+                        { provisionedChannelId: In(channelIds) },
+                        {
+                            status: SellerApplicationStatus.REJECTED,
+                            provisionedChannelId: null,
+                            rejectionReason: `Seller deleted: ${trimmedReason.slice(0, 200)}`,
+                            rejectedAt: new Date(),
+                        },
+                    );
+
+                for (const chId of channelIds) {
+                    const chDelete = await this.channelService.delete(txCtx, chId);
+                    if (String(chDelete.result) !== 'DELETED') {
+                        throw new UserInputError(
+                            chDelete.message ||
+                                `Channel ${String(chId)} cannot be deleted because it still has dependent records.`,
+                        );
+                    }
+                }
+            }
+
+            if (this.sellerService) {
+                const sellerDel = await this.sellerService.delete(txCtx, seller.id);
+                if (String(sellerDel.result) !== 'DELETED') {
+                    throw new UserInputError(
+                        sellerDel.message ||
+                            'Seller has dependent records and cannot be permanently deleted; suspend instead.',
+                    );
+                }
+            } else {
+                await this.connection.getRepository(txCtx, Seller).delete({ id: seller.id });
+            }
+
+            const actorAdmin = await this.administratorService.resolveActorAdministrator(txCtx);
+            await this.connection.getRepository(txCtx, SellerLifecycleAudit).save(
+                new SellerLifecycleAudit({
+                    sellerId: seller.id,
+                    channelId: seller.customFields?.primaryChannelId ?? null,
+                    actorAdministratorId: actorAdmin?.id ?? null,
+                    actorType: 'PORTAL_ADMIN',
+                    previousStatus,
+                    newStatus: SellerStatus.REJECTED,
+                    reason: `Seller deleted: ${trimmedReason}`,
+                    metadata: {
+                        deleted: true,
+                        sellerName: seller.name,
+                        deletedChannelIds: channelIds.map(String),
+                        deletedRoleIds: deletedRoleIds.map(String),
+                        deletedAdministratorIds: deletedAdministratorIds.map(String),
+                        deletedShippingMethodIds: deletedShippingMethodIds.map(String),
+                        deletedStockLocationIds: deletedStockLocationIds.map(String),
+                    },
+                }),
+            );
+
+            return {
+                deleted: true,
+                sellerId: seller.id,
+                sellerName: seller.name,
+                deletedChannelIds: channelIds,
+                deletedRoleIds,
+                deletedAdministratorIds,
+            };
         });
+
+        this.eventBus.publish(
+            new SellerDeletedEvent(ctx, {
+                eventId: crypto.randomUUID(),
+                occurredAt: new Date().toISOString(),
+                sellerId: outcome.sellerId,
+                sellerName: outcome.sellerName,
+                deletedChannelIds: outcome.deletedChannelIds,
+                reason: trimmedReason,
+            }),
+        );
+
+        return {
+            deleted: outcome.deleted,
+            sellerId: outcome.sellerId,
+            deletedChannelIds: outcome.deletedChannelIds,
+            deletedRoleIds: outcome.deletedRoleIds,
+            deletedAdministratorIds: outcome.deletedAdministratorIds,
+        };
+    }
+
+    /**
+     * Reconcile ADR-001 §1 single-channel-per-seller invariant across all Channels.
+     */
+    async reconcileSingleChannelPerSeller(
+        ctx: RequestContext,
+    ): Promise<ChannelOwnershipViolation[]> {
+        const defaultChannel = await this.channelService.getDefaultChannel(ctx);
+        const channels = await this.connection.getRepository(ctx, Channel).find({
+            relations: { seller: true },
+        });
+        const bySeller = new Map<
+            string,
+            { sellerId: ID; sellerName: string; channelIds: ID[] }
+        >();
+
+        for (const ch of channels) {
+            if (String(ch.id) === String(defaultChannel.id) || !ch.sellerId) {
+                continue;
+            }
+            const key = String(ch.sellerId);
+            const entry = bySeller.get(key) ?? {
+                sellerId: ch.sellerId,
+                sellerName: ch.seller?.name ?? `Seller ${key}`,
+                channelIds: [],
+            };
+            entry.channelIds.push(ch.id);
+            bySeller.set(key, entry);
+        }
+
+        return Array.from(bySeller.values()).filter(item => item.channelIds.length > 1);
     }
 
     async expireStaleVerificationTokens(olderThan = new Date()): Promise<number> {
@@ -586,6 +981,150 @@ export class SellerVerificationService {
         }
 
         return seller;
+    }
+
+    private async findNonDefaultSellerChannelIds(
+        ctx: RequestContext,
+        sellerId: ID,
+    ): Promise<ID[]> {
+        const defaultChannel = await this.channelService.getDefaultChannel(ctx);
+        const channels = await this.connection.getRepository(ctx, Channel).find({
+            where: { sellerId },
+        });
+        return channels
+            .filter(ch => String(ch.id) !== String(defaultChannel.id))
+            .map(ch => ch.id);
+    }
+
+    private async findRolesScopedOnlyToChannels(
+        ctx: RequestContext,
+        channelIds: ID[],
+    ): Promise<Role[]> {
+        if (!channelIds.length) {
+            return [];
+        }
+        const channelIdSet = new Set(channelIds.map(String));
+        const allRoles = await this.connection.getRepository(ctx, Role).find({
+            relations: { channels: true },
+        });
+        return allRoles.filter(role => {
+            if (
+                role.code === '__super_admin_role__' ||
+                role.code === '__customer_role__'
+            ) {
+                return false;
+            }
+            const roleChannelIds = (role.channels ?? []).map(c => String(c.id));
+            return (
+                roleChannelIds.length > 0 &&
+                roleChannelIds.every(id => channelIdSet.has(id))
+            );
+        });
+    }
+
+    private async findUsersWithRoleIds(
+        ctx: RequestContext,
+        roleIds: string[],
+    ): Promise<User[]> {
+        if (!roleIds.length) {
+            return [];
+        }
+        return this.connection
+            .getRepository(ctx, User)
+            .createQueryBuilder('user')
+            .innerJoin('user.roles', 'matchedRole', 'matchedRole.id IN (:...roleIds)', {
+                roleIds,
+            })
+            .leftJoinAndSelect('user.roles', 'role')
+            .getMany();
+    }
+
+    private async detachSellerChannelRolesAndSessions(
+        ctx: RequestContext,
+        channelIds: ID[],
+    ): Promise<DetachedRoleSnapshot[]> {
+        if (!channelIds.length) {
+            return [];
+        }
+        const scopedRoles = await this.findRolesScopedOnlyToChannels(ctx, channelIds);
+        if (!scopedRoles.length) {
+            return [];
+        }
+        const scopedRoleIds = new Set(scopedRoles.map(r => String(r.id)));
+        const affectedUsers = await this.findUsersWithRoleIds(
+            ctx,
+            Array.from(scopedRoleIds),
+        );
+        const snapshots: DetachedRoleSnapshot[] = [];
+
+        for (const user of affectedUsers) {
+            if (this.sessionService) {
+                await this.sessionService.deleteSessionsByUser(ctx, user);
+            }
+            const removedIds: string[] = [];
+            const keptRoles: Role[] = [];
+            for (const role of user.roles ?? []) {
+                if (scopedRoleIds.has(String(role.id))) {
+                    removedIds.push(String(role.id));
+                } else {
+                    keptRoles.push(role);
+                }
+            }
+            if (removedIds.length > 0) {
+                user.roles = keptRoles;
+                await this.connection.getRepository(ctx, User).save(user);
+                snapshots.push({ userId: String(user.id), roleIds: removedIds });
+            }
+        }
+
+        return snapshots;
+    }
+
+    private async restoreDetachedRolesFromAudit(
+        ctx: RequestContext,
+        sellerId: ID,
+    ): Promise<number> {
+        const latestSuspend = await this.connection
+            .getRepository(ctx, SellerLifecycleAudit)
+            .findOne({
+                where: { sellerId, newStatus: SellerStatus.SUSPENDED },
+                order: { createdAt: 'DESC' },
+            });
+        const rawSnapshots = latestSuspend?.metadata?.detachedRoles as
+            | DetachedRoleSnapshot[]
+            | undefined;
+        if (!Array.isArray(rawSnapshots) || !rawSnapshots.length) {
+            return 0;
+        }
+
+        let restoredTotal = 0;
+        const userRepo = this.connection.getRepository(ctx, User);
+        const roleRepo = this.connection.getRepository(ctx, Role);
+
+        for (const snap of rawSnapshots) {
+            const user = await userRepo.findOne({
+                where: { id: snap.userId as any },
+                relations: { roles: true },
+            });
+            if (!user) {
+                continue;
+            }
+            const existingRoleIds = new Set((user.roles ?? []).map(r => String(r.id)));
+            const missingIds = snap.roleIds.filter(id => !existingRoleIds.has(String(id)));
+            if (!missingIds.length) {
+                continue;
+            }
+            const rolesToAdd = await roleRepo.find({
+                where: { id: In(missingIds as any[]) },
+            });
+            if (rolesToAdd.length) {
+                user.roles = [...(user.roles ?? []), ...rolesToAdd];
+                await userRepo.save(user);
+                restoredTotal += rolesToAdd.length;
+            }
+        }
+
+        return restoredTotal;
     }
 
     private async findSellerByIdOrThrow(ctx: RequestContext, sellerId: ID): Promise<Seller> {

@@ -19,6 +19,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 
 import {
     APPROVE_SELLER_MUTATION,
+    DELETE_SELLER_MUTATION,
     INITIATE_EMAIL_VERIFICATION_MUTATION,
     INITIATE_PHONE_OTP_MUTATION,
     MY_SELLER_READINESS_QUERY,
@@ -42,9 +43,12 @@ interface ReadinessView {
     canPublishListings: boolean;
     canAcceptPrepaidPayments: boolean;
     canAcceptPostpaidEnquiries: boolean;
+    canListPhysicalGoods: boolean;
     canUseBbb: boolean;
     approvedAt?: string | null;
     statusReason?: string | null;
+    shipFromPostalCode?: string | null;
+    shippingConfiguredAt?: string | null;
 }
 
 interface QueueItem {
@@ -75,6 +79,7 @@ function statusVariant(status: string): 'default' | 'success' | 'warning' | 'des
 export function SellerVerificationPage() {
     const { hasPermissions } = usePermissions();
     const isPortalAdmin = hasPermissions(['ManageSellerVerification']);
+    const canDeleteSeller = hasPermissions(['DeleteMarketplaceSeller']);
 
     const [queue, setQueue] = useState<QueueItem[]>([]);
     const [myReadiness, setMyReadiness] = useState<ReadinessView | null>(null);
@@ -82,6 +87,7 @@ export function SellerVerificationPage() {
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     const [notice, setNotice] = useState<string | null>(null);
     const [reasonInput, setReasonInput] = useState<Record<string, string>>({});
+    const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
     const [otpCode, setOtpCode] = useState('');
     const [phoneOverride, setPhoneOverride] = useState('');
 
@@ -115,7 +121,7 @@ export function SellerVerificationPage() {
 
     const handleQueueAction = async (
         sellerId: string,
-        action: 'approve' | 'reject' | 'suspend' | 'reactivate',
+        action: 'approve' | 'reject' | 'suspend' | 'reactivate' | 'delete',
     ) => {
         setErrorMessage(null);
         setNotice(null);
@@ -135,7 +141,19 @@ export function SellerVerificationPage() {
                     sellerId,
                     reason: reason || 'Suspended by portal operations',
                 });
-                setNotice('Seller suspended.');
+                setNotice('Seller suspended and sessions revoked.');
+            } else if (action === 'delete') {
+                if (!reason) {
+                    setErrorMessage('Enter an audit reason before deleting a seller.');
+                    return;
+                }
+                await api.mutate(DELETE_SELLER_MUTATION, {
+                    sellerId,
+                    reason,
+                    confirm: true,
+                });
+                setPendingDeleteId(null);
+                setNotice('Seller permanently deleted and Channel resources cleaned up.');
             } else {
                 await api.mutate(REACTIVATE_SELLER_MUTATION, {
                     sellerId,
@@ -248,11 +266,14 @@ export function SellerVerificationPage() {
                                                 <Badge variant={item.readiness.livePaymentsEnabled ? 'success' : 'outline'}>
                                                     Live Payments {item.readiness.livePaymentsEnabled ? 'Enabled' : 'Disabled'}
                                                 </Badge>
+                                                <Badge variant={item.readiness.canListPhysicalGoods ? 'success' : 'outline'}>
+                                                    Physical Goods {item.readiness.canListPhysicalGoods ? 'Ready' : 'Not Configured'}
+                                                </Badge>
                                             </div>
 
                                             <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                                                 <Input
-                                                    placeholder="Audit reason / review notes"
+                                                    placeholder="Audit reason / review notes (required for Delete)"
                                                     value={reasonInput[item.sellerId] ?? ''}
                                                     onChange={e =>
                                                         setReasonInput(prev => ({
@@ -302,6 +323,40 @@ export function SellerVerificationPage() {
                                                                 Reject
                                                             </Button>
                                                         )}
+                                                    {canDeleteSeller &&
+                                                        (pendingDeleteId === item.sellerId ? (
+                                                            <>
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="destructive"
+                                                                    onClick={() =>
+                                                                        void handleQueueAction(
+                                                                            item.sellerId,
+                                                                            'delete',
+                                                                        )
+                                                                    }
+                                                                >
+                                                                    Confirm Delete
+                                                                </Button>
+                                                                <Button
+                                                                    size="sm"
+                                                                    variant="outline"
+                                                                    onClick={() => setPendingDeleteId(null)}
+                                                                >
+                                                                    Cancel
+                                                                </Button>
+                                                            </>
+                                                        ) : (
+                                                            <Button
+                                                                size="sm"
+                                                                variant="outline"
+                                                                onClick={() =>
+                                                                    setPendingDeleteId(item.sellerId)
+                                                                }
+                                                            >
+                                                                Delete Seller
+                                                            </Button>
+                                                        ))}
                                                 </div>
                                             </div>
                                         </CardContent>
@@ -334,6 +389,9 @@ export function SellerVerificationPage() {
                                         </Badge>
                                         <Badge variant={myReadiness.canAcceptPrepaidPayments ? 'success' : 'outline'}>
                                             Prepaid Checkout: {myReadiness.canAcceptPrepaidPayments ? 'Ready' : 'Not Ready'}
+                                        </Badge>
+                                        <Badge variant={myReadiness.canListPhysicalGoods ? 'success' : 'outline'}>
+                                            Physical Goods: {myReadiness.canListPhysicalGoods ? 'Ready' : 'Shipping Not Configured'}
                                         </Badge>
                                     </div>
 

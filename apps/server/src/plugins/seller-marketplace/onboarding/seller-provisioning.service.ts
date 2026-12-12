@@ -1,11 +1,13 @@
-import { Inject, Injectable } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import {
     Administrator,
     AdministratorService,
     Channel,
     ChannelService,
+    CollectionService,
     ConfigService,
     EventBus,
+    FacetService,
     ForbiddenError,
     ID,
     InternalServerError,
@@ -27,12 +29,16 @@ import {
     Zone,
 } from '@vendure/core';
 import crypto from 'crypto';
+import { Like } from 'typeorm';
 
+import { SellerCategoryService } from '../catalogue/seller-category.service';
 import {
+    SellerApplicationStatus,
     SellerStatus,
     VerificationTokenPurpose,
 } from '../catalogue/service-classification';
 import { SELLER_MARKETPLACE_PLUGIN_OPTIONS } from '../constants';
+import { SellerApplication } from '../entities/seller-application.entity';
 import { SellerLifecycleAudit } from '../entities/seller-lifecycle-audit.entity';
 import {
     manageSellerDigitalDownloadsPermission,
@@ -46,8 +52,6 @@ import { ResolvedSellerMarketplacePluginOptions } from '../seller-marketplace.op
 import { ContactTokenService } from './contact-token.service';
 import { SellerRegistrationEvent, SellerProvisionedEvent } from '../../../contracts/events/seller-events';
 import { encryptVerificationToken } from '../../../email/configuration/email.token-encryption';
-import { SellerApplication } from '../entities/seller-application.entity';
-import { SellerApplicationStatus } from '../catalogue/service-classification';
 
 const loggerCtx = 'SellerProvisioningService';
 
@@ -72,9 +76,6 @@ export interface ProvisionedSellerResult {
 const SELLER_OWNER_BASE_PERMISSIONS: string[] = [
     Permission.Authenticated,
     Permission.ReadCatalog,
-    Permission.CreateCatalog,
-    Permission.UpdateCatalog,
-    Permission.DeleteCatalog,
     Permission.ReadProduct,
     Permission.CreateProduct,
     Permission.UpdateProduct,
@@ -84,12 +85,7 @@ const SELLER_OWNER_BASE_PERMISSIONS: string[] = [
     Permission.UpdateAsset,
     Permission.DeleteAsset,
     Permission.ReadCollection,
-    Permission.CreateCollection,
-    Permission.UpdateCollection,
-    Permission.DeleteCollection,
     Permission.ReadFacet,
-    Permission.CreateFacet,
-    Permission.UpdateFacet,
     Permission.ReadOrder,
     Permission.UpdateOrder,
     Permission.ReadShippingMethod,
@@ -108,6 +104,15 @@ const SELLER_OWNER_BASE_PERMISSIONS: string[] = [
 
 const PORTAL_ONLY_PERMISSIONS = new Set<string>([
     Permission.SuperAdmin,
+    Permission.CreateCatalog,
+    Permission.UpdateCatalog,
+    Permission.DeleteCatalog,
+    Permission.CreateCollection,
+    Permission.UpdateCollection,
+    Permission.DeleteCollection,
+    Permission.CreateFacet,
+    Permission.UpdateFacet,
+    Permission.DeleteFacet,
     Permission.CreateChannel,
     Permission.UpdateChannel,
     Permission.DeleteChannel,
@@ -137,6 +142,9 @@ export class SellerProvisioningService {
         private readonly eventBus: EventBus,
         @Inject(SELLER_MARKETPLACE_PLUGIN_OPTIONS)
         private readonly options: ResolvedSellerMarketplacePluginOptions,
+        @Optional() private readonly facetService?: FacetService,
+        @Optional() private readonly collectionService?: CollectionService,
+        @Optional() private readonly categoryService?: SellerCategoryService,
     ) {}
 
     async registerSeller(
@@ -341,7 +349,7 @@ export class SellerProvisioningService {
                     recipientEmail: emailAddress,
                     sellerName: businessName,
                     channelId: provisioned.channel.id,
-                    verificationUrl: `${process.env.STOREFRONT_URL ?? 'http://localhost:3001'}/verify-email`,
+                    verificationUrl: `${this.options.storefrontUrl}/verify-email`,
                     encryptedVerificationToken: encryptedToken,
                     expiresAt: emailExpiresAt,
                 }),
@@ -400,6 +408,9 @@ export class SellerProvisioningService {
                 const channelToken = `${uniqueChannelCode}-${crypto.randomBytes(4).toString('hex')}`;
 
                 // 1. Seller — ACTIVE immediately (email verified, phone optional per ADR-008)
+                const categoryCodes = application.categoryCodes?.length
+                    ? application.categoryCodes
+                    : null;
                 const seller = await this.sellerService.create(txCtx, {
                     name: businessName,
                     customFields: {
@@ -414,6 +425,7 @@ export class SellerProvisioningService {
                         approvedAt: provisionedAt,
                         statusReason: 'Auto-provisioned after email verification',
                         publicHeadline: null,
+                        categoryCodes,
                     },
                 });
 
@@ -440,8 +452,30 @@ export class SellerProvisioningService {
 
                 await this.connection.getRepository(txCtx, Seller).update(
                     { id: seller.id },
-                    { customFields: { ...(seller.customFields ?? {}), primaryChannelId: Number(channel.id) } },
+                    {
+                        customFields: {
+                            ...(seller.customFields ?? {}),
+                            primaryChannelId: Number(channel.id),
+                            categoryCodes,
+                        },
+                    },
                 );
+
+                let categorySyncResult: {
+                    assignedFacetIds: string[];
+                    assignedCollectionIds: string[];
+                } = { assignedFacetIds: [], assignedCollectionIds: [] };
+                if (categoryCodes?.length && this.categoryService) {
+                    const { categories } = await this.categoryService.validateCategoryCodes(
+                        txCtx,
+                        categoryCodes,
+                    );
+                    categorySyncResult = await this.categoryService.syncChannelForCategories(
+                        txCtx,
+                        channel.id,
+                        categories,
+                    );
+                }
 
                 // 3. Role
                 const validPermissions = this.resolveSellerOwnerPermissions();
@@ -462,9 +496,9 @@ export class SellerProvisioningService {
                     roleIds: [role.id],
                 });
 
-                // 4b. ShippingMethod — required for order fulfillment flows (ADR-008 §5, DEC-021)
+                // 4b. ShippingMethod — required for order fulfillment flows (ADR-008 §5, ADR-013 §3)
                 const shippingMethod = await this.provisionSellerShippingMethod(
-                    txCtx, channel.id, businessName,
+                    txCtx, channel.id, businessName, defaultChannel.id,
                 );
 
                 // 4c. StockLocation — required for stock/availability queries (ADR-008 §5, DEC-021)
@@ -484,6 +518,9 @@ export class SellerProvisioningService {
                             channelCode: channel.code,
                             applicationId: String(application.id),
                             shippingMethodId: String(shippingMethod.id),
+                            categoryCodes,
+                            assignedFacetIds: categorySyncResult.assignedFacetIds,
+                            assignedCollectionIds: categorySyncResult.assignedCollectionIds,
                         },
                     }),
                 );
@@ -562,32 +599,70 @@ export class SellerProvisioningService {
     }
 
     /**
-     * Create a default ShippingMethod for the seller's Channel and assign it to that Channel.
-     *
-     * Uses the built-in `default-shipping-eligibility-checker` and
-     * `default-shipping-calculator` so the method is immediately usable for
-     * any order placed in the seller's channel.
-     *
-     * The `mixed-goods-services` fulfillment handler is used if registered;
-     * falls back to `manual-fulfillment` (Vendure built-in) otherwise.
+     * Reconcile existing `seller-owner-*` roles to the narrowed permission set (ADR-012 §6).
+     */
+    async reconcileSellerOwnerRoles(ctx: RequestContext): Promise<{
+        scannedRoles: number;
+        updatedRoles: number;
+        updatedRoleCodes: string[];
+    }> {
+        const expectedPermissions = this.resolveSellerOwnerPermissions();
+        const expectedSorted = [...expectedPermissions].sort();
+
+        const roles = await this.connection.getRepository(ctx, Role).find({
+            where: { code: Like('seller-owner-%') },
+        });
+
+        const updatedRoleCodes: string[] = [];
+        for (const role of roles) {
+            const currentSorted = [...(role.permissions ?? [])].map(String).sort();
+            const isIdentical =
+                currentSorted.length === expectedSorted.length &&
+                currentSorted.every((p, idx) => p === expectedSorted[idx]);
+            if (isIdentical) {
+                continue;
+            }
+            await this.roleService.update(ctx, {
+                id: role.id,
+                permissions: expectedPermissions as Permission[],
+            });
+            updatedRoleCodes.push(role.code);
+        }
+
+        return {
+            scannedRoles: roles.length,
+            updatedRoles: updatedRoleCodes.length,
+            updatedRoleCodes,
+        };
+    }
+
+    /**
+     * Create a default ShippingMethod for the seller's Channel and assign it to both
+     * the seller Channel and the Default Channel (ADR-013 §3) using `seller-scoped-shipping-eligibility`.
      */
     private async provisionSellerShippingMethod(
         ctx: RequestContext,
         channelId: ID,
         businessName: string,
+        defaultChannelId?: ID,
     ) {
-        // Resolve the fulfillment handler code — prefer the project's unified handler.
         const availableHandlers = this.shippingMethodService.getFulfillmentHandlers(ctx);
-        const preferredCode = 'mixed-goods-services';
-        const handlerCode = availableHandlers.some(h => h.code === preferredCode)
-            ? preferredCode
-            : 'manual-fulfillment';
+        const handlerCode = availableHandlers.some(h => h.code === 'manual-fulfillment')
+            ? 'manual-fulfillment'
+            : availableHandlers[0]?.code ?? 'manual-fulfillment';
+
+        const checkers = this.shippingMethodService.getShippingEligibilityCheckers?.(ctx) ?? [];
+        const checkerCode = checkers.some(
+            c => c.code === 'seller-scoped-shipping-eligibility',
+        )
+            ? 'seller-scoped-shipping-eligibility'
+            : 'default-shipping-eligibility-checker';
 
         const shippingMethod = await this.shippingMethodService.create(ctx, {
             code: `${businessName.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40)}-standard-shipping`,
             fulfillmentHandler: handlerCode,
             checker: {
-                code: 'default-shipping-eligibility-checker',
+                code: checkerCode,
                 arguments: [{ name: 'orderMinimum', value: '0' }],
             },
             calculator: {
@@ -608,14 +683,20 @@ export class SellerProvisioningService {
             ],
         });
 
-        // Assign to the seller's Channel so it appears in that channel only.
         await this.shippingMethodService.assignShippingMethodsToChannel(ctx, {
             channelId,
             shippingMethodIds: [shippingMethod.id],
         });
 
+        if (defaultChannelId && String(defaultChannelId) !== String(channelId)) {
+            await this.shippingMethodService.assignShippingMethodsToChannel(ctx, {
+                channelId: defaultChannelId,
+                shippingMethodIds: [shippingMethod.id],
+            });
+        }
+
         Logger.verbose(
-            `ShippingMethod ${String(shippingMethod.id)} created and assigned to channel ${String(channelId)}`,
+            `ShippingMethod ${String(shippingMethod.id)} created with ${checkerCode} and assigned to seller channel ${String(channelId)}`,
             loggerCtx,
         );
 

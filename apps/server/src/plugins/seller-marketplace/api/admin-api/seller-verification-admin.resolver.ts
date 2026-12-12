@@ -54,7 +54,7 @@ export class SellerVerificationAdminResolver {
                 recipientEmail: result.contactEmail,
                 sellerName: result.sellerName,
                 channelId: result.channelId,
-                verificationUrl: `${process.env.STOREFRONT_URL ?? 'http://localhost:3001'}/verify-email`,
+                verificationUrl: `${this.options.storefrontUrl}/verify-email`,
                 encryptedVerificationToken: encryptedToken,
                 expiresAt: result.expiresAt,
             }),

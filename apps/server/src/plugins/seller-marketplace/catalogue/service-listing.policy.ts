@@ -19,6 +19,8 @@ export interface ValidateListingInput {
     postpaidNotice?: string | null;
     isDigitalDownload?: boolean;
     digitalAssetReference?: string | null;
+    trackInventory?: 'TRUE' | 'FALSE' | 'INHERIT' | boolean | null;
+    allowedClassifications?: ServiceClassification[] | null;
 }
 
 @Injectable()
@@ -34,10 +36,22 @@ export class ServiceListingPolicy {
             );
         }
 
+        if (
+            input.allowedClassifications?.length &&
+            !input.allowedClassifications.includes(input.serviceClassification)
+        ) {
+            throw new UserInputError(
+                `Seller categories do not permit ${input.serviceClassification} listings.`,
+            );
+        }
+
         if (input.serviceClassification === ServiceClassification.POSTPAID_SERVICE) {
-            if (input.deliveryMode === DeliveryMode.DIGITAL_DOWNLOAD) {
+            if (
+                input.deliveryMode === DeliveryMode.DIGITAL_DOWNLOAD ||
+                input.deliveryMode === DeliveryMode.SHIPPED
+            ) {
                 throw new UserInputError(
-                    'POSTPAID_SERVICE listings cannot use DIGITAL_DOWNLOAD delivery mode.',
+                    `POSTPAID_SERVICE listings cannot use ${input.deliveryMode} delivery mode.`,
                 );
             }
             if (
@@ -65,7 +79,46 @@ export class ServiceListingPolicy {
             );
         }
 
+        if (input.serviceClassification === ServiceClassification.PHYSICAL_GOODS) {
+            if (input.deliveryMode !== DeliveryMode.SHIPPED) {
+                throw new UserInputError(
+                    'PHYSICAL_GOODS listings must use SHIPPED delivery mode.',
+                );
+            }
+            if (input.pricingDisplayMode !== PricingDisplayMode.FIXED) {
+                throw new UserInputError(
+                    'PHYSICAL_GOODS listings must use FIXED pricing display mode.',
+                );
+            }
+            if (input.enabled && !readiness.canAcceptPrepaidPayments) {
+                throw new UserInputError(
+                    'Seller must complete payment integration readiness before publishing physical goods.',
+                );
+            }
+            if (input.enabled && !readiness.canListPhysicalGoods) {
+                throw new UserInputError(
+                    'Seller must configure ship-from postal code and shipping readiness before publishing physical goods.',
+                );
+            }
+            if (input.enabled && input.trackInventory !== undefined && input.trackInventory !== null) {
+                const trackingEnabled =
+                    input.trackInventory === true || String(input.trackInventory) === 'TRUE';
+                if (!trackingEnabled) {
+                    throw new UserInputError(
+                        'PHYSICAL_GOODS variants must enable inventory tracking (trackInventory = TRUE).',
+                    );
+                }
+            }
+
+            return { normalizedPostpaidNotice: null };
+        }
+
         // PREPAID_SERVICE
+        if (input.deliveryMode === DeliveryMode.SHIPPED) {
+            throw new UserInputError(
+                'PREPAID_SERVICE listings cannot use SHIPPED delivery mode; use PHYSICAL_GOODS instead.',
+            );
+        }
         if (input.pricingDisplayMode !== PricingDisplayMode.FIXED) {
             throw new UserInputError(
                 'PREPAID_SERVICE listings must use FIXED pricing display mode.',

@@ -41,6 +41,10 @@ export class SellerApplication extends VendureEntity {
     @Column({ type: 'varchar', length: 32, nullable: true })
     phone: string | null;
 
+    /** Optional seller category codes captured at onboarding (ADR-012). */
+    @Column({ type: 'simple-json', nullable: true })
+    categoryCodes: string[] | null;
+
     /** Legacy column; passwords are now collected at OTP verification time. */
     @Column({ type: 'varchar', length: 255, nullable: true })
     passwordHash: string | null;

@@ -1,6 +1,8 @@
+import { Optional } from '@nestjs/common';
 import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { Allow, Ctx, Permission, RequestContext } from '@vendure/core';
 
+import { SellerCategoryService } from '../../catalogue/seller-category.service';
 import {
     SellerApplicationService,
     StartApplicationInput,
@@ -17,6 +19,8 @@ import {
 export class SellerApplicationResolver {
     constructor(
         private readonly applicationService: SellerApplicationService,
+        @Optional()
+        private readonly categoryService?: SellerCategoryService,
     ) {}
 
     @Mutation()
@@ -29,6 +33,7 @@ export class SellerApplicationResolver {
             businessName: input.businessName,
             emailAddress: input.emailAddress,
             phone: input.phone,
+            categoryCodes: input.categoryCodes,
             captchaToken: input.captchaToken,
         });
     }
@@ -60,5 +65,14 @@ export class SellerApplicationResolver {
         @Args('publicToken') publicToken: string,
     ) {
         return this.applicationService.getStatus(ctx, publicToken);
+    }
+
+    @Query()
+    @Allow(Permission.Public)
+    async sellerCategories(@Ctx() ctx: RequestContext) {
+        if (!this.categoryService) {
+            return [];
+        }
+        return this.categoryService.listCategories(ctx, false);
     }
 }

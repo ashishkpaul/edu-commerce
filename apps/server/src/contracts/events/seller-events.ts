@@ -134,15 +134,56 @@ export class SellerRejectedEvent extends VendureEvent {
 }
 
 /**
- * Published when a seller enters PENDING_REVIEW status and requires
- * portal administrator review. Notifies portal administrators.
+ * Published when a portal administrator suspends a seller (ADR-009 §3).
+ * Triggers the suspension email to the seller's Administrator.
  */
-export class SellerReviewRequiredEvent extends VendureEvent {
+export class SellerSuspendedEvent extends VendureEvent {
     constructor(
         public readonly ctx: RequestContext,
         public readonly payload: SellerEmailEventPayload & {
-            readonly reviewedBy?: string | null;
+            readonly suspendedBy?: string | null;
+            readonly reason: string;
+            readonly revokedSessions?: number;
+        },
+    ) {
+        super();
+    }
+}
+
+/**
+ * Published when a portal administrator reactivates a suspended seller (ADR-009 §3).
+ * Triggers the reactivation email to the seller's Administrator.
+ */
+export class SellerReactivatedEvent extends VendureEvent {
+    constructor(
+        public readonly ctx: RequestContext,
+        public readonly payload: SellerEmailEventPayload & {
+            readonly reactivatedBy?: string | null;
             readonly reason?: string | null;
+            readonly restoredRoles?: number;
+        },
+    ) {
+        super();
+    }
+}
+
+/**
+ * Published when a portal superadmin permanently deletes a seller (ADR-009 §3).
+ * Audit/internal observability event only — no email is sent to the deleted seller.
+ */
+export class SellerDeletedEvent extends VendureEvent {
+    constructor(
+        public readonly ctx: RequestContext,
+        public readonly payload: {
+            readonly eventId: string;
+            readonly occurredAt: string;
+            readonly sellerId: ID;
+            readonly sellerName: string;
+            readonly channelId?: ID | null;
+            readonly channelCode?: string | null;
+            readonly deletedChannelIds?: ID[];
+            readonly deletedBy?: string | null;
+            readonly reason: string;
         },
     ) {
         super();

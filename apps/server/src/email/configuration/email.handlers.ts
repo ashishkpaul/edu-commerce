@@ -6,7 +6,8 @@ import { SellerApplicationOtpHandler } from '../handlers/marketplace/seller/sell
 import { SellerProvisionedHandler } from '../handlers/marketplace/seller/seller-provisioned.handler';
 import { SellerApprovedHandler } from '../handlers/marketplace/seller/seller-approved.handler';
 import { SellerRejectedHandler } from '../handlers/marketplace/seller/seller-rejected.handler';
-import { SellerReviewRequiredHandler } from '../handlers/marketplace/admin/seller-review-required.handler';
+import { SellerSuspendedHandler } from '../handlers/marketplace/seller/seller-suspended.handler';
+import { SellerReactivatedHandler } from '../handlers/marketplace/seller/seller-reactivated.handler';
 import { NewServiceEnquiryHandler } from '../handlers/marketplace/buyer/service-enquiry.handler';
 
 /**
@@ -28,7 +29,8 @@ export function createEmailHandlers() {
         SellerProvisionedHandler,
         SellerApprovedHandler,
         SellerRejectedHandler,
-        SellerReviewRequiredHandler,
+        SellerSuspendedHandler,
+        SellerReactivatedHandler,
         NewServiceEnquiryHandler,
     ];
 }

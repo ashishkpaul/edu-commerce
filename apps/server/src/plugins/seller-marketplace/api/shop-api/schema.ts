@@ -14,6 +14,7 @@ export const shopApiSchema = gql`
         PREPAID_SERVICE
         POSTPAID_SERVICE
         DIGITAL_DOWNLOAD
+        PHYSICAL_GOODS
     }
 
     enum MarketplaceDeliveryMode {
@@ -21,6 +22,7 @@ export const shopApiSchema = gql`
         DIGITAL_DOWNLOAD
         IN_PERSON
         ASYNC_SERVICE
+        SHIPPED
     }
 
     enum MarketplacePricingDisplayMode {
@@ -57,6 +59,7 @@ export const shopApiSchema = gql`
         canPublishListings: Boolean!
         canAcceptPrepaidPayments: Boolean!
         canAcceptPostpaidEnquiries: Boolean!
+        canListPhysicalGoods: Boolean!
         canUseBbb: Boolean!
         approvedAt: DateTime
     }
@@ -150,6 +153,7 @@ export const shopApiSchema = gql`
         myServiceEnquiries(skip: Int, take: Int): ServiceEnquiryList!
         inspectPostpaidCompletionToken(token: String!): PostpaidConfirmationPreview!
         sellerApplicationStatus(publicToken: String!): SellerApplicationResult
+        sellerCategories: [SellerCategory!]!
     }
 
     extend type Mutation {
@@ -198,10 +202,20 @@ export const shopApiSchema = gql`
         otpExpiresAt: DateTime
     }
 
+    type SellerCategory {
+        id: ID!
+        code: String!
+        name: String!
+        description: String
+        allowedClassifications: [MarketplaceServiceClassification!]
+        sortOrder: Int!
+    }
+
     input StartSellerApplicationInput {
         businessName: String!
         emailAddress: String!
         phone: String
+        categoryCodes: [String!]
         """Google reCAPTCHA v3 token (required). Verified server-side; never logged."""
         captchaToken: String!
     }

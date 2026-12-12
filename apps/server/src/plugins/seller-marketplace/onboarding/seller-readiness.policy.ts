@@ -40,6 +40,12 @@ export class SellerReadinessPolicy {
         const canAcceptPostpaidEnquiries = canPublishListings;
         const canAcceptPrepaidPayments =
             canPublishListings && (livePaymentsEnabled || testIntegrationVerified);
+        const shipFromPostalCode = cf.shipFromPostalCode?.trim() || null;
+        const shippingConfiguredAt = cf.shippingConfiguredAt ?? null;
+        const canListPhysicalGoods =
+            canAcceptPrepaidPayments &&
+            Boolean(shipFromPostalCode) &&
+            Boolean(shippingConfiguredAt);
         const canUseBbb = canPublishListings;
 
         return {
@@ -55,9 +61,12 @@ export class SellerReadinessPolicy {
             canPublishListings,
             canAcceptPrepaidPayments,
             canAcceptPostpaidEnquiries,
+            canListPhysicalGoods,
             canUseBbb,
             approvedAt: cf.approvedAt ?? null,
             statusReason: cf.statusReason ?? null,
+            shipFromPostalCode,
+            shippingConfiguredAt,
         };
     }
 
@@ -71,5 +80,9 @@ export class SellerReadinessPolicy {
 
     canAcceptPrepaidPayments(seller: Seller): boolean {
         return this.evaluate(seller).canAcceptPrepaidPayments;
+    }
+
+    canListPhysicalGoods(seller: Seller): boolean {
+        return this.evaluate(seller).canListPhysicalGoods;
     }
 }

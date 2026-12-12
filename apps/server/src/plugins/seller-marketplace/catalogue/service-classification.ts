@@ -31,6 +31,7 @@ export enum ServiceClassification {
     PREPAID_SERVICE = 'PREPAID_SERVICE',
     POSTPAID_SERVICE = 'POSTPAID_SERVICE',
     DIGITAL_DOWNLOAD = 'DIGITAL_DOWNLOAD',
+    PHYSICAL_GOODS = 'PHYSICAL_GOODS',
 }
 
 export enum DeliveryMode {
@@ -38,6 +39,7 @@ export enum DeliveryMode {
     DIGITAL_DOWNLOAD = 'DIGITAL_DOWNLOAD',
     IN_PERSON = 'IN_PERSON',
     ASYNC_SERVICE = 'ASYNC_SERVICE',
+    SHIPPED = 'SHIPPED',
 }
 
 export enum PricingDisplayMode {

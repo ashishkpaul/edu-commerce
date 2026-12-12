@@ -5,7 +5,6 @@ import {
     Injector,
     Order,
     OrderInterceptor,
-    OrderLine,
     ProductVariant,
     RequestContext,
     Seller,
@@ -19,6 +18,15 @@ import {
 } from '../catalogue/service-classification';
 import { SellerReadinessPolicy } from '../onboarding/seller-readiness.policy';
 
+/**
+ * Marketplace OrderInterceptor (ADR-013 §5):
+ * - Always rejects POSTPAID_SERVICE lines from online cart/checkout.
+ * - Enforces seller lifecycle, payment readiness, and shipping readiness (for PHYSICAL_GOODS).
+ * - On Seller Channels (`ctx.channelId !== defaultChannel.id`), strictly enforces
+ *   single-seller isolation (items must belong to the active Channel).
+ * - On the Default Channel (`ctx.channelId === defaultChannel.id`), permits
+ *   multi-seller aggregate carts for unified checkout + `MvOrderSellerStrategy` splitting.
+ */
 export class SingleSellerOrderInterceptor implements OrderInterceptor {
     private entityHydrator: EntityHydrator;
     private channelService: ChannelService;
@@ -36,6 +44,7 @@ export class SingleSellerOrderInterceptor implements OrderInterceptor {
         input: WillAddItemToOrderInput,
     ): Promise<void | string> {
         const defaultChannel = await this.channelService.getDefaultChannel(ctx);
+        const isDefaultChannelContext = String(ctx.channelId) === String(defaultChannel.id);
         const variant = input.productVariant;
 
         await this.entityHydrator.hydrate(ctx, variant, {
@@ -57,13 +66,16 @@ export class SingleSellerOrderInterceptor implements OrderInterceptor {
             return 'Seller account for this listing could not be verified.';
         }
 
-        const readinessError = this.validateSellerForPrepaidCheckout(incomingSeller);
+        const readinessError = this.validateSellerForPrepaidCheckout(
+            incomingSeller,
+            classification,
+        );
         if (readinessError) {
             return readinessError;
         }
 
         if (
-            String(ctx.channelId) !== String(defaultChannel.id) &&
+            !isDefaultChannelContext &&
             String(ctx.channelId) !== String(incomingSellerChannel.id)
         ) {
             return 'This item does not belong to the active seller Channel.';
@@ -81,18 +93,23 @@ export class SingleSellerOrderInterceptor implements OrderInterceptor {
             });
 
             for (const existingLine of order.lines) {
-                if (this.resolveClassification(existingLine.productVariant) === ServiceClassification.POSTPAID_SERVICE) {
+                if (
+                    this.resolveClassification(existingLine.productVariant) ===
+                    ServiceClassification.POSTPAID_SERVICE
+                ) {
                     return 'Order contains a postpaid service item and cannot proceed through checkout.';
                 }
-                const existingSellerChannel = this.resolveSellerChannel(
-                    existingLine.productVariant,
-                    defaultChannel.id,
-                );
-                if (
-                    existingSellerChannel &&
-                    String(existingSellerChannel.id) !== String(incomingSellerChannel.id)
-                ) {
-                    return 'Orders may only contain items from a single seller. Please complete or clear your current cart first.';
+                if (!isDefaultChannelContext) {
+                    const existingSellerChannel = this.resolveSellerChannel(
+                        existingLine.productVariant,
+                        defaultChannel.id,
+                    );
+                    if (
+                        existingSellerChannel &&
+                        String(existingSellerChannel.id) !== String(incomingSellerChannel.id)
+                    ) {
+                        return 'Orders in a seller storefront may only contain items from a single seller. Please complete or clear your current cart first.';
+                    }
                 }
             }
         }
@@ -107,6 +124,7 @@ export class SingleSellerOrderInterceptor implements OrderInterceptor {
             return;
         }
         const defaultChannel = await this.channelService.getDefaultChannel(ctx);
+        const isDefaultChannelContext = String(ctx.channelId) === String(defaultChannel.id);
 
         await this.entityHydrator.hydrate(ctx, input.orderLine, {
             relations: [
@@ -118,7 +136,8 @@ export class SingleSellerOrderInterceptor implements OrderInterceptor {
         });
 
         const variant = input.orderLine.productVariant;
-        if (this.resolveClassification(variant) === ServiceClassification.POSTPAID_SERVICE) {
+        const classification = this.resolveClassification(variant);
+        if (classification === ServiceClassification.POSTPAID_SERVICE) {
             return 'Postpaid services cannot remain in a prepaid Order.';
         }
 
@@ -127,12 +146,19 @@ export class SingleSellerOrderInterceptor implements OrderInterceptor {
             return 'Seller account for this listing could not be verified.';
         }
 
-        const readinessError = this.validateSellerForPrepaidCheckout(sellerChannel.seller);
+        if (!isDefaultChannelContext && String(ctx.channelId) !== String(sellerChannel.id)) {
+            return 'This item does not belong to the active seller Channel.';
+        }
+
+        const readinessError = this.validateSellerForPrepaidCheckout(
+            sellerChannel.seller,
+            classification,
+        );
         if (readinessError) {
             return readinessError;
         }
 
-        if (order.lines?.length) {
+        if (!isDefaultChannelContext && order.lines?.length) {
             await this.entityHydrator.hydrate(ctx, order, {
                 relations: [
                     'lines',
@@ -143,9 +169,12 @@ export class SingleSellerOrderInterceptor implements OrderInterceptor {
             });
 
             for (const line of order.lines) {
-                const otherChannel = this.resolveSellerChannel(line.productVariant, defaultChannel.id);
+                const otherChannel = this.resolveSellerChannel(
+                    line.productVariant,
+                    defaultChannel.id,
+                );
                 if (otherChannel && String(otherChannel.id) !== String(sellerChannel.id)) {
-                    return 'Orders may only contain items from a single seller.';
+                    return 'Orders in a seller storefront may only contain items from a single seller.';
                 }
             }
         }
@@ -173,7 +202,10 @@ export class SingleSellerOrderInterceptor implements OrderInterceptor {
         return sellerChannels[0];
     }
 
-    private validateSellerForPrepaidCheckout(seller: Seller): string | undefined {
+    private validateSellerForPrepaidCheckout(
+        seller: Seller,
+        classification: ServiceClassification,
+    ): string | undefined {
         const readiness = this.readinessPolicy.evaluate(seller);
         if (readiness.status === SellerStatus.SUSPENDED) {
             return 'This seller account is currently suspended.';
@@ -186,6 +218,12 @@ export class SingleSellerOrderInterceptor implements OrderInterceptor {
         }
         if (!readiness.canAcceptPrepaidPayments) {
             return 'This seller is not yet configured to accept prepaid payments.';
+        }
+        if (
+            classification === ServiceClassification.PHYSICAL_GOODS &&
+            !readiness.canListPhysicalGoods
+        ) {
+            return 'This seller has not completed shipping configuration for physical goods.';
         }
         return undefined;
     }

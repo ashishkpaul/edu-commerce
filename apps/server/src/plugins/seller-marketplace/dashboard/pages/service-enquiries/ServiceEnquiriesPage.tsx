@@ -58,7 +58,7 @@ export function ServiceEnquiriesPage() {
         try {
             const res = await api.query<{
                 serviceEnquiries: { items: ServiceEnquiryItem[]; totalItems: number };
-            }>(SERVICE_ENQUIRIES_QUERY, { options: { skip: 0, take: 50 } });
+            }>(SERVICE_ENQUIRIES_QUERY, { skip: 0, take: 50 });
             setItems(res.serviceEnquiries?.items ?? []);
         } catch (err) {
             setErrorMessage(err instanceof Error ? err.message : 'Unable to load service enquiries.');

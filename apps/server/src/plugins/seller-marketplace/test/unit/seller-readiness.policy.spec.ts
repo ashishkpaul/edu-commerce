@@ -100,5 +100,31 @@ describe('SellerReadinessPolicy', () => {
         );
         expect(suspended.canPublishListings).toBe(false);
         expect(suspended.canAcceptPrepaidPayments).toBe(false);
+        expect(suspended.canListPhysicalGoods).toBe(false);
+    });
+
+    it('requires shipFromPostalCode, shippingConfiguredAt, and prepaid readiness for canListPhysicalGoods', () => {
+        const missingShipping = defaultPolicy.evaluate(
+            makeSeller({
+                status: SellerStatus.ACTIVE,
+                emailVerified: true,
+                livePaymentsEnabled: true,
+                shipFromPostalCode: null,
+                shippingConfiguredAt: null,
+            }),
+        );
+        expect(missingShipping.canAcceptPrepaidPayments).toBe(true);
+        expect(missingShipping.canListPhysicalGoods).toBe(false);
+
+        const configured = defaultPolicy.evaluate(
+            makeSeller({
+                status: SellerStatus.ACTIVE,
+                emailVerified: true,
+                livePaymentsEnabled: true,
+                shipFromPostalCode: '110001',
+                shippingConfiguredAt: new Date(),
+            }),
+        );
+        expect(configured.canListPhysicalGoods).toBe(true);
     });
 });

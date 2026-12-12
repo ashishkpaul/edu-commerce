@@ -99,4 +99,27 @@ export const sellerCustomFields: CustomFieldConfig[] = [
         label: [{ languageCode: LanguageCode.en, value: 'Public Marketplace Headline' }],
         public: true,
     },
+    {
+        name: 'shipFromPostalCode',
+        type: 'string',
+        nullable: true,
+        label: [{ languageCode: LanguageCode.en, value: 'Ship-From Postal Code' }],
+        public: false,
+    },
+    {
+        name: 'shippingConfiguredAt',
+        type: 'datetime',
+        nullable: true,
+        label: [{ languageCode: LanguageCode.en, value: 'Shipping Configured At' }],
+        public: false,
+        requiresPermission: manageSellerVerificationPermission.Permission,
+    },
+    {
+        name: 'categoryCodes',
+        type: 'string',
+        list: true,
+        nullable: true,
+        label: [{ languageCode: LanguageCode.en, value: 'Seller Category Codes' }],
+        public: true,
+    },
 ];

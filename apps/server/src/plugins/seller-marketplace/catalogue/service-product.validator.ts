@@ -1,4 +1,4 @@
-import { Injectable, OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import {
     Channel,
     ChannelService,
@@ -17,6 +17,7 @@ import {
     UserInputError,
 } from '@vendure/core';
 
+import { SellerCategoryService } from './seller-category.service';
 import {
     DeliveryMode,
     PricingDisplayMode,
@@ -41,6 +42,7 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
         private readonly channelService: ChannelService,
         private readonly eventBus: EventBus,
         private readonly listingPolicy: ServiceListingPolicy,
+        @Optional() private readonly categoryService?: SellerCategoryService,
     ) {}
 
     onApplicationBootstrap(): void {
@@ -142,6 +144,13 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
         const pricingDisplayMode = cf.pricingDisplayMode ?? PricingDisplayMode.FIXED;
         const firstVariant = loadedProduct.variants?.[0];
 
+        const allowedClassifications = this.categoryService
+            ? await this.categoryService.getAllowedClassificationsForSeller(
+                  ctx,
+                  ownerChannel.seller,
+              )
+            : null;
+
         const { normalizedPostpaidNotice } = this.listingPolicy.validate({
             seller: ownerChannel.seller,
             enabled: loadedProduct.enabled,
@@ -151,6 +160,7 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
             indicativePriceText: cf.indicativePriceText,
             postpaidNotice: cf.postpaidNotice,
             digitalAssetReference: firstVariant?.customFields?.digitalAssetReference,
+            allowedClassifications,
         });
 
         if (
@@ -204,6 +214,13 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
         const pricingDisplayMode =
             productCf.pricingDisplayMode ?? PricingDisplayMode.FIXED;
 
+        const allowedClassifications = this.categoryService
+            ? await this.categoryService.getAllowedClassificationsForSeller(
+                  ctx,
+                  sellerChannel.seller,
+              )
+            : null;
+
         this.listingPolicy.validate({
             seller: sellerChannel.seller,
             enabled: loadedVariant.enabled && loadedVariant.product.enabled,
@@ -213,6 +230,8 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
             indicativePriceText: productCf.indicativePriceText,
             postpaidNotice: productCf.postpaidNotice,
             digitalAssetReference: variantCf.digitalAssetReference,
+            trackInventory: loadedVariant.trackInventory,
+            allowedClassifications,
         });
     }
 
@@ -303,6 +322,7 @@ export class ServiceProductValidator implements OnApplicationBootstrap {
             indicativePriceText: productCf.indicativePriceText,
             postpaidNotice: productCf.postpaidNotice,
             digitalAssetReference: variantCf.digitalAssetReference,
+            trackInventory: variant.trackInventory,
         });
     }
 

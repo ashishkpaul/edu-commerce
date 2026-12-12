@@ -153,9 +153,25 @@ export const config: VendureConfig = {
             : []),
         CustomerAvatarPlugin.init({}),
         SellerMarketplacePlugin.init({
+            isDev: IS_DEV,
+            storefrontUrl: process.env.STOREFRONT_URL,
+            dashboardUrl: process.env.DASHBOARD_URL ?? `http://localhost:${serverPort}/dashboard`,
+            recaptchaSecretKey: process.env.RECAPTCHA_SECRET_KEY,
+            recaptchaMinScore: process.env.RECAPTCHA_MIN_SCORE
+                ? Number(process.env.RECAPTCHA_MIN_SCORE)
+                : 0.5,
+            recaptchaAllowedHostnames: (process.env.RECAPTCHA_ALLOWED_HOSTNAMES ?? '')
+                .split(',')
+                .map(h => h.trim())
+                .filter(Boolean),
+            sellerNotificationRecipients: (process.env.SELLER_NOTIFICATION_RECIPIENTS ?? '')
+                .split(',')
+                .map(r => r.trim())
+                .filter(Boolean),
             enableLegacySellerRegistration: false,
             enableSellerApplications: true,
             requirePhoneVerification: false,
+            otpHmacSecret: process.env.OTP_HMAC_SECRET || process.env.COOKIE_SECRET,
             otpTtlMinutes: 10,
             otpMaxAttempts: 5,
             otpResendCooldownSeconds: 60,

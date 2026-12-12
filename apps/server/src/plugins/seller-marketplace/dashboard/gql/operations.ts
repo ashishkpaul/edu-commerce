@@ -13,9 +13,12 @@ export const MY_SELLER_READINESS_QUERY = /* GraphQL */ `
             canPublishListings
             canAcceptPrepaidPayments
             canAcceptPostpaidEnquiries
+            canListPhysicalGoods
             canUseBbb
             approvedAt
             statusReason
+            shipFromPostalCode
+            shippingConfiguredAt
         }
     }
 `;
@@ -42,9 +45,12 @@ export const SELLER_VERIFICATION_QUEUE_QUERY = /* GraphQL */ `
                 canPublishListings
                 canAcceptPrepaidPayments
                 canAcceptPostpaidEnquiries
+                canListPhysicalGoods
                 canUseBbb
                 approvedAt
                 statusReason
+                shipFromPostalCode
+                shippingConfiguredAt
             }
         }
     }
@@ -235,6 +241,89 @@ export const RESOLVE_POSTPAID_DISPUTE_MUTATION = /* GraphQL */ `
             id
             status
             disputeResolvedAt
+        }
+    }
+`;
+
+export const DELETE_SELLER_MUTATION = /* GraphQL */ `
+    mutation DeleteSeller($sellerId: ID!, $reason: String!, $confirm: Boolean!) {
+        deleteSeller(sellerId: $sellerId, reason: $reason, confirm: $confirm) {
+            deleted
+            sellerId
+            deletedChannelIds
+            deletedRoleIds
+            deletedAdministratorIds
+        }
+    }
+`;
+
+export const MARKETPLACE_QUOTA_SETTINGS_QUERY = /* GraphQL */ `
+    query MarketplaceQuotaSettings($channelId: ID) {
+        marketplaceQuotaSettings(channelId: $channelId) {
+            channelId
+            freeRoomDailyMinutes
+            freeRoomMonthlyBudgetMinutes
+            maxBbbRoomsPerSeller
+            previewCapMinutes
+        }
+    }
+`;
+
+export const UPDATE_MARKETPLACE_QUOTA_SETTINGS_MUTATION = /* GraphQL */ `
+    mutation UpdateMarketplaceQuotaSettings($input: UpdateMarketplaceQuotaSettingsInput!) {
+        updateMarketplaceQuotaSettings(input: $input) {
+            channelId
+            freeRoomDailyMinutes
+            freeRoomMonthlyBudgetMinutes
+            maxBbbRoomsPerSeller
+            previewCapMinutes
+        }
+    }
+`;
+
+export const SELLER_CATEGORIES_ADMIN_QUERY = /* GraphQL */ `
+    query SellerCategoriesAdmin($includeInactive: Boolean) {
+        sellerCategories(includeInactive: $includeInactive) {
+            id
+            code
+            name
+            description
+            facetIds
+            collectionIds
+            allowedClassifications
+            isActive
+            sortOrder
+        }
+    }
+`;
+
+export const CREATE_SELLER_CATEGORY_MUTATION = /* GraphQL */ `
+    mutation CreateSellerCategory($input: CreateSellerCategoryInput!) {
+        createSellerCategory(input: $input) {
+            id
+            code
+            name
+            isActive
+        }
+    }
+`;
+
+export const UPDATE_SELLER_CATEGORY_MUTATION = /* GraphQL */ `
+    mutation UpdateSellerCategory($id: ID!, $input: UpdateSellerCategoryInput!) {
+        updateSellerCategory(id: $id, input: $input) {
+            id
+            code
+            name
+            isActive
+        }
+    }
+`;
+
+export const UPDATE_SELLER_CATEGORIES_MUTATION = /* GraphQL */ `
+    mutation UpdateSellerCategories($sellerId: ID!, $categoryCodes: [String!]!) {
+        updateSellerCategories(sellerId: $sellerId, categoryCodes: $categoryCodes) {
+            sellerId
+            status
         }
     }
 `;

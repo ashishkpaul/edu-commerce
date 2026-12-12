@@ -19,7 +19,16 @@ const GUARDED_TARGET_STATES = new Set([
     'PaymentSettled',
 ]);
 
-export const singleSellerOrderProcess: OrderProcess<'AddingItems'> = {
+/**
+ * Custom marketplace OrderProcess guard (ADR-013 §5):
+ * - Blocks empty orders and POSTPAID_SERVICE lines from payment states.
+ * - Verifies every line belongs to a single authoritative seller Channel whose seller
+ *   satisfies `canAcceptPrepaidPayments` (and `canListPhysicalGoods` for PHYSICAL_GOODS).
+ * - Enforces single-seller invariant on Seller Channels and child `OrderType.Seller` orders,
+ *   while allowing multi-seller aggregate Orders on the Default Channel provided shipped
+ *   seller groups have matching ShippingLines bound.
+ */
+export const marketplaceOrderProcess: OrderProcess<'AddingItems'> = {
     init(injector: Injector) {
         entityHydrator = injector.get(EntityHydrator);
         channelService = injector.get(ChannelService);
@@ -35,10 +44,14 @@ export const singleSellerOrderProcess: OrderProcess<'AddingItems'> = {
         await entityHydrator.hydrate(ctx, order, {
             relations: [
                 'lines',
+                'lines.sellerChannel',
                 'lines.productVariant',
                 'lines.productVariant.product',
                 'lines.productVariant.product.channels',
                 'lines.productVariant.product.channels.seller',
+                'shippingLines',
+                'shippingLines.shippingMethod',
+                'shippingLines.shippingMethod.channels',
             ],
         });
 
@@ -47,7 +60,9 @@ export const singleSellerOrderProcess: OrderProcess<'AddingItems'> = {
         }
 
         const defaultChannel = await channelService.getDefaultChannel(ctx);
+        const isDefaultChannelContext = String(ctx.channelId) === String(defaultChannel.id);
         const sellerChannelIds = new Set<string>();
+        const physicalSellerChannelIds = new Set<string>();
 
         for (const line of order.lines) {
             const variant = line.productVariant;
@@ -69,16 +84,67 @@ export const singleSellerOrderProcess: OrderProcess<'AddingItems'> = {
             }
 
             const sellerChannel = sellerChannels[0];
-            sellerChannelIds.add(String(sellerChannel.id));
+            const sellerChannelId = String(sellerChannel.id);
+            sellerChannelIds.add(sellerChannelId);
+
+            if (!isDefaultChannelContext && sellerChannelId !== String(ctx.channelId)) {
+                return 'Order contains lines that do not belong to the active seller Channel.';
+            }
 
             const readiness = readinessPolicy.evaluate(sellerChannel.seller!);
             if (!readiness.canAcceptPrepaidPayments) {
                 return 'Seller readiness does not allow prepaid payment transition.';
             }
+
+            if (classification === ServiceClassification.PHYSICAL_GOODS) {
+                if (!readiness.canListPhysicalGoods) {
+                    return 'Seller has not completed shipping configuration for physical goods.';
+                }
+                physicalSellerChannelIds.add(sellerChannelId);
+            }
         }
 
-        if (sellerChannelIds.size > 1) {
-            return 'Order contains items from multiple sellers, which is not permitted.';
+        if (
+            (!isDefaultChannelContext || String(order.type) === 'Seller') &&
+            sellerChannelIds.size > 1
+        ) {
+            return 'Order contains items from multiple sellers, which is not permitted on this Channel.';
+        }
+
+        // For aggregate Default Channel orders containing physical goods, ensure each
+        // physical seller group is covered by a matching ShippingLine.
+        if (physicalSellerChannelIds.size > 0) {
+            const shippingLines = order.shippingLines ?? [];
+            if (!shippingLines.length) {
+                return 'A shipping method is required before checkout when ordering physical goods.';
+            }
+            for (const physicalSellerChannelId of physicalSellerChannelIds) {
+                const sellerLines = order.lines.filter(line => {
+                    const ch = (line.productVariant?.product?.channels ?? []).find(
+                        c => String(c.id) !== String(defaultChannel.id) && c.seller != null,
+                    );
+                    return ch && String(ch.id) === physicalSellerChannelId;
+                });
+
+                const coveredByLineRef = sellerLines.every(
+                    l =>
+                        l.shippingLineId != null &&
+                        shippingLines.some(sl => String(sl.id) === String(l.shippingLineId)),
+                );
+                const coveredByMethodChannel = shippingLines.some(sl =>
+                    (sl.shippingMethod?.channels ?? []).some(
+                        ch => String(ch.id) === physicalSellerChannelId,
+                    ),
+                );
+                if (!coveredByLineRef && !coveredByMethodChannel) {
+                    return 'Every seller group with physical goods must have a matching shipping method assigned.';
+                }
+            }
         }
     },
 };
+
+/**
+ * Backward-compatible alias retained for existing imports.
+ */
+export const singleSellerOrderProcess = marketplaceOrderProcess;

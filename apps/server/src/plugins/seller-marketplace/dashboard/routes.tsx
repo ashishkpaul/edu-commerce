@@ -3,11 +3,15 @@ import {
     AlertTriangleIcon,
     MessageSquareIcon,
     ShieldCheckIcon,
+    SlidersHorizontalIcon,
+    TagsIcon,
 } from 'lucide-react';
 import React from 'react';
 
 import { MARKETPLACE_NAV_SECTION_ID } from './navigation.js';
 import { PostpaidDisputesPage } from './pages/postpaid-disputes/PostpaidDisputesPage.js';
+import { QuotaSettingsPage } from './pages/quota-settings/QuotaSettingsPage.js';
+import { SellerCategoriesPage } from './pages/seller-categories/SellerCategoriesPage.js';
 import { SellerVerificationPage } from './pages/seller-verification/SellerVerificationPage.js';
 import { ServiceEnquiriesPage } from './pages/service-enquiries/ServiceEnquiriesPage.js';
 
@@ -46,6 +50,30 @@ export const marketplaceRoutes: DashboardRouteDefinition[] = [
             icon: AlertTriangleIcon,
             order: 30,
             requiresPermission: ['ReviewPostpaidCompletionDisputes'],
+        },
+    },
+    {
+        path: '/marketplace/quota-settings',
+        component: () => <QuotaSettingsPage />,
+        navMenuItem: {
+            id: 'marketplace-quota-settings',
+            title: 'Quota Settings',
+            sectionId: MARKETPLACE_NAV_SECTION_ID,
+            icon: SlidersHorizontalIcon,
+            order: 40,
+            requiresPermission: ['ManageQuotaSettings'],
+        },
+    },
+    {
+        path: '/marketplace/seller-categories',
+        component: () => <SellerCategoriesPage />,
+        navMenuItem: {
+            id: 'marketplace-seller-categories',
+            title: 'Seller Categories',
+            sectionId: MARKETPLACE_NAV_SECTION_ID,
+            icon: TagsIcon,
+            order: 50,
+            requiresPermission: ['ManageSellerCategories'],
         },
     },
 ];

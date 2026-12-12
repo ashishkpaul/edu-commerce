@@ -30,6 +30,21 @@ export const manageSellerDigitalDownloadsPermission = new PermissionDefinition({
     description: 'Allows configuring private digital download assets on ProductVariants in the active seller Channel',
 });
 
+export const deleteSellerPermission = new PermissionDefinition({
+    name: 'DeleteMarketplaceSeller',
+    description: 'Portal superadmin permission to permanently delete a provisioned seller and clean up Channel resources',
+});
+
+export const manageQuotaSettingsPermission = new PermissionDefinition({
+    name: 'ManageQuotaSettings',
+    description: 'Portal permission to read and modify runtime marketplace BBB quota settings',
+});
+
+export const manageSellerCategoriesPermission = new PermissionDefinition({
+    name: 'ManageSellerCategories',
+    description: 'Portal permission to manage platform seller categories and assign categories to sellers',
+});
+
 export const SELLER_MARKETPLACE_CUSTOM_PERMISSIONS = [
     manageSellerVerificationPermission,
     readSellerEnquiriesPermission,
@@ -37,4 +52,7 @@ export const SELLER_MARKETPLACE_CUSTOM_PERMISSIONS = [
     reportPostpaidCompletionPermission,
     reviewPostpaidCompletionDisputesPermission,
     manageSellerDigitalDownloadsPermission,
+    deleteSellerPermission,
+    manageQuotaSettingsPermission,
+    manageSellerCategoriesPermission,
 ];

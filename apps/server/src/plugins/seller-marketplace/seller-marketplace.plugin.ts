@@ -1,19 +1,26 @@
 import { PluginCommonModule, Type, VendurePlugin } from '@vendure/core';
 
+import { MarketplaceQuotaAdminResolver } from './api/admin-api/marketplace-quota-admin.resolver';
 import { PostpaidDisputeAdminResolver } from './api/admin-api/postpaid-dispute-admin.resolver';
 import { adminApiSchema } from './api/admin-api/schema';
+import { SellerCategoryAdminResolver } from './api/admin-api/seller-category-admin.resolver';
 import { SellerLifecycleAdminResolver } from './api/admin-api/seller-lifecycle-admin.resolver';
 import { SellerVerificationAdminResolver } from './api/admin-api/seller-verification-admin.resolver';
 import { ServiceCompletionAdminResolver } from './api/admin-api/service-completion-admin.resolver';
 import { ServiceEnquiryAdminResolver } from './api/admin-api/service-enquiry-admin.resolver';
 import { shopApiSchema } from './api/shop-api/schema';
+import { SellerApplicationResolver } from './api/shop-api/seller-application.resolver';
 import { SellerMarketplaceShopResolver } from './api/shop-api/seller-marketplace.resolver';
 import { SellerRegistrationResolver } from './api/shop-api/seller-registration.resolver';
-import { SellerApplicationResolver } from './api/shop-api/seller-application.resolver';
 import { ServiceEnquiryShopResolver } from './api/shop-api/service-enquiry-shop.resolver';
+import { SellerCategoryService } from './catalogue/seller-category.service';
 import { ServiceListingPolicy } from './catalogue/service-listing.policy';
 import { ServiceProductValidator } from './catalogue/service-product.validator';
-import { singleSellerOrderProcess } from './checkout/order-transition.guard';
+import { MarketplaceStockAllocationStrategy } from './checkout/marketplace-stock-allocation.strategy';
+import { MvOrderSellerStrategy } from './checkout/mv-order-seller.strategy';
+import { marketplaceOrderProcess } from './checkout/order-transition.guard';
+import { sellerScopedShippingEligibilityChecker } from './checkout/seller-scoped-shipping-eligibility.checker';
+import { SellerShippingLineAssignmentStrategy } from './checkout/seller-shipping-line-assignment.strategy';
 import { SingleSellerOrderInterceptor } from './checkout/single-seller-order.interceptor';
 import { SELLER_MARKETPLACE_PLUGIN_OPTIONS } from './constants';
 import { BuyerConfirmationTokenService } from './enquiries/buyer-confirmation-token.service';
@@ -22,15 +29,20 @@ import { EnquiryNotificationService } from './enquiries/enquiry-notification.ser
 import { PostpaidDisputeService } from './enquiries/postpaid-dispute.service';
 import { ServiceEnquiryStateMachine } from './enquiries/service-enquiry-state-machine';
 import { ServiceEnquiryService } from './enquiries/service-enquiry.service';
+import { SellerApplication } from './entities/seller-application.entity';
+import { SellerCategory } from './entities/seller-category.entity';
 import { SellerLifecycleAudit } from './entities/seller-lifecycle-audit.entity';
 import { SellerVerificationToken } from './entities/seller-verification-token.entity';
-import { SellerApplication } from './entities/seller-application.entity';
 import { ServiceEnquiryAudit } from './entities/service-enquiry-audit.entity';
 import { ServiceEnquiry } from './entities/service-enquiry.entity';
 import { fulfillmentCustomFields } from './fields/fulfillment-custom-fields';
 import { productCustomFields } from './fields/product-custom-fields';
 import { productVariantCustomFields } from './fields/product-variant-custom-fields';
 import { sellerCustomFields } from './fields/seller-custom-fields';
+import {
+    QUOTA_SETTINGS_NAMESPACE,
+    marketplaceQuotaSettingsFields,
+} from './fields/settings-store-fields';
 import { MarketplaceRateLimitGuard } from './guards/marketplace-rate-limit.guard';
 import { applicationExpiryScheduledTask } from './jobs/application-expiry.job';
 import { expireConfirmationTokensScheduledTask } from './jobs/expire-confirmation-tokens.job';
@@ -47,6 +59,7 @@ import {
     resolveSellerMarketplaceOptions,
     SellerMarketplacePluginOptions,
 } from './seller-marketplace.options';
+import { MarketplaceQuotaService } from './settings/marketplace-quota.service';
 import { LoginAttemptSecuritySubscriber } from './subscribers/login-attempt-security.subscriber';
 import { ServiceEnquiryEventsPublisher } from './subscribers/service-enquiry-events.publisher';
 import { EmailDeliveryListener } from '../../email/configuration/email-delivery-listener';
@@ -56,6 +69,7 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
     entities: [
         SellerVerificationToken,
         SellerApplication,
+        SellerCategory,
         SellerLifecycleAudit,
         ServiceEnquiry,
         ServiceEnquiryAudit,
@@ -69,9 +83,11 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
         ContactTokenService,
         PhoneOtpService,
         SellerReadinessPolicy,
+        SellerCategoryService,
         SellerProvisioningService,
         SellerVerificationService,
         SellerApplicationService,
+        MarketplaceQuotaService,
         ServiceListingPolicy,
         ServiceProductValidator,
         ServiceEnquiryStateMachine,
@@ -86,8 +102,10 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
     ],
     exports: [
         SellerReadinessPolicy,
+        SellerCategoryService,
         SellerVerificationService,
         SellerProvisioningService,
+        MarketplaceQuotaService,
         ServiceProductValidator,
         ServiceEnquiryService,
         ContactTokenService,
@@ -106,6 +124,8 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
         resolvers: [
             SellerVerificationAdminResolver,
             SellerLifecycleAdminResolver,
+            SellerCategoryAdminResolver,
+            MarketplaceQuotaAdminResolver,
             ServiceEnquiryAdminResolver,
             ServiceCompletionAdminResolver,
             PostpaidDisputeAdminResolver,
@@ -128,8 +148,23 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
         config.customFields.ProductVariant.push(...productVariantCustomFields);
         config.customFields.Fulfillment.push(...fulfillmentCustomFields);
 
+        config.settingsStoreFields = {
+            ...(config.settingsStoreFields ?? {}),
+            [QUOTA_SETTINGS_NAMESPACE]: marketplaceQuotaSettingsFields,
+        };
+
+        config.shippingOptions.shippingEligibilityCheckers = [
+            ...(config.shippingOptions.shippingEligibilityCheckers ?? []),
+            sellerScopedShippingEligibilityChecker,
+        ];
+        config.shippingOptions.shippingLineAssignmentStrategy =
+            new SellerShippingLineAssignmentStrategy();
+
         config.orderOptions.orderInterceptors.push(new SingleSellerOrderInterceptor());
-        config.orderOptions.process.push(singleSellerOrderProcess);
+        config.orderOptions.orderSellerStrategy = new MvOrderSellerStrategy();
+        config.orderOptions.stockAllocationStrategy =
+            new MarketplaceStockAllocationStrategy();
+        config.orderOptions.process.push(marketplaceOrderProcess);
 
         config.schedulerOptions.tasks = [
             ...(config.schedulerOptions.tasks ?? []),

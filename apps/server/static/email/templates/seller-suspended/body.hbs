@@ -1,0 +1,25 @@
+{{> header title="Seller Account Suspended" }}
+
+<mj-section background-color="#fafafa" padding="30px 0">
+    <mj-column>
+        <mj-text color="#525252" font-size="16px">
+            Hello {{ sellerName }},
+        </mj-text>
+        <mj-text color="#525252" font-size="16px">
+            Your Saa9vi Marketplace seller account has been <strong>suspended</strong> by portal operations.
+        </mj-text>
+        <mj-text color="#525252" font-size="15px">
+            Reason: {{ reason }}
+        </mj-text>
+        <mj-text color="#525252" font-size="14px">
+            While suspended, listings, enquiries, and checkout are disabled for your Channel. Please contact portal support to appeal or resolve this issue.
+        </mj-text>
+        {{#if dashboardUrl}}
+        <mj-text color="#888888" font-size="14px">
+            Dashboard: {{ dashboardUrl }}
+        </mj-text>
+        {{/if}}
+    </mj-column>
+</mj-section>
+
+{{> footer }}
