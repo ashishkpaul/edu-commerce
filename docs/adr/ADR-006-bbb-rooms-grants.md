@@ -3,7 +3,8 @@
 **Status:** Accepted  
 **Date:** 2 December 2026  
 **Owners:** Product / Architecture / Finance / Security / Legal / Operations  
-**Releases:** 1.1+
+**Releases:** 1.1+  
+**Scheduling note (12 Dec 2026, DEC-064):** built after the 1.0 payments, reviews and free-room scope; nothing here changes
 
 ---
 

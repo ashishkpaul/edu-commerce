@@ -4,6 +4,7 @@
 **Date:** 9 December 2026  
 **Owners:** Product / Finance / Architecture / Operations  
 **Releases:** 1.1+ (see Release plan)  
+**Scheduling note (12 Dec 2026, DEC-064):** reach, ads, hosting plans and the Elasticsearch community plugin are built after the 1.0 payments, reviews and free-room scope  
 **Reference (study only):** BuyLits (`ashishkpaul/buylits`), not a dependency  
 **Amended by:** [ADR-015](ADR-015-seller-compliance-and-operational-standards.md) §3 — local reach is by **serviceable pin codes**, not a radius. Where this ADR says radius, coordinates, geocoding or distance, ADR-015 §3 governs  
 **Related:** ADR-002 (zero commission), ADR-005/006 (BBB), ADR-007 (Dashboard), ADR-011 (physical goods), ADR-012 (taxonomy), ADR-013 (storefronts and checkout)

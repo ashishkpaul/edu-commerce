@@ -19,8 +19,8 @@ This page answers one question: which Vendure plugins does the project still nee
 | 5 | `AdminSocialAuthPlugin` | Not started | 010 | 1 (provisioned sellers) | 1.0 | None; Task 2.9 |
 | 6 | `FulfilmentDispatchPlugin` | Not started | 017, 020 | 1, `fulfilment-contracts` | 1.1+ | ADR-017 gates; pilot zone |
 | 7 | `PortalServicesPlugin` | Not started | 014 | 1, 2, 4 | After 1.1 | Finance and Legal gates in ADR-014 |
-| — | `CustomerAvatarPlugin` | Registered | none | — | — | Needs a decision, see §6 |
-| — | `MixedFulfillmentPlugin` | Present, **not registered** | ADR-011 §7 | — | — | Retire or rework, see §6 |
+| — | `CustomerAvatarPlugin` | Registered | none | — | — | Kept, see §6 |
+| — | `MixedFulfillmentPlugin` | **Deleted 12 Dec 2026** (DEC-064) | ADR-011 §7 | — | — | None |
 
 So the target is **seven custom plugins** (one partly built, six to build), plus the standard Vendure packages in §4.
 
@@ -123,7 +123,7 @@ Private favorites, reviews gated by completion evidence, postpaid buyer-confirme
 | Release | Scope |
 |---|---|
 | 1.0 | One free room (1:1, 45 min per day default, caps set in the Dashboard), single BBB server, usage ledger; free-room provisioning inside `provisionFromApplication` |
-| 1.1 | Persistent rooms, prepaid grants, room types, group meetings, server pools, consent-controlled recordings |
+| 1.1 (scheduled after the 1.0 payments, reviews and free-room scope, DEC-064) | Persistent rooms, prepaid grants, room types, group meetings, server pools, consent-controlled recordings |
 | 1.2 | Operations UX, pools, attendance history, alerts |
 
 Open gates: free-room polling and grace values, five-room and 100+5 capacity testing, recording consent and retention, grant term, price and refund policy (ARCHITECTURE §12). Build in release order and keep services modular. AI-GUIDE Phase 14 holds the task prompts, release 1.0 first.
@@ -194,8 +194,10 @@ The Next.js storefront (`apps/storefront`, Phase 6 tasks); the `driver-micro-ser
 
 ## 6. Open housekeeping
 
-- **`CustomerAvatarPlugin`** is registered and no ADR covers it. Decide whether to document it (a short ADR or a section in ARCHITECTURE) or fold it into another plugin. Its `MarketplaceChannelAssignmentStrategy`-style class duplicates the one under `seller-marketplace/checkout/` and is not wired by the plugin itself (ARCHITECTURE §4).
-- **`MixedFulfillmentPlugin`** is unregistered. ADR-011 §7 sets two conditions before it may ever be registered; the simpler outcome is to retire it, since ADR-011 uses Vendure's native `manual-fulfillment` and ADR-017 adds provider handlers.
+- **`CustomerAvatarPlugin`** is kept (DEC-064). It adds a Customer `avatar` custom field (relation to `Asset`) and the authenticated `setCustomerAvatar` Shop mutation, which a bare custom field cannot replace because it accepts the file upload. Its duplicate `MarketplaceChannelAssignmentStrategy` class was dead code and was removed; the live one is in `seller-marketplace/checkout/`. Known follow-ups, none urgent: the storefront does not call the mutation yet, old avatar Assets are never deleted, and the uploaded Asset is assigned only to Channels that exist at upload time.
+- **`MixedFulfillmentPlugin`** was deleted on 12 Dec 2026 (DEC-064): it was never registered and Vendure's native `manual-fulfillment` plus the ADR-017 provider handlers cover its job.
+- **`MarketplaceRateLimitGuard`** stays. It limits per email address and per application, which Cloudflare's edge limits (per IP, Task 3.3) cannot express, so the two layers complement each other. It keeps its counters in memory, so move them to Redis before a second server instance (ADR-019 §3).
+- **Deferred after the 1.0 payments, reviews and free-room scope (DEC-064):** ADR-006 persistent rooms, grants, pools and recordings; ADR-014 reach, ads and hosting plans together with the Elasticsearch community plugin, whose API is unverified against 3.8.2.
 - **AI-GUIDE** has task prompts for plugins 1, 2, 3, 4, 5, 6 and 7. The prompts for plugins 2, 3 and 4 (Phases 12 to 14) are drafts that name their gates; refine them as each gate closes.
 - Flag-controlled work is allowed before the legal gates close (shadow mode, read-only, flag-off), but nothing that charges, nets fees or enforces tax rules (ADR-014, ADR-015, ADR-018).
 

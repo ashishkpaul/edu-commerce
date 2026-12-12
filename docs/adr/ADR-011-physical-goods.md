@@ -20,7 +20,7 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 |---|---|---|
 | Classification | `ServiceClassification` enum has no physical value; `serviceClassification` Product custom field defaults to `PREPAID_SERVICE` when unset (`service-product.validator.ts`, `order-transition.guard.ts`) | A physical listing created today would be silently treated as a prepaid service and skip shipping/stock checks |
 | Provisioning | `provisionSellerShippingMethod()` creates a **rate-0** shipping method (`default-shipping-calculator`, `rate: 0`) with handler `mixed-goods-services` if registered, else `manual-fulfillment`; `provisionSellerStockLocation()` creates one StockLocation; Channel is created with `trackInventory: false` | Free shipping by default; stock not tracked by default |
-| `MixedFulfillmentPlugin` | Exists in `apps/server/src/plugins/mixed-fulfillment/` but is **not registered** in `vendure-config.ts`, so provisioning always falls back to `manual-fulfillment`. It adds a second axis (`ProductVariant.fulfillmentType`: `physical` / `digital_download` / `meeting` / `course`) that overlaps `serviceClassification` and `DeliveryMode` | Two competing classifications unless one is made authoritative |
+| `MixedFulfillmentPlugin` | **Deleted 12 Dec 2026** (DEC-064). It lived in `apps/server/src/plugins/mixed-fulfillment/` and was never registered in `vendure-config.ts`, so provisioning always fell back to `manual-fulfillment`. It adds a second axis (`ProductVariant.fulfillmentType`: `physical` / `digital_download` / `meeting` / `course`) that overlaps `serviceClassification` and `DeliveryMode` | Two competing classifications unless one is made authoritative |
 | Checkout channel context | ADR-003 says "Order in seller Channel context throughout checkout", but the storefront sends the default-channel token for every call (`apps/storefront/src/platform/vendure/api.ts`; no caller passes `channelToken`) | Carts and checkout run in the **default** channel today |
 | Payment boundary | `singleSellerOrderProcess` (`OrderProcess.onTransitionStart`) blocks entry to `ArrangingPayment`, `PaymentAuthorized`, `PaymentSettled` unless the Order has exactly one seller Channel, no `POSTPAID_SERVICE` line, and seller readiness allows prepaid payments. `SingleSellerOrderInterceptor` (`OrderInterceptor`) covers line add/adjust/remove only | Both controls exist and are distinct; neither inspects shipping |
 
@@ -42,7 +42,7 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 
 - Add `PHYSICAL_GOODS` to `ServiceClassification`. The enum name is kept to avoid migration churn; renaming to `ListingClassification` is optional and deferred.
 - Add `SHIPPED` to `DeliveryMode`.
-- `serviceClassification` remains the **single source of truth** for what a listing is. `MixedFulfillmentPlugin`'s `fulfillmentType` must not become a second one (see §7).
+- `serviceClassification` remains the **single source of truth** for what a listing is. The deleted `MixedFulfillmentPlugin`'s `fulfillmentType` axis must not be reintroduced as a second one (see §7).
 - `ServiceProductValidator` / `ServiceListingPolicy` enforce this matrix and **fail closed** (no silent default to `PREPAID_SERVICE` for physical listings):
 
 | Classification | Allowed `DeliveryMode` | Payment | Shipping line required | Stock tracked |
@@ -101,7 +101,7 @@ Shipping has two distinct layers that must not be conflated:
 **Mechanism (1.x):**
 - Use Vendure's native `manual-fulfillment` handler: the seller creates a Fulfillment with courier name and `trackingCode`, then transitions `Pending → Shipped → Delivered` from the Dashboard.
 - `manual-fulfillment` records a tracking code and shipping method but does not interact with external carriers. The `Delivered` state transition is initiated by the seller/admin from the Dashboard. `OrderService.transitionFulfillmentToState()` publishes a `FulfillmentStateTransitionEvent`; `BuyerEngagementPlugin` subscribes to this event to evaluate review eligibility.
-- `MixedFulfillmentPlugin` remains **unregistered**. Before it is ever registered: (a) decide whether `fulfillmentType` is removed or derived from `serviceClassification`; (b) re-verify `autoServiceOrderProcess`, which acts only on the `PaymentAuthorized → PaymentSettled` transition and may never fire for a payment flow that settles directly from `ArrangingPayment`.
+- `MixedFulfillmentPlugin` was **deleted on 12 Dec 2026** (DEC-064); this bullet records why. Had it ever been registered: (a) decide whether `fulfillmentType` is removed or derived from `serviceClassification`; (b) re-verify `autoServiceOrderProcess`, which acts only on the `PaymentAuthorized → PaymentSettled` transition and may never fire for a payment flow that settles directly from `ArrangingPayment`.
 
 **`Delivered` state semantics:**
 - Vendure's `Delivered` is a workflow state transition, not independent proof of real-world delivery. In 1.x with `manual-fulfillment`, it represents **seller-reported delivery**.
@@ -134,7 +134,7 @@ Shipping has two distinct layers that must not be conflated:
 
 - **Default-channel checkout by overriding native payment/shipping resolution:** rejected — seller PaymentMethods are not visible in the Default Channel and cannot be removed from it. ADR-013 keeps native resolution instead: a marketplace `PaymentMethod` in the Default Channel, and per-seller ShippingMethods assigned to both the Default Channel and the seller Channel.
 - **Adopt Vendure's multi-vendor order splitting (`OrderSellerStrategy`):** adopted via ADR-013. `setOrderLineSellerChannel` / `splitOrder` are used; the earlier "deferred" position is superseded.
-- **Register `MixedFulfillmentPlugin` now:** rejected — duplicates classification, unverified auto-fulfillment trigger.
+- **Register `MixedFulfillmentPlugin` now:** rejected, then the plugin was deleted (DEC-064) — duplicates classification, unverified auto-fulfillment trigger.
 - **Platform-operated shipping:** rejected — conflicts with zero-commission, seller-merchant model.
 - **COD:** deferred — requires reconciliation, remittance and fraud handling outside the current prepaid-only payment model.
 - **Pinelab Shipmate as a dependency:** rejected for 1.x — carrier integration deferred; Shipmate is an implementation reference only; compatibility with installed Vendure 3.8.2 and security requirements must be verified before any adoption.
