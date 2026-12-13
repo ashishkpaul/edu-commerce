@@ -109,7 +109,7 @@ The runbook gains a section covering: Redis memory against its limit (with `noev
 - **Durability:** killing Redis during a run and restarting it (AOF on) loses no database-backed work: the reconciliation task re-enqueues `QUEUED` dispatch rows and unprocessed inbox events, and no duplicate rider or consignment is created.
 - **Eviction:** the production Redis reports policy `noeviction`.
 - **Payload hygiene:** inspecting a stored dispatch job and a failed job shows ids only, no address, phone or coordinates; a completed job is gone after its retention.
-- **Concurrency option:** the installed plugin's TypeScript types are checked for where `concurrency` is set (top level versus `workerOptions`).
+- **Concurrency option:** the installed plugin's TypeScript types are checked for where `concurrency` is set (top level versus `workerOptions`). *Checked 13 Dec 2026 against `@vendure/job-queue-plugin` 3.8.2: `concurrency` is a top-level option, while `removeOnComplete`, `removeOnFail` and `prefix` belong in `workerOptions`, and `prefix` also in `queueOptions`; the config sets both prefixes.*
 - **Assets:** upload, read-back through `ASSET_URL_PREFIX`, deletion, and existing images after cutover; the credential cannot create a bucket or change policy.
 - **Scale-out drill (before a second instance):** rate limits hold across instances; a session created on one instance is valid on the other; a new Channel is resolved within the documented delay.
 

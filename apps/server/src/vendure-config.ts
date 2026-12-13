@@ -1,5 +1,4 @@
 import {
-    DefaultJobQueuePlugin,
     DefaultPasswordValidationStrategy,
     DefaultSchedulerPlugin,
     DefaultSearchPlugin,
@@ -19,6 +18,7 @@ import {
     MarketplaceChannelAssignmentStrategy,
     SellerMarketplacePlugin,
 } from './plugins/seller-marketplace';
+import { createJobQueuePlugin, getMissingRedisEnv } from './infrastructure/job-queue.config';
 import { createEmailPluginConfig } from './email/configuration/email.config';
 import { marketplaceNotificationDispatcher } from './notifications/marketplace-notification.dispatcher';
 
@@ -41,7 +41,10 @@ function validateRequiredProdEnv(): void {
         'MCP_TOKEN_SECRET',
         'ASSET_URL_PREFIX',
     ];
-    const missing = required.filter(name => !process.env[name]?.trim());
+    const missing = [
+        ...required.filter(name => !process.env[name]?.trim()),
+        ...getMissingRedisEnv(process.env, IS_DEV),
+    ];
     if (missing.length > 0) {
         throw new Error(
             `Missing required production environment variables: ${missing.join(', ')}`,
@@ -132,7 +135,8 @@ export const config: VendureConfig = {
             assetUrlPrefix: IS_DEV ? undefined : process.env.ASSET_URL_PREFIX,
         }),
         DefaultSchedulerPlugin.init(),
-        DefaultJobQueuePlugin.init({ useDatabaseForBuffer: true }),
+        // BullMQ on Redis when REDIS_HOST is set (required outside dev); database queue only in dev without Redis.
+        createJobQueuePlugin(process.env, IS_DEV),
         DefaultSearchPlugin.init({ bufferUpdates: false, indexStockStatus: true }),
         EmailPlugin.init(createEmailPluginConfig()),
         DashboardPlugin.init({
