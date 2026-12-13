@@ -79,8 +79,9 @@ export class RazorpayRouteSettlementService implements OnModuleInit, OnModuleDes
                 try {
                     await this.handleSplitOrdersCreated(event);
                 } catch (err) {
+                    const typedEvent = event as MarketplaceAggregateOrdersCreatedEvent;
                     Logger.error(
-                        `Failed to process split settlement for order ${event.payload.aggregateOrderCode}: ${
+                        `Failed to process split settlement for order ${typedEvent.payload.aggregateOrderCode}: ${
                             err instanceof Error ? err.message : String(err)
                         }`,
                         loggerCtx,
@@ -556,6 +557,6 @@ export class RazorpayRouteSettlementService implements OnModuleInit, OnModuleDes
     private async deserializeContext(
         serialized: ReturnType<RequestContext['serialize']>,
     ): Promise<RequestContext> {
-        return this.requestContextService.fromObject(serialized as never);
+        return RequestContext.deserialize(serialized);
     }
 }

@@ -4,10 +4,10 @@ import {
     ID,
     Order,
     Payment,
-    RefundOrderInput,
     RequestContext,
     TransactionalConnection,
 } from '@vendure/core';
+import { RefundOrderInput } from '@vendure/common/lib/generated-types';
 
 import { RAZORPAY_COMMERCE_PLUGIN_OPTIONS } from '../constants';
 import { RazorpayPaymentRecord } from '../entities/razorpay-payment-record.entity';
@@ -76,7 +76,7 @@ export class RazorpayRefundService {
 
         const lineSignature =
             (input.lines ?? [])
-                .map(l => `${String(l.orderLineId)}:${l.quantity}`)
+                .map((l: { orderLineId: ID; quantity: number }) => `${String(l.orderLineId)}:${l.quantity}`)
                 .sort()
                 .join(',') || 'full';
         const idempotencyKey = `refund:${String(payment.id)}:${String(order.id)}:${lineSignature}:${amount}`;

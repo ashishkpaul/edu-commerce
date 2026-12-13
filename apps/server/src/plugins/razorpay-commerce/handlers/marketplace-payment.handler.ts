@@ -41,8 +41,8 @@ export const marketplacePaymentHandler = new PaymentMethodHandler({
         if (!result.success) {
             return {
                 amount,
-                state: result.state === 'Error' ? 'Error' : 'Declined',
-                errorMessage: result.errorMessage,
+                state: 'Error',
+                errorMessage: result.errorMessage ?? 'Payment failed',
                 metadata: result.metadata,
             };
         }

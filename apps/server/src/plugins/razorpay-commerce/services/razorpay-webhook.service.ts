@@ -9,6 +9,7 @@ import crypto from 'crypto';
 import {
     Channel,
     ChannelService,
+    DeepPartial,
     EventBus,
     ID,
     JobQueue,
@@ -169,7 +170,7 @@ export class RazorpayWebhookService implements OnModuleInit {
                 scope: params.scope,
                 eventId,
                 eventType,
-                payload,
+                payload: payload as DeepPartial<Record<string, unknown>>,
                 signatureVerified: true,
                 status: WebhookInboxStatus.PENDING,
                 attempts: 0,
