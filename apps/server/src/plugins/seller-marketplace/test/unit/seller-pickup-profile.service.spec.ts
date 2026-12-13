@@ -206,7 +206,11 @@ describe("SellerPickupProfileService (ADR-017 §3, DEC-065)", () => {
     );
     const defaultCtx = new RequestContext({
       apiType: "admin",
-      channel: new Channel({ id: 1, code: "__default_channel__" }),
+      channel: new Channel({
+        id: 1,
+        code: "__default_channel__",
+        sellerId: 1,
+      }),
       authorizedAsOwnerOnly: false,
       isAuthorized: true,
       session: undefined,
@@ -251,7 +255,16 @@ describe("SellerCategoryService.reconcileAllSellerChannels (ADR-012 §5)", () =>
       mkChannel(3, ["math", "gone"]),
       mkChannel(4, null),
       mkChannel(5, ["math"]),
-      new Channel({ id: 1, code: "__default_channel__" }),
+      new Channel({
+        id: 1,
+        code: "__default_channel__",
+        sellerId: 1,
+        seller: new Seller({
+          id: 1,
+          name: "Default Seller",
+          customFields: { categoryCodes: ["math"] },
+        }),
+      }),
     ];
     const math = new SellerCategory({
       id: 1,

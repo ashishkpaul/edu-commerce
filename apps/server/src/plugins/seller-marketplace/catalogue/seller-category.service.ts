@@ -1,4 +1,5 @@
 import { Inject, Injectable, Optional } from '@nestjs/common';
+import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
 import {
     AdministratorService,
     Channel,
@@ -347,7 +348,9 @@ export class SellerCategoryService {
             where: {},
             relations: { seller: true },
         });
-        const sellerChannels = channels.filter(c => c.seller && c.sellerId != null);
+        const sellerChannels = channels.filter(
+            c => c.seller && c.sellerId != null && c.code !== DEFAULT_CHANNEL_CODE,
+        );
 
         let synced = 0;
         let failed = 0;
