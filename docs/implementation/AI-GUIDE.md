@@ -347,6 +347,8 @@ Follow ADR-017 section 8 exactly: `DispatchZoneConfig` (zone, provider, enabled,
 > Must be done before the first production launch and before ADR-017 dispatch, handover-code and webhook jobs go live. Hosting choices are Operations' (ADR-019 Open gates); code can use the compose Redis and a MinIO-style local bucket meanwhile.
 
 ### Task 11.1: BullMQ job queue
+> **Status (13 Dec 2026, DEC-068):** implemented in `apps/server/src/infrastructure/job-queue.config.ts`. Open: a CI workflow that runs the Redis integration spec (the repository has no CI yet), the production cutover drain (ADR-019 §1.8), and a full server-plus-worker boot against real Redis and PostgreSQL.
+
 Add `bullmq` and `@vendure/job-queue-plugin`; in production replace `DefaultJobQueuePlugin` with `BullMQJobQueuePlugin` (connection from env, `prefix`, per-queue `setRetries`, `removeOnComplete` 24 h, `removeOnFail` 7 days); keep the default queue only when `APP_ENV=dev` with no Redis; extend `validateRequiredProdEnv()`; run integration tests against Redis in CI. **Acceptance:** startup fails in production without Redis; a killed-and-restarted Redis loses no database-backed work; stored job data holds ids only.
 
 ### Task 11.2: Reconciliation task

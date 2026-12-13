@@ -270,7 +270,7 @@ Open owner decision: installing `vendure-plugin-alerting` (MIT, 582 lines, 1.1.0
 |---|---|---|
 | `HardenPlugin`, `EmailPlugin`, `DashboardPlugin`, `DefaultSchedulerPlugin`, `McpPlugin` | Registered | As configured |
 | `AssetServerPlugin` | Registered, local disk | Gains S3-compatible storage in production (ADR-019 §2) |
-| `DefaultJobQueuePlugin` | Registered | Replaced by `BullMQJobQueuePlugin` on Redis in production (ADR-019 §1) |
+| `DefaultJobQueuePlugin` | Dev fallback only | `BullMQJobQueuePlugin` on Redis whenever `REDIS_HOST` is set, and required in production (ADR-019 §1, DEC-068) |
 | `DefaultSearchPlugin` | Registered | Replaced by the Elasticsearch community plugin when pincode reach is built (ADR-015) |
 | `RedisCachePlugin` | Not used | Needed before a second server instance (ADR-019 §3) |
 | `GraphiqlPlugin` | Dev only | Disabled in production |

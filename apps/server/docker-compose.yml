@@ -55,8 +55,29 @@ services:
     # RECOMMENDED (especially for production)
     # Want to use our BullMQ with Redis instead of our default database job queue?
     # Checkout our BullMQ plugin: https://docs.vendure.io/reference/core-plugins/job-queue-plugin/bull-mqjob-queue-plugin/
+    #
+    # Settings follow ADR-019 §1: noeviction (a full Redis must reject writes, never drop jobs) and AOF with
+    # one-second fsync so a restart keeps queued work. Set REDIS_PASSWORD in your shell or .env to require a
+    # password locally; leave it empty for the default no-password development setup.
+    # App settings for this container: REDIS_HOST=localhost REDIS_PORT=6479 REDIS_QUEUE_PREFIX=saa9vi-dev
     redis:
         image: redis:7-alpine
+        command:
+            - sh
+            - -c
+            - >
+              exec redis-server
+              --appendonly yes
+              --appendfsync everysec
+              --maxmemory-policy noeviction
+              $${REDIS_PASSWORD:+--requirepass "$$REDIS_PASSWORD"}
+        environment:
+            REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+        healthcheck:
+            test: ["CMD-SHELL", "redis-cli --no-auth-warning $${REDIS_PASSWORD:+-a \"$$REDIS_PASSWORD\"} ping | grep -q PONG"]
+            interval: 10s
+            timeout: 3s
+            retries: 5
         ports:
             - "6479:6379"
         volumes:

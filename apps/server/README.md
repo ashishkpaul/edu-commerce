@@ -132,6 +132,20 @@ used in development.
 - `vendure` - we are referencing the tag we set up during the build.
 - `npm run start:server` - this last part is the actual command that should be run inside the container.
 
+### Job queue and Redis
+
+The job queue is chosen in `src/infrastructure/job-queue.config.ts` (ADR-019 §1):
+
+| Situation | Queue |
+|---|---|
+| `REDIS_HOST` set | BullMQ on Redis, in any environment |
+| `REDIS_HOST` not set, `APP_ENV=dev` | Vendure's database queue |
+| `REDIS_HOST` not set, not dev | The server refuses to start |
+
+Variables: `REDIS_HOST`, `REDIS_PORT` (6379), `REDIS_PASSWORD`, `REDIS_DB` (0), `REDIS_TLS=true`, and `REDIS_QUEUE_PREFIX` (required in production, for example `saa9vi-prod`, never `bull`). Production also requires a password unless `REDIS_ALLOW_NO_PASSWORD=true` records that the network is private. Run the server and the worker as separate processes (`start:server`, `start:worker`) with the same variables. Locally: `docker compose up redis`, then `REDIS_HOST=localhost REDIS_PORT=6479 REDIS_QUEUE_PREFIX=saa9vi-dev`.
+
+Before switching an existing deployment, drain the old database queue (ADR-019 §1.8); BullMQ does not read `job_record`. To run the Redis integration test: `REDIS_HOST=localhost REDIS_PORT=6479 npx vitest run src/infrastructure`.
+
 ### Docker Compose
 
 We've included a [docker-compose.yml](./docker-compose.yml) file which includes configuration for commonly-used
