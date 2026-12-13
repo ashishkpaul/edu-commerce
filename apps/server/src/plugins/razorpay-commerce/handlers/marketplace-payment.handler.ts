@@ -39,12 +39,11 @@ export const marketplacePaymentHandler = new PaymentMethodHandler({
         });
 
         if (!result.success) {
-            return {
-                amount,
-                state: 'Error',
-                errorMessage: result.errorMessage ?? 'Payment failed',
-                metadata: result.metadata,
-            };
+            const errorMessage = result.errorMessage ?? 'Payment failed';
+            if (result.state === 'Declined') {
+                return { amount, state: 'Declined', errorMessage, metadata: result.metadata };
+            }
+            return { amount, state: 'Error', errorMessage, metadata: result.metadata };
         }
 
         return {

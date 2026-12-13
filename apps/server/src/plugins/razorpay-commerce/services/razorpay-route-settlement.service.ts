@@ -9,7 +9,6 @@ import {
     Order,
     Payment,
     RequestContext,
-    RequestContextService,
     TransactionalConnection,
     UserInputError,
 } from '@vendure/core';
@@ -53,7 +52,6 @@ export class RazorpayRouteSettlementService implements OnModuleInit, OnModuleDes
         private readonly connection: TransactionalConnection,
         private readonly eventBus: EventBus,
         private readonly jobQueueService: JobQueueService,
-        private readonly requestContextService: RequestContextService,
         private readonly accountService: RazorpayAccountService,
         private readonly httpClient: RazorpayHttpClient,
         @Inject(RAZORPAY_COMMERCE_PLUGIN_OPTIONS)
