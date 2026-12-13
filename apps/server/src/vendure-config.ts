@@ -15,6 +15,11 @@ import 'dotenv/config';
 import path from 'path';
 import { CustomerAvatarPlugin } from './plugins/customer-avatar/customer-avatar.plugin';
 import {
+    FeeMode,
+    RazorpayCommercePlugin,
+    razorpayWebhookRawBodyMiddleware,
+} from './plugins/razorpay-commerce';
+import {
     MarketplaceChannelAssignmentStrategy,
     SellerMarketplacePlugin,
 } from './plugins/seller-marketplace';
@@ -40,6 +45,7 @@ function validateRequiredProdEnv(): void {
         'EMAIL_TOKEN_ENCRYPTION_KEY',
         'MCP_TOKEN_SECRET',
         'ASSET_URL_PREFIX',
+        'RAZORPAY_CREDENTIAL_ENCRYPTION_KEY',
     ];
     const missing = [
         ...required.filter(name => !process.env[name]?.trim()),
@@ -78,6 +84,13 @@ export const config: VendureConfig = {
         shopApiPath: 'shop-api',
         trustProxy: trustProxyHops,
         csrfPrevention: !IS_DEV,
+        middleware: [
+            {
+                handler: razorpayWebhookRawBodyMiddleware,
+                route: 'webhooks/razorpay',
+                beforeListen: true,
+            },
+        ],
         // In dev, reflect Origin for local tooling; in production require explicit CORS_ORIGINS.
         cors: {
             origin: IS_DEV ? true : parsedCorsOrigins,
@@ -182,6 +195,29 @@ export const config: VendureConfig = {
             // Without a notificationDispatcher the "Send OTP" mutation succeeds
             // silently and no OTP ever reaches the seller.
             notificationDispatcher: marketplaceNotificationDispatcher,
+        }),
+        RazorpayCommercePlugin.init({
+            encryptionKey: process.env.RAZORPAY_CREDENTIAL_ENCRYPTION_KEY,
+            previousEncryptionKey: process.env.RAZORPAY_CREDENTIAL_ENCRYPTION_KEY_PREVIOUS,
+            allowDevFallbackKey: IS_DEV,
+            platformKeyId: process.env.RAZORPAY_PLATFORM_KEY_ID,
+            platformKeySecret: process.env.RAZORPAY_PLATFORM_KEY_SECRET,
+            platformWebhookSecret: process.env.RAZORPAY_PLATFORM_WEBHOOK_SECRET,
+            apiBaseUrl: process.env.RAZORPAY_API_BASE_URL,
+            enableRouteTransfers: process.env.RAZORPAY_ENABLE_ROUTE_TRANSFERS === 'true',
+            enableAutoRefunds: process.env.RAZORPAY_ENABLE_AUTO_REFUNDS === 'true',
+            allowMarketplacePromotions:
+                process.env.RAZORPAY_ALLOW_MARKETPLACE_PROMOTIONS === 'true',
+            routeTransfersOnHoldByDefault: process.env.RAZORPAY_ROUTE_ON_HOLD === 'true',
+            feeMode:
+                process.env.RAZORPAY_PER_ORDER_FEE_MODE === FeeMode.NETTED
+                    ? FeeMode.NETTED
+                    : FeeMode.SHADOW,
+            perOrderFeeMinorUnits: Number.isFinite(
+                Number(process.env.RAZORPAY_PER_ORDER_FEE_PAISE),
+            )
+                ? Number(process.env.RAZORPAY_PER_ORDER_FEE_PAISE)
+                : 500,
         }),
     ],
 };
