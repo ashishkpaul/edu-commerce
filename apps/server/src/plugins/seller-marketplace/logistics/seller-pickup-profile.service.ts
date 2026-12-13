@@ -1,4 +1,5 @@
 import { Injectable, Optional } from "@nestjs/common";
+import { DEFAULT_CHANNEL_CODE } from "@vendure/common/lib/shared-constants";
 import {
   AdministratorService,
   Channel,
@@ -47,7 +48,10 @@ export class SellerPickupProfileService {
 
   /** The Seller that owns the active seller Channel. Throws when the active Channel is not a seller Channel. */
   async resolveSellerForActiveChannel(ctx: RequestContext): Promise<Seller> {
-    const sellerId = ctx.channel?.sellerId;
+    // Vendure assigns a "Default Seller" to the Default Channel, so a sellerId alone does not
+    // prove this is a marketplace seller's shop.
+    const sellerId =
+      ctx.channel?.code === DEFAULT_CHANNEL_CODE ? undefined : ctx.channel?.sellerId;
     if (sellerId == null) {
       throw new UserInputError(
         "Switch to your seller Channel to manage the pickup profile.",
@@ -268,7 +272,7 @@ export class SellerPickupProfileService {
     const channel = await this.connection
       .getRepository(ctx, Channel)
       .findOne({ where: { sellerId } });
-    if (!channel) {
+    if (!channel || channel.code === DEFAULT_CHANNEL_CODE) {
       throw new UserInputError("Seller does not have an assigned Channel.");
     }
     return channel;
