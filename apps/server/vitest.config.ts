@@ -7,6 +7,7 @@ export default defineConfig({
             'src/plugins/seller-marketplace/test/**/*.integration.spec.ts',
             'src/email/test/**/*.spec.ts',
             'src/infrastructure/test/**/*.spec.ts',
+            'src/plugins/razorpay-commerce/test/**/*.spec.ts',
         ],
         restoreMocks: true,
     },
