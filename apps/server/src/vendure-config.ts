@@ -13,6 +13,7 @@ import { HardenPlugin } from '@vendure/harden-plugin';
 import { McpPlugin } from '@vendure/mcp-plugin';
 import 'dotenv/config';
 import path from 'path';
+import { BuyerEngagementPlugin } from './plugins/buyer-engagement';
 import { CustomerAvatarPlugin } from './plugins/customer-avatar/customer-avatar.plugin';
 import {
     FeeMode,
@@ -169,6 +170,10 @@ export const config: VendureConfig = {
               ]
             : []),
         CustomerAvatarPlugin.init({}),
+        BuyerEngagementPlugin.init({
+            // Invalid or missing values fall back to the default cap (500).
+            maxFavoritesPerCustomer: Number(process.env.FAVORITES_MAX_PER_CUSTOMER),
+        }),
         SellerMarketplacePlugin.init({
             isDev: IS_DEV,
             storefrontUrl: process.env.STOREFRONT_URL,

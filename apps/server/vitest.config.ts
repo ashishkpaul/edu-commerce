@@ -8,6 +8,7 @@ export default defineConfig({
             'src/email/test/**/*.spec.ts',
             'src/infrastructure/test/**/*.spec.ts',
             'src/plugins/razorpay-commerce/test/**/*.spec.ts',
+            'src/plugins/buyer-engagement/test/**/*.spec.ts',
         ],
         restoreMocks: true,
     },
