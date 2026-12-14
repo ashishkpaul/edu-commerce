@@ -1,6 +1,6 @@
 # ADR-004 — Buyer Engagement: ServiceEnquiry, Favorites, and Reviews
 
-**Status:** Accepted (amended 11 December 2026: logged-in reviewers only, see "Who may review")  
+**Status:** Accepted (amended 11 December 2026: logged-in reviewers only, see "Who may review"; amended 14 December 2026: favorites detail, see "Favorites")  
 **Date:** 2 December 2026  
 **Owners:** Product / Marketplace / Privacy  
 **Releases:** 1.0–1.1
@@ -20,6 +20,18 @@ Buyer engagement has three distinct purposes: privately saving listings, asking 
 - Private buyer bookmarks
 - No seller notification
 - No purchase intent or review eligibility
+
+**Detail added 14 December 2026 (DEC-070).** This is the wishlist. The storefront may label it "Wishlist"; the code and the docs call it Favorites, and there is one feature and one table, not two.
+
+- Owned by `BuyerEngagementPlugin`. It is not a separate plugin and not part of `SellerMarketplacePlugin`.
+- One row per Customer and Product, enforced by a unique index. It is Product-level, not variant-level, because goods and services are both Products (ADR-003) and a variant is chosen at purchase.
+- Logged-in Customers only. The Customer comes from the session (`ctx.activeUserId`), never from an argument. Shop API only: no Admin API field and no seller Role permission.
+- The entity is **not** Channel-aware. Favorites are a private buyer record, so no Channel scoping can expose them to a seller, and the plugin makes no Channel-aware query over them.
+- Add and remove are idempotent (adding twice or concurrently leaves one row); the list is paged; a Customer has a maximum number of favorites (plugin option, default 500).
+- The list hides Products that are disabled, deleted or not visible in the active Channel. The row is kept, so the Product reappears if it returns.
+- Nothing aggregates favorites: no "N buyers saved this" counts, no seller report, no event the seller plugin listens to.
+- Favorites are removed when the Customer is deleted. Vendure soft-deletes Customers, so the plugin removes the rows on the Customer `deleted` event; a database cascade alone would not fire.
+- **Not decided, so not built:** guest favorites kept in the browser and merged on login, and buyer notifications (price drop, back in stock). Each needs its own decision.
 
 ### ServiceEnquiry
 

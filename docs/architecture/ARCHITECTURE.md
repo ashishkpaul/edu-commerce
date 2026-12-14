@@ -141,7 +141,7 @@ Vendure Core
        │     secret configuration, webhook inbox, reconciliation
        │
        ├── BuyerEngagementPlugin
-       │     private favorites
+       │     private favorites (the wishlist)
        │     prepaid-completion reviews
        │     postpaid buyer-confirmed reviews and moderation
        │
@@ -290,8 +290,9 @@ Conditional on technical spike:
 ## 7. Buyer engagement
 
 ### Favorites
-- Private buyer bookmarks
+- Private buyer bookmarks (the storefront may call it Wishlist)
 - No seller notification
+- One row per Customer and Product, logged-in Customers only, Shop API only, not Channel-aware, no counts exposed (ADR-004, amended 14 Dec 2026)
 
 ### Reviews
 - **Who may review**: only logged-in storefront customers, for products and services; reading approved reviews is public (ADR-004, amended 11 Dec 2026; DEC-060)
