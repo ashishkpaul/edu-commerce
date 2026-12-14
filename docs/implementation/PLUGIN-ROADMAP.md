@@ -14,7 +14,7 @@ This page answers one question: which Vendure plugins does the project still nee
 |---|---|---|---|---|---|---|
 | 1 | `SellerMarketplacePlugin` | **Partly built** (about 7.1 k lines of TypeScript, 53 files) | 001–004, 008, 009, 011–013, 015, 016 | Vendure core | 1.0 → 1.1 | See §3 |
 | 2 | `RazorpayCommercePlugin` | **Partly built** (Tasks 12.1 to 12.4 and inbox recovery implemented and tested; 12.5 and 12.6 held behind flags, DEC-069) | 003, 013 §2 and §5, 014 | 1 | 1.0 (payments) | Marketplace payment design gate |
-| 3 | `BuyerEngagementPlugin` | Not started (reference reviews plugin **not reusable as is**, §3.3) | 004 | 1 | 1.0 | Checkout and fulfilment evidence |
+| 3 | `BuyerEngagementPlugin` | Not started (reference reviews plugin **not reusable as is**; Vendure wishlist example studied for favorites, §3.3) | 004 | 1 | 1.0 | Checkout and fulfilment evidence |
 | 4 | `BigBlueButtonPlugin` | Not started (reference logic studied, §3.4) | 005, 006 | 1, later 2 | 1.0 free room; 1.1 rooms | BBB server, capacity testing |
 | 5 | `AdminSocialAuthPlugin` | Not started | 010 | 1 (provisioned sellers) | 1.0 | None; Task 2.9 |
 | 6 | `FulfilmentDispatchPlugin` | Not started | 017, 020 | 1, `fulfilment-contracts` | 1.1+ | ADR-017 gates; pilot zone |
@@ -112,7 +112,23 @@ Private favorites, reviews gated by completion evidence, postpaid buyer-confirme
 | R5 | Aggregate rating and count are computed from approved reviews and cached with an invalidation on every moderation change; the numbers on a listing never include pending reviews |
 | R6 | Eligibility is a small strategy with two implementations (goods, services) behind one interface, so a later provider lane changes one class. The strategy returns a reason code, never only a boolean, so the storefront can say why a review is not available |
 | R7 | Emit versioned domain events (`ReviewSubmitted`, `ReviewApproved`) for notifications; no email logic inside the review service |
-| R8 | Favorites stay a separate private table with no seller visibility and no effect on eligibility (ADR-004) |
+| R8 | Favorites stay a separate private table with no seller visibility and no effect on eligibility (ADR-004); rules F1 to F9 below |
+
+**Favorites (the wishlist), from the Vendure wishlist example.** Yes, the wishlist belongs in this plugin and is already in scope as Favorites (ADR-004, Task 13.1); it needs no new plugin. The example (`packages/dev-server/example-plugins/wishlist-plugin` in the Vendure repository, about 200 lines, the plugin built in Vendure's "first plugin" tutorial) is **study only**: the structure is adopted, the code is rewritten here, and nine rules differ from it on purpose (DEC-070).
+
+| # | Rule | Example does | Why ours differs |
+|---|---|---|---|
+| F1 | Save a **Product**, not a variant | Saves a `ProductVariant` | Services are Products too (ADR-003), and the variant is chosen at purchase |
+| F2 | Own table with a unique index on Customer and Product | A list relation custom field on `Customer`; the duplicate check is only in service code | Two concurrent adds can both pass a service check; a unique index cannot. A separate table also leaves the `Customer` table alone |
+| F3 | Customer comes from `ctx.activeUserId`, never an argument; `@Allow(Permission.Authenticated)` plus the session check | Same session lookup, but `Permission.Owner` | Matches review rule R1 and ADR-004, so one helper serves favorites and reviews |
+| F4 | Add and remove are idempotent and safe under concurrency | Idempotent only by a read-then-write check | Conflict-ignoring insert on the unique index; removing a missing row is not an error |
+| F5 | Fail closed: only a missing session returns an empty or forbidden result | The list returns `[]` on **any** error | Swallowing errors hides a broken database as "no favorites" |
+| F6 | Paged list and a per-Customer cap (default 500, plugin option) | Returns every item, no limit | Bounds the query and the table |
+| F7 | Private: not Channel-aware, no Admin API field, no seller permission, no counts, no event for the seller plugin | Not addressed | ADR-004: favorites never reach a seller |
+| F8 | Hide a Product that is disabled, deleted or not visible in the active Channel, but keep the row | Returns the variant as stored | The Product reappears if it comes back; the buyer never sees a dead entry |
+| F9 | Remove rows on the Customer `deleted` event | Not addressed | Vendure soft-deletes Customers, so a database cascade alone never fires |
+
+Not part of this task and not decided: guest favorites merged on login, and price-drop or back-in-stock notifications. Both would be new scope (the second also needs a notification-consent decision), so each needs its own ADR amendment first.
 
 **Postpaid reviews and "logged in only":** `ServiceEnquiry.buyerCustomerId` is nullable today, so a guest enquiry has no account. The buyer-confirmation token proves the buyer received the completion request; the review itself is still submitted by a logged-in Customer whose id equals `buyerCustomerId`. A guest enquiry is **not** review-eligible until the buyer logs in and claims it by verified email match. That claim step is a new open gate in ADR-004.
 
