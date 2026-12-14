@@ -35,7 +35,10 @@ import {
 } from './services/razorpay-reconciliation.service';
 import { RazorpayRefundService } from './services/razorpay-refund.service';
 import { RazorpayRouteSettlementService } from './services/razorpay-route-settlement.service';
-import { RazorpayWebhookService } from './services/razorpay-webhook.service';
+import {
+    razorpayInboxRecoveryScheduledTask,
+    RazorpayWebhookService,
+} from './services/razorpay-webhook.service';
 
 @VendurePlugin({
     imports: [PluginCommonModule],
@@ -107,6 +110,7 @@ import { RazorpayWebhookService } from './services/razorpay-webhook.service';
         config.schedulerOptions.tasks = [
             ...(config.schedulerOptions.tasks ?? []),
             razorpayReconciliationScheduledTask,
+            razorpayInboxRecoveryScheduledTask,
         ];
 
         return config;

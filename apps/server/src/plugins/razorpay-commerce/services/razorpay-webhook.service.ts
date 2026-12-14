@@ -19,8 +19,10 @@ import {
     OrderService,
     RequestContext,
     RequestContextService,
+    ScheduledTask,
     TransactionalConnection,
 } from '@vendure/core';
+import { LessThanOrEqual } from 'typeorm';
 
 import { RazorpayInboxExhaustedEvent } from '../../../contracts';
 import {
@@ -41,6 +43,11 @@ import {
 } from '../types';
 import { CredentialCipherService } from './credential-cipher.service';
 import { RazorpayAccountService } from './razorpay-account.service';
+import {
+    INBOX_RECOVERY_BATCH_SIZE,
+    INBOX_RECOVERY_MIN_AGE_SECONDS,
+    isInboxRecoverable,
+} from './webhook-inbox-recovery';
 
 const loggerCtx = 'RazorpayWebhookService';
 
@@ -158,6 +165,12 @@ export class RazorpayWebhookService implements OnModuleInit {
         const inboxRepo = this.connection.rawConnection.getRepository(RazorpayWebhookInbox);
         const existing = await inboxRepo.findOne({ where: { eventId } });
         if (existing) {
+            // A provider redelivery of a row that is still waiting (its queue entry may have been
+            // lost, or we crashed after saving it) must not be swallowed: put it back on the queue.
+            // The claim is atomic, so a double enqueue is harmless.
+            if (isInboxRecoverable(existing, new Date())) {
+                await this.enqueueInbox(existing.id);
+            }
             return { accepted: true, deduplicated: true, inboxId: existing.id };
         }
 
@@ -178,11 +191,69 @@ export class RazorpayWebhookService implements OnModuleInit {
             }),
         );
 
-        if (this.inboxQueue) {
-            await this.inboxQueue.add({ inboxId: saved.id }, { retries: 2 });
-        }
+        // The row is durable, so a failed enqueue must not fail the webhook: the recovery task
+        // (reconcileInbox) re-enqueues it.
+        await this.enqueueInbox(saved.id);
 
         return { accepted: true, deduplicated: false, inboxId: saved.id };
+    }
+
+    /** Puts an inbox row on the queue. Never throws: the row is already durable and recoverable. */
+    private async enqueueInbox(inboxId: ID): Promise<boolean> {
+        if (!this.inboxQueue) {
+            return false;
+        }
+        try {
+            await this.inboxQueue.add({ inboxId }, { retries: 2 });
+            return true;
+        } catch (err) {
+            Logger.error(
+                `Could not enqueue webhook inbox ${String(inboxId)}; the recovery task will retry: ${
+                    err instanceof Error ? err.message : String(err)
+                }`,
+                loggerCtx,
+            );
+            return false;
+        }
+    }
+
+    /**
+     * Task 11.2: recovers inbox rows that no worker will ever pick up on its own.
+     *  - PENDING rows past their retry backoff (lost queue entry, crash between save and enqueue,
+     *    a handler failure waiting for its retry).
+     *  - PROCESSING rows whose lease expired (worker died mid-claim). The next claim retries them,
+     *    or marks them EXHAUSTED and emits RazorpayInboxExhaustedEvent when attempts are used up.
+     * Bounded per run; rows are re-enqueued oldest first.
+     */
+    async reconcileInbox(
+        now: Date = new Date(),
+    ): Promise<{ scanned: number; reenqueued: number; failed: number }> {
+        const repo = this.connection.rawConnection.getRepository(RazorpayWebhookInbox);
+        const candidates = await repo.find({
+            where: [
+                { status: WebhookInboxStatus.PENDING },
+                {
+                    status: WebhookInboxStatus.PROCESSING,
+                    leaseExpiresAt: LessThanOrEqual(now),
+                },
+            ],
+            order: { updatedAt: 'ASC' },
+            take: INBOX_RECOVERY_BATCH_SIZE,
+        });
+
+        let reenqueued = 0;
+        let failed = 0;
+        for (const row of candidates) {
+            if (!isInboxRecoverable(row, now, INBOX_RECOVERY_MIN_AGE_SECONDS)) {
+                continue;
+            }
+            if (await this.enqueueInbox(row.id)) {
+                reenqueued++;
+            } else {
+                failed++;
+            }
+        }
+        return { scanned: candidates.length, reenqueued, failed };
     }
 
     /**
@@ -308,6 +379,9 @@ export class RazorpayWebhookService implements OnModuleInit {
                     }),
                 );
             } else {
+                // The row stays PENDING and is re-enqueued by reconcileInbox once its backoff
+                // (see inboxRetryDelaySeconds) has elapsed. Re-enqueuing here would burn every
+                // attempt within seconds on a transient fault.
                 Logger.warn(
                     `Deferred retry for webhook inbox ${String(claimed.id)} (${claimed.eventType}): ${errorMessage}`,
                     loggerCtx,
@@ -331,7 +405,9 @@ export class RazorpayWebhookService implements OnModuleInit {
             })
             .where('id = :inboxId', { inboxId })
             .andWhere(
-                '(status = :pending OR (status = :processing AND leaseExpiresAt IS NOT NULL AND leaseExpiresAt <= :now))',
+                // Column names are quoted: PostgreSQL folds unquoted identifiers to lower case, so the
+            // camelCase column "leaseExpiresAt" would not be found.
+            '(status = :pending OR (status = :processing AND "leaseExpiresAt" IS NOT NULL AND "leaseExpiresAt" <= :now))',
                 {
                     pending: WebhookInboxStatus.PENDING,
                     processing: WebhookInboxStatus.PROCESSING,
@@ -475,3 +551,15 @@ export class RazorpayWebhookService implements OnModuleInit {
         await repo.save(existing);
     }
 }
+
+export const razorpayInboxRecoveryScheduledTask = new ScheduledTask({
+    id: 'razorpay-webhook-inbox-recovery',
+    description:
+        'Re-enqueues Razorpay webhook inbox rows stranded by a lost queue entry, a crash, or an expired processing lease',
+    schedule: cron => cron.every(1).minutes(),
+    timeout: 60_000,
+    preventOverlap: true,
+    async execute({ injector }) {
+        return injector.get(RazorpayWebhookService).reconcileInbox();
+    },
+});

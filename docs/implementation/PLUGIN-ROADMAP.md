@@ -13,7 +13,7 @@ This page answers one question: which Vendure plugins does the project still nee
 | # | Plugin | In code today | ADRs | Depends on | Release | Blocked by |
 |---|---|---|---|---|---|---|
 | 1 | `SellerMarketplacePlugin` | **Partly built** (about 7.1 k lines of TypeScript, 53 files) | 001–004, 008, 009, 011–013, 015, 016 | Vendure core | 1.0 → 1.1 | See §3 |
-| 2 | `RazorpayCommercePlugin` | Not started (reference logic studied, §3.2) | 003, 013 §2 and §5, 014 | 1 | 1.0 (payments) | Marketplace payment design gate |
+| 2 | `RazorpayCommercePlugin` | **Partly built** (Tasks 12.1 to 12.4 and inbox recovery implemented and tested; 12.5 and 12.6 held behind flags, DEC-069) | 003, 013 §2 and §5, 014 | 1 | 1.0 (payments) | Marketplace payment design gate |
 | 3 | `BuyerEngagementPlugin` | Not started (reference reviews plugin **not reusable as is**, §3.3) | 004 | 1 | 1.0 | Checkout and fulfilment evidence |
 | 4 | `BigBlueButtonPlugin` | Not started (reference logic studied, §3.4) | 005, 006 | 1, later 2 | 1.0 free room; 1.1 rooms | BBB server, capacity testing |
 | 5 | `AdminSocialAuthPlugin` | Not started | 010 | 1 (provisioned sellers) | 1.0 | None; Task 2.9 |
