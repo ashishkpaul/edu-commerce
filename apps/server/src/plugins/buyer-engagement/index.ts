@@ -2,3 +2,8 @@ export * from './buyer-engagement.options';
 export * from './buyer-engagement.plugin';
 export * from './constants';
 export * from './entities/customer-favorite.entity';
+export * from './entities/product-review.entity';
+export * from './entities/product-review-audit.entity';
+export * from './entities/product-review-report.entity';
+export * from './permissions';
+export * from './reviews/review.types';

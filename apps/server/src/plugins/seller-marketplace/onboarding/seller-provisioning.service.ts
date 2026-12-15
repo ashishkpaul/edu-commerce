@@ -52,6 +52,7 @@ import {
 import { ResolvedSellerMarketplacePluginOptions } from '../seller-marketplace.options';
 import { ContactTokenService } from './contact-token.service';
 import { SellerRegistrationEvent, SellerProvisionedEvent } from '../../../contracts/events/seller-events';
+import { REVIEW_PERMISSION_NAMES } from '../../../contracts/permissions/review-permissions';
 import { encryptVerificationToken } from '../../../email/configuration/email.token-encryption';
 
 const loggerCtx = 'SellerProvisioningService';
@@ -74,7 +75,7 @@ export interface ProvisionedSellerResult {
     role: Role;
 }
 
-const SELLER_OWNER_BASE_PERMISSIONS: string[] = [
+export const SELLER_OWNER_BASE_PERMISSIONS: string[] = [
     Permission.Authenticated,
     Permission.ReadCatalog,
     Permission.ReadProduct,
@@ -102,6 +103,12 @@ const SELLER_OWNER_BASE_PERMISSIONS: string[] = [
     reportPostpaidCompletionPermission.Permission,
     manageSellerDigitalDownloadsPermission.Permission,
     manageSellerPickupProfilePermission.Permission,
+    // Reviews of the seller's own Channel (ADR-004, DEC-072). Granted by name, so this plugin does not
+    // import BuyerEngagementPlugin; `resolveSellerOwnerPermissions` drops a name that is not registered.
+    // Remove `moderate` here to make sellers reply-only.
+    REVIEW_PERMISSION_NAMES.read,
+    REVIEW_PERMISSION_NAMES.moderate,
+    REVIEW_PERMISSION_NAMES.reply,
 ];
 
 const PORTAL_ONLY_PERMISSIONS = new Set<string>([

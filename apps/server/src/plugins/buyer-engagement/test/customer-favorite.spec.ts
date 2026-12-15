@@ -35,8 +35,18 @@ describe('options', () => {
 });
 
 describe('privacy by construction (ADR-004, DEC-070)', () => {
-    it('exposes nothing on the Admin API', () => {
-        expect(getPluginAPIExtensions([BuyerEngagementPlugin], 'admin')).toEqual([]);
+    it('exposes no favorite on the Admin API (the Admin API now carries review moderation only)', () => {
+        // Task 13.5 added an Admin API extension for reviews, so "no extension at all" no longer holds.
+        // What must still hold is that no favorite operation, field or type is reachable from it.
+        const admin = getPluginAPIExtensions([BuyerEngagementPlugin], 'admin');
+        const names = admin
+            .flatMap(extension => (extension.schema as { definitions?: unknown[] } | undefined)?.definitions ?? [])
+            .flatMap(definition => {
+                const node = definition as { name?: { value: string }; fields?: { name: { value: string } }[] };
+                return [node.name?.value ?? '', ...(node.fields ?? []).map(field => field.name.value)];
+            });
+        expect(names.length).toBeGreaterThan(0);
+        expect(names.filter(name => /favou?rite|wishlist/i.test(name))).toEqual([]);
         expect(getPluginAPIExtensions([BuyerEngagementPlugin], 'shop')).toHaveLength(1);
     });
 
