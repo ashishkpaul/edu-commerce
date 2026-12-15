@@ -71,6 +71,9 @@ curl -s -H "vendure-token: dz9zzxfkxn2ejnim09do" \
 | `EMAIL_TRANSPORT` | `file` (dev only), `smtp` (`SMTP_HOST/PORT/SECURE/USER/PASS`), or `ses` (`AWS_ACCESS_KEY_ID/SECRET/REGION/SES_SENDING_RATE`) | required in prod (`smtp` or `ses`) |
 | `EMAIL_FROM_ADDRESS` | Sender address for outbound emails | required |
 | `SELLER_NOTIFICATION_RECIPIENTS` | Ops mailing list for `SellerProvisionedEvent` notifications (ADR-009) | required before launch |
+| `REVIEWS_REPORT_HIDE_THRESHOLD` | Number of distinct buyer reports that hides an approved review until a moderator decides (default `1`; ADR-004, DEC-074) | optional |
+| `REVIEWS_CUSTOMER_DELETION_POLICY` | `ANONYMISE` (default: keep text and rating, drop name and link) or `DELETE` when a Customer is deleted; retention is a Legal decision (DEC-074) | optional |
+| `REVIEWS_FULFILLMENT_BACKED_CLASSIFICATIONS` | Comma list of Product classifications reviewable after delivery (default `PHYSICAL_GOODS`; add `PREPAID_SERVICE` / `DIGITAL_DOWNLOAD` only after the ADR-004 completion gate is decided) | optional |
 | `SELLER_REVIEW_RECIPIENTS` | Legacy review alert recipients (retained only until `SellerReviewRequiredHandler` removal) | legacy |
 | `MCP_TOKEN_SECRET` / `MCP_ISSUER` / `ENABLE_MCP_IN_PROD` | MCP plugin OAuth secret/issuer (`McpPlugin` disabled in prod unless `ENABLE_MCP_IN_PROD=true`) | required in prod only if MCP enabled |
 | `SMS_PROVIDER` / `TWILIO_*` | Phone OTP SMS transport | deferred (ADR-008) |
@@ -146,6 +149,7 @@ Other 3.8.3 notes: `formatMoney` in `order-confirmation/body.hbs` is unaffected 
 - [ ] Verify production email delivery (`ses`/`smtp`) and reCAPTCHA v3 live-key scoring end-to-end
 - [ ] Re-run `npm --workspace=apps/server exec -- vitest run --exclude '**/otp-concurrency.integration.spec.ts'` and record the actual pass count as release evidence
 - [ ] Run a reconcile report: any Seller with more than one Channel (should be none)
+- [ ] **Reviews (DEC-072):** run the `buyerEngagement` reviews migration, then the `reconcileSellerOwnerRoles` mutation so already-provisioned seller-owner Roles receive `ReadProductReviews`, `ModerateProductReviews` and `ReplyToProductReviews` (new sellers get them at provisioning). Decide DEC-074 (moderation scope, report threshold, deletion retention) before enabling the storefront review UI
 - [ ] **Production runtime (ADR-019):** Redis provisioned with `noeviction` and AOF, server and worker run as separate processes, S3-compatible bucket created and credential limited to that bucket, existing assets copied under the same keys, old database job queue drained before the BullMQ cutover, alerts on Redis memory, queue depth, oldest waiting job, failed jobs and bucket errors, and a restore drill for Redis and the bucket
 - [ ] Decide and document suspension behaviour: today it sets status + audit only (no session revocation / Role disabling)
 
