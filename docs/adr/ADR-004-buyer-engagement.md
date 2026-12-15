@@ -1,6 +1,6 @@
 # ADR-004 — Buyer Engagement: ServiceEnquiry, Favorites, and Reviews
 
-**Status:** Accepted (amended 11 December 2026: logged-in reviewers only, see "Who may review"; amended 14 December 2026: favorites detail, see "Favorites")  
+**Status:** Accepted (amended 11 December 2026: logged-in reviewers only, see "Who may review"; amended 14 December 2026: favorites detail, see "Favorites"; amended 15 December 2026: reviews implemented, see "Reviews: implementation")  
 **Date:** 2 December 2026  
 **Owners:** Product / Marketplace / Privacy  
 **Releases:** 1.0–1.1
@@ -85,6 +85,21 @@ Buyer engagement has three distinct purposes: privately saving listings, asking 
 - BuyerEngagementPlugin: Review eligibility, moderation, buyer-facing labels
 - Communication via versioned `ServiceEnquiry*` events
 
+### Reviews: implementation (15 December 2026, DEC-072, DEC-074)
+
+Reviews live in `BuyerEngagementPlugin` next to Favorites. What the rules above became in code:
+
+- **Data.** `product_review` is Channel-aware and keeps a scalar `channelId`. `channelId` is the listing's seller Channel, taken from the purchased order line or the completed enquiry; the review is also assigned to the Default Channel, so a seller sees its own reviews and the operator sees all of them. Exactly one of `orderLineId` and `serviceEnquiryId` is set, and each has a unique index, so a second review (or a concurrent one) fails in the database. `product_review_report` has one row per buyer and review. `product_review_audit` is append-only and holds ids and states only.
+- **Server decides.** The Customer comes from the session. The Product, Channel and evidence kind come from the eligibility verdict. The author name is a snapshot such as "Asha K.". None of them is an input field.
+- **Goods** (per order line, on the split seller Order): the Order is placed and not cancelled, a payment of the Order or its aggregate is `Settled`, and `Delivered` Fulfillments cover the full remaining quantity with evidence at or above the minimum for their handler (ADR-017 section 5: the manual lane accepts `SELLER_REPORTED`, providers need `CARRIER_REPORTED`, the local hub needs `VERIFIED_HANDOVER`, `ADMIN_OVERRIDE` is never accepted). `Shipped`, and an Order in `Delivered`, are not evidence. An unknown handler with no evidence record fails closed.
+- **Prepaid services and digital downloads** are not reviewable until the completion gate below is decided. `REVIEWS_FULFILLMENT_BACKED_CLASSIFICATIONS` (default `PHYSICAL_GOODS`) is how that decision is switched on.
+- **Postpaid** reads the authoritative `ServiceEnquiry` by entity name at submit time: status `REVIEW_ELIGIBLE`, `buyerConfirmedAt` set, `buyerCustomerId` equal to the session Customer. A disputed enquiry is not eligible; a guest enquiry reports "not found". The label is the postpaid disclosure above and never "Verified Purchase".
+- **Reason codes.** Eligibility always returns a code (`ELIGIBLE`, `NOT_DELIVERED`, `PARTIALLY_DELIVERED`, `DELIVERY_EVIDENCE_INSUFFICIENT`, `CLASSIFICATION_NOT_REVIEWABLE`, `COMPLETION_DISPUTED`, `ALREADY_REVIEWED`, and so on), so the storefront can say why a review is not available. Another Customer's order line and a missing one both return `TARGET_NOT_FOUND`.
+- **Moderation.** A review starts `PENDING`. States are `PENDING`, `APPROVED`, `REJECTED` and `REPORTED`. Only `APPROVED` reviews are public and counted. An author edit returns a review to `PENDING`. A seller Role moderates and replies in its own Channel only (a review of another Channel is "not found"), may add one public reply to an approved review, and cannot change a review the operator decided on. Rejecting needs a reason that the buyer never sees.
+- **Aggregates.** `Product.reviewSummary` (count, average, distribution) is computed from approved reviews only, cached per Channel and Product, and cleared by tag after every change that can affect it. The default cache is per process, so another process can serve the old value until `summaryCacheTtlSeconds` (default 60).
+- **Events.** `ReviewSubmittedEvent` and `ReviewApprovedEvent` (version 1, in `src/contracts`) carry identifiers only. Nothing in this plugin imports another custom plugin, and the seller plugin grants the review permissions to seller roles by name.
+- **Customer deletion.** Reviews are anonymised by default (`REVIEWS_CUSTOMER_DELETION_POLICY=DELETE` removes them). Retention is a Legal decision (DEC-074).
+
 ---
 
 ## Alternatives considered
@@ -110,6 +125,6 @@ Buyer engagement has three distinct purposes: privately saving listings, asking 
 - Postpaid confirmation token expiry
 - Dispute resolution procedure
 - Minor/guardian workflows legal review
-- **Physical goods review:** decide whether seller/admin `Delivered` transition via `manual-fulfillment` is sufficient for review eligibility, or whether a carrier-webhook-confirmed `Delivered` or buyer confirmation is required (ADR-011 §8)
-- **Guest enquiry claim:** whether a guest enquiry can become review-eligible after the buyer logs in and proves the same verified email, and how long that claim stays open (the default until decided: not eligible)
-- **Prepaid service completion:** define the service-specific completion record (seller-reported completion + buyer confirm/dispute, or other workflow), who sets it, and how it is stored in Vendure (ADR-004 open)
+- **Physical goods review:** decide whether seller/admin `Delivered` transition via `manual-fulfillment` is sufficient for review eligibility, or whether a carrier-webhook-confirmed `Delivered` or buyer confirmation is required (ADR-011 §8). *Implementation default (DEC-072):* ADR-017 section 5 decides the minimum evidence per lane and closes this gate; the code follows it and `minimumEvidenceByHandler` can tighten it
+- **Guest enquiry claim:** whether a guest enquiry can become review-eligible after the buyer logs in and proves the same verified email, and how long that claim stays open (the default until decided: not eligible; implemented, a guest enquiry reports "not found")
+- **Prepaid service completion:** define the service-specific completion record (seller-reported completion + buyer confirm/dispute, or other workflow), who sets it, and how it is stored in Vendure (ADR-004 open). *Implementation default (DEC-072):* prepaid services and downloads are not reviewable until this is decided
