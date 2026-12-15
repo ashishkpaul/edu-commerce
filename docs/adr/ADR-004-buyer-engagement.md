@@ -1,6 +1,6 @@
 # ADR-004 — Buyer Engagement: ServiceEnquiry, Favorites, and Reviews
 
-**Status:** Accepted (amended 11 December 2026: logged-in reviewers only, see "Who may review"; amended 14 December 2026: favorites detail, see "Favorites")  
+**Status:** Accepted (amended 11 December 2026: logged-in reviewers only, see "Who may review"; amended 14 December 2026: favorites detail, see "Favorites"; amended 15 December 2026: favorites on seller storefronts)  
 **Date:** 2 December 2026  
 **Owners:** Product / Marketplace / Privacy  
 **Releases:** 1.0–1.1
@@ -26,11 +26,17 @@ Buyer engagement has three distinct purposes: privately saving listings, asking 
 - Owned by `BuyerEngagementPlugin`. It is not a separate plugin and not part of `SellerMarketplacePlugin`.
 - One row per Customer and Product, enforced by a unique index. It is Product-level, not variant-level, because goods and services are both Products (ADR-003) and a variant is chosen at purchase.
 - Logged-in Customers only. The Customer comes from the session (`ctx.activeUserId`), never from an argument. Shop API only: no Admin API field and no seller Role permission.
-- The entity is **not** Channel-aware. Favorites are a private buyer record, so no Channel scoping can expose them to a seller, and the plugin makes no Channel-aware query over them.
+- The entity is **not** Channel-aware, so a seller Role scoped to a Channel cannot read favorites. That is not the whole rule: see "Seller storefronts" below, where the **active Channel** limits what each request can see or change.
 - Add and remove are idempotent (adding twice or concurrently leaves one row); the list is paged; a Customer has a maximum number of favorites (plugin option, default 500).
-- The list hides Products that are disabled, deleted or not visible in the active Channel. The row is kept, so the Product reappears if it returns.
+- The list and `favoriteProductIds` hide Products that are disabled, deleted or not visible in the active Channel. The row is kept, so the Product reappears if it returns.
 - Nothing aggregates favorites: no "N buyers saved this" counts, no seller report, no event the seller plugin listens to.
 - Favorites are removed when the Customer is deleted. Vendure soft-deletes Customers, so the plugin removes the rows on the Customer `deleted` event; a database cascade alone would not fire.
+- **Seller storefronts (amendment of 15 December 2026, DEC-072).** A seller's branded storefront (ADR-013 §6, host mapped to the seller Channel) runs its requests in that seller's Channel. Vendure reuses one Customer across Channels (a Customer registering with the same email on a seller Channel is the same Customer, assigned to that Channel), so a buyer has **one** saved list, shared between the marketplace and every storefront they use. The active Channel decides what a request sees:
+  - `favorites`, `favoriteProductIds` and `addFavorite` only cover Products visible in the active Channel, so on seller S's storefront the buyer sees, marks and saves only S's Products, never another seller's or the marketplace's.
+  - `removeFavorite` only acts on Products in the active Channel; for any other Product it does nothing and answers exactly as for a Product that is not saved.
+  - On the marketplace (Default Channel) the buyer sees everything they saved, including what they saved from a seller's storefront. That is the buyer's own data.
+  - The seller never sees any of it (rules above). The per-Customer cap counts all rows, whatever Channel they were saved from.
+  - Rejected for now: a separate list per storefront (a unique index on Customer, Product and Channel). It would split the buyer's list and hide a seller-site save from the marketplace; it can be added later without breaking this model.
 - **Not decided, so not built:** guest favorites kept in the browser and merged on login, and buyer notifications (price drop, back in stock). Each needs its own decision.
 
 ### ServiceEnquiry
