@@ -1,6 +1,6 @@
 # Saa9vi (lcos)
 
-A multi-seller education services marketplace built with [Vendure 3.8.2](https://www.vendure.io/) and [Next.js](https://nextjs.org/docs).
+A multi-seller education services marketplace built with [Vendure 3.8.3](https://www.vendure.io/) and [Next.js](https://nextjs.org/docs).
 
 Sellers register free, verify their email, and get an auto-provisioned Channel ([ADR-008](docs/adr/ADR-008-seller-onboarding-auto-provision.md)). Buyers discover prepaid and postpaid education services; live sessions run on BigBlueButton. Zero commission, no mandatory subscriptions ([ADR-002](docs/adr/ADR-002-free-marketplace.md)).
 

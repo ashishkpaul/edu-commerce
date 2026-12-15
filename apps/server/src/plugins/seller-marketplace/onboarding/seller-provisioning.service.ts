@@ -242,7 +242,7 @@ export class SellerProvisioningService {
                 },
             });
 
-            // Vendure 3.8.2 ChannelService.create automatically assigns SuperAdmin and Customer roles.
+            // Vendure 3.8.3 ChannelService.create automatically assigns SuperAdmin and Customer roles.
             const channelResult = await this.channelService.create(txCtx, {
                 code: uniqueChannelCode,
                 token: channelToken,
