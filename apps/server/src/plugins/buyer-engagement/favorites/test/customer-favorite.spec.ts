@@ -5,16 +5,16 @@ import { getPluginAPIExtensions } from '@vendure/core/dist/plugin/plugin-metadat
 import { describe, expect, it, vi } from 'vitest';
 
 import { FavoritesShopResolver } from '../api/favorites.resolver';
-import { buyerEngagementShopApiSchema } from '../api/schema';
-import { resolveBuyerEngagementOptions } from '../buyer-engagement.options';
-import { BuyerEngagementPlugin } from '../buyer-engagement.plugin';
+import { favoritesShopApiSchema } from '../api/schema';
 import { CustomerFavorite } from '../entities/customer-favorite.entity';
+import { resolveFavoritesOptions } from '../favorites.options';
+import { FavoritesPlugin } from '../favorites.plugin';
 import { CustomerFavoriteService } from '../services/customer-favorite.service';
 import { CustomerFavoriteCleanupSubscriber } from '../subscribers/customer-favorite-cleanup.subscriber';
 
 describe('options', () => {
     it('uses safe defaults', () => {
-        expect(resolveBuyerEngagementOptions()).toEqual({
+        expect(resolveFavoritesOptions()).toEqual({
             maxFavoritesPerCustomer: 500,
             defaultPageSize: 20,
             maxPageSize: 50,
@@ -23,31 +23,21 @@ describe('options', () => {
 
     it('ignores invalid values so a bad env value cannot disable a limit', () => {
         for (const bad of [Number.NaN, 0, -5, 1.5, undefined]) {
-            expect(resolveBuyerEngagementOptions({ maxFavoritesPerCustomer: bad as number }).maxFavoritesPerCustomer).toBe(500);
+            expect(resolveFavoritesOptions({ maxFavoritesPerCustomer: bad as number }).maxFavoritesPerCustomer).toBe(500);
         }
-        expect(resolveBuyerEngagementOptions({ maxFavoritesPerCustomer: 25 }).maxFavoritesPerCustomer).toBe(25);
+        expect(resolveFavoritesOptions({ maxFavoritesPerCustomer: 25 }).maxFavoritesPerCustomer).toBe(25);
     });
 
     it('never lets the default page size exceed the maximum page size', () => {
-        const r = resolveBuyerEngagementOptions({ defaultPageSize: 100, maxPageSize: 30 });
+        const r = resolveFavoritesOptions({ defaultPageSize: 100, maxPageSize: 30 });
         expect(r.defaultPageSize).toBe(30);
     });
 });
 
 describe('privacy by construction (ADR-004, DEC-070)', () => {
-    it('exposes no favorite on the Admin API (the Admin API now carries review moderation only)', () => {
-        // Task 13.5 added an Admin API extension for reviews, so "no extension at all" no longer holds.
-        // What must still hold is that no favorite operation, field or type is reachable from it.
-        const admin = getPluginAPIExtensions([BuyerEngagementPlugin], 'admin');
-        const names = admin
-            .flatMap(extension => (extension.schema as { definitions?: unknown[] } | undefined)?.definitions ?? [])
-            .flatMap(definition => {
-                const node = definition as { name?: { value: string }; fields?: { name: { value: string } }[] };
-                return [node.name?.value ?? '', ...(node.fields ?? []).map(field => field.name.value)];
-            });
-        expect(names.length).toBeGreaterThan(0);
-        expect(names.filter(name => /favou?rite|wishlist/i.test(name))).toEqual([]);
-        expect(getPluginAPIExtensions([BuyerEngagementPlugin], 'shop')).toHaveLength(1);
+    it('exposes nothing on the Admin API', () => {
+        expect(getPluginAPIExtensions([FavoritesPlugin], 'admin')).toEqual([]);
+        expect(getPluginAPIExtensions([FavoritesPlugin], 'shop')).toHaveLength(1);
     });
 
     it('is not Channel-aware, so no Channel scoping can reach a favorite', () => {
@@ -68,7 +58,7 @@ describe('privacy by construction (ADR-004, DEC-070)', () => {
 
     it('has no query or field that counts how many Customers saved a Product', () => {
         const names: string[] = [];
-        for (const def of buyerEngagementShopApiSchema.definitions as unknown as Array<{
+        for (const def of favoritesShopApiSchema.definitions as unknown as Array<{
             fields?: Array<{ name: { value: string } }>;
         }>) {
             for (const field of def.fields ?? []) {
@@ -167,7 +157,7 @@ function buildService(opts?: {
             ids.map(id => ({ id, name: `Product ${id}` })),
         ),
     };
-    const options = resolveBuyerEngagementOptions({
+    const options = resolveFavoritesOptions({
         maxFavoritesPerCustomer: opts?.maxFavorites ?? 500,
     });
     const service = new CustomerFavoriteService(

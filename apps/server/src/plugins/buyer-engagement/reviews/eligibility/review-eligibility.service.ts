@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { ID, OrderLine, Product, RequestContext, TransactionalConnection, UserInputError } from '@vendure/core';
 
-import { REVIEW_ELIGIBILITY_MAX_TARGETS } from '../../constants';
-import { ProductReview } from '../../entities/product-review.entity';
+import { REVIEW_ELIGIBILITY_MAX_TARGETS } from '../constants';
+import { ProductReview } from '../entities/product-review.entity';
 import { ReviewEligibilityReason } from '../review.types';
 import { EligibilityResult, ReviewTarget } from './eligibility.types';
 import { FulfillmentBackedEligibilityStrategy } from './fulfillment-backed-eligibility.strategy';

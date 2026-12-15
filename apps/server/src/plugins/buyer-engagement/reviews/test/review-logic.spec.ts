@@ -1,14 +1,14 @@
 import { UserInputError } from '@vendure/core';
 import { describe, expect, it } from 'vitest';
 
-import { resolveBuyerEngagementOptions, resolveReviewOptions } from '../buyer-engagement.options';
-import { resolvePage } from '../reviews/paging';
-import { canTransition, isEditableByAuthor, isPublic } from '../reviews/review-state-machine';
-import { displayNameFor, verificationLabelFor } from '../reviews/review-labels';
-import { assertRating, cleanText } from '../reviews/review-text';
-import { summarise } from '../reviews/services/review-aggregate.service';
-import { DeliveryEvidenceLevel, ReviewEvidenceKind, ReviewState } from '../reviews/review.types';
-import { resolveSellerChannelId } from '../reviews/eligibility/seller-channel';
+import { resolveReviewsOptions } from '../reviews.options';
+import { resolvePage } from '../paging';
+import { canTransition, isEditableByAuthor, isPublic } from '../review-state-machine';
+import { displayNameFor, verificationLabelFor } from '../review-labels';
+import { assertRating, cleanText } from '../review-text';
+import { summarise } from '../services/review-aggregate.service';
+import { DeliveryEvidenceLevel, ReviewEvidenceKind, ReviewState } from '../review.types';
+import { resolveSellerChannelId } from '../eligibility/seller-channel';
 
 describe('review state machine (PLUGIN-ROADMAP R4)', () => {
     const allowed: [ReviewState, ReviewState][] = [
@@ -43,15 +43,8 @@ describe('review state machine (PLUGIN-ROADMAP R4)', () => {
 });
 
 describe('review options', () => {
-    it('keeps the merged favorites options unchanged', () => {
-        expect(resolveBuyerEngagementOptions({ reviews: { reportHideThreshold: 9 } })).toEqual({
-            maxFavoritesPerCustomer: 500,
-            defaultPageSize: 20,
-            maxPageSize: 50,
-        });
-    });
     it('defaults to goods only, anonymise, threshold 1', () => {
-        const o = resolveReviewOptions();
+        const o = resolveReviewsOptions();
         expect(o.fulfillmentBackedClassifications).toEqual(['PHYSICAL_GOODS']);
         expect(o.customerDeletionPolicy).toBe('ANONYMISE');
         expect(o.reportHideThreshold).toBe(1);
@@ -62,16 +55,16 @@ describe('review options', () => {
         });
     });
     it('an empty or invalid classification list falls back to goods only (a bad env value cannot open more)', () => {
-        expect(resolveReviewOptions({ fulfillmentBackedClassifications: [] }).fulfillmentBackedClassifications).toEqual(['PHYSICAL_GOODS']);
+        expect(resolveReviewsOptions({ fulfillmentBackedClassifications: [] }).fulfillmentBackedClassifications).toEqual(['PHYSICAL_GOODS']);
         expect(
-            resolveReviewOptions({ fulfillmentBackedClassifications: ['NOPE', 'POSTPAID_SERVICE'] as never }).fulfillmentBackedClassifications,
+            resolveReviewsOptions({ fulfillmentBackedClassifications: ['NOPE', 'POSTPAID_SERVICE'] as never }).fulfillmentBackedClassifications,
         ).toEqual(['PHYSICAL_GOODS']);
         expect(
-            resolveReviewOptions({ fulfillmentBackedClassifications: ['PHYSICAL_GOODS', 'PREPAID_SERVICE'] }).fulfillmentBackedClassifications,
+            resolveReviewsOptions({ fulfillmentBackedClassifications: ['PHYSICAL_GOODS', 'PREPAID_SERVICE'] }).fulfillmentBackedClassifications,
         ).toEqual(['PHYSICAL_GOODS', 'PREPAID_SERVICE']);
     });
     it('ADMIN_OVERRIDE can never be configured as an accepted minimum', () => {
-        const o = resolveReviewOptions({
+        const o = resolveReviewsOptions({
             providerMinimumEvidence: DeliveryEvidenceLevel.ADMIN_OVERRIDE,
             minimumEvidenceByHandler: { x: DeliveryEvidenceLevel.ADMIN_OVERRIDE, 'manual-fulfillment': 'BOGUS' as never },
         });
@@ -80,14 +73,14 @@ describe('review options', () => {
         expect(o.minimumEvidenceByHandler['manual-fulfillment']).toBe(DeliveryEvidenceLevel.SELLER_REPORTED);
     });
     it('invalid numbers and policies fall back to the defaults', () => {
-        const o = resolveReviewOptions({ reportHideThreshold: Number.NaN, maxBodyLength: -1, customerDeletionPolicy: 'bogus' as never });
+        const o = resolveReviewsOptions({ reportHideThreshold: Number.NaN, maxBodyLength: -1, customerDeletionPolicy: 'bogus' as never });
         expect(o.reportHideThreshold).toBe(1);
         expect(o.maxBodyLength).toBe(4000);
         expect(o.customerDeletionPolicy).toBe('ANONYMISE');
-        expect(resolveReviewOptions({ customerDeletionPolicy: 'DELETE' }).customerDeletionPolicy).toBe('DELETE');
+        expect(resolveReviewsOptions({ customerDeletionPolicy: 'DELETE' }).customerDeletionPolicy).toBe('DELETE');
     });
     it('the default page size never exceeds the maximum', () => {
-        expect(resolveReviewOptions({ defaultPageSize: 100, maxPageSize: 30 }).defaultPageSize).toBe(30);
+        expect(resolveReviewsOptions({ defaultPageSize: 100, maxPageSize: 30 }).defaultPageSize).toBe(30);
     });
 });
 

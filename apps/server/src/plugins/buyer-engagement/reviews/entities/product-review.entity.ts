@@ -11,7 +11,7 @@ import {
 } from '@vendure/core';
 import { Column, Entity, Index, JoinTable, ManyToMany, ManyToOne } from 'typeorm';
 
-import { ReviewEvidenceKind, ReviewState } from '../reviews/review.types';
+import { ReviewEvidenceKind, ReviewState } from '../review.types';
 
 /**
  * A review of a Product, written by a logged-in Customer who has completion evidence (ADR-004, DEC-072).

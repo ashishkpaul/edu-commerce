@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
  */
 const adminUrl = process.env.REVIEWS_TEST_PG_ADMIN_URL;
 const dbName = `reviews_it_${randomBytes(4).toString('hex')}`;
-const MIGRATIONS_DIR = join(__dirname, '../../../migrations');
+const MIGRATIONS_DIR = join(__dirname, '../../../../migrations');
 
 let admin: DataSource;
 let db: DataSource;

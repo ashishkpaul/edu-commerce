@@ -8,12 +8,12 @@ import {
     readProductReviewsPermission,
     replyToProductReviewsPermission,
 } from '../permissions';
-import { verificationLabelFor } from '../reviews/review-labels';
+import { verificationLabelFor } from '../review-labels';
 import {
     AdminReview,
     AdminReviewListInput,
     ReviewModerationService,
-} from '../reviews/services/review-moderation.service';
+} from '../services/review-moderation.service';
 
 @Resolver()
 export class ReviewsAdminResolver {

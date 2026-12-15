@@ -2,8 +2,8 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { EventBus, Logger } from '@vendure/core';
 
 import { loggerCtx } from '../constants';
-import { ReviewAggregateChangedEvent } from '../reviews/events/review-aggregate-changed.event';
-import { ReviewAggregateService } from '../reviews/services/review-aggregate.service';
+import { ReviewAggregateChangedEvent } from '../events/review-aggregate-changed.event';
+import { ReviewAggregateService } from '../services/review-aggregate.service';
 
 /**
  * Clears a Product's cached rating summary after any change that can affect it (PLUGIN-ROADMAP R5).

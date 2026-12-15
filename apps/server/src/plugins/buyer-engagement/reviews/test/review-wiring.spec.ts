@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'fs';
+import { join } from 'path';
+
 import { CustomerEvent, Permission } from '@vendure/core';
 import { PERMISSIONS_METADATA_KEY } from '@vendure/core/dist/api/decorators/allow.decorator';
 import { getConfigurationFunction, getPluginAPIExtensions } from '@vendure/core/dist/plugin/plugin-metadata';
@@ -6,15 +9,15 @@ import { Subject } from 'rxjs';
 import { getMetadataArgsStorage } from 'typeorm';
 import { describe, expect, it, vi } from 'vitest';
 
-import { REVIEW_PERMISSION_NAME_LIST, REVIEW_PERMISSION_NAMES } from '../../../contracts';
-import { SELLER_OWNER_BASE_PERMISSIONS } from '../../seller-marketplace/onboarding/seller-provisioning.service';
+import { REVIEW_PERMISSION_NAME_LIST, REVIEW_PERMISSION_NAMES } from '../../../../contracts';
+import { SELLER_OWNER_BASE_PERMISSIONS } from '../../../seller-marketplace/onboarding/seller-provisioning.service';
 import { ReviewsAdminResolver } from '../api/reviews-admin.resolver';
 import { reviewsAdminApiSchema, reviewsShopApiSchema } from '../api/reviews-schema';
 import { ReviewsShopResolver } from '../api/reviews-shop.resolver';
-import { buyerEngagementCombinedShopApiSchema, BuyerEngagementPlugin } from '../buyer-engagement.plugin';
 import { ProductReview } from '../entities/product-review.entity';
 import { ProductReviewReport } from '../entities/product-review-report.entity';
 import { reviewPermissions } from '../permissions';
+import { ReviewsPlugin } from '../reviews.plugin';
 import { CustomerReviewCleanupSubscriber } from '../subscribers/customer-review-cleanup.subscriber';
 
 const allowed = (proto: object, method: string): string[] => Reflect.getMetadata(PERMISSIONS_METADATA_KEY, (proto as any)[method]);
@@ -30,7 +33,7 @@ describe('permissions', () => {
         expect(reviewPermissions.map(p => p.Permission).sort()).toEqual([...REVIEW_PERMISSION_NAME_LIST].sort());
     });
     it('registers them with Vendure as custom permissions', async () => {
-        const config: any = await getConfigurationFunction(BuyerEngagementPlugin)!({ authOptions: { customPermissions: [] } } as any);
+        const config: any = await getConfigurationFunction(ReviewsPlugin)!({ authOptions: { customPermissions: [] } } as any);
         expect(config.authOptions.customPermissions.map((p: any) => p.Permission)).toEqual(expect.arrayContaining([...REVIEW_PERMISSION_NAME_LIST]));
     });
     it('seller owner roles get review permissions, so a seller can moderate its own Channel (guards against drift)', () => {
@@ -83,15 +86,37 @@ describe('schema: the server derives who, what and where (R1, R3)', () => {
         const fields = objectType(reviewsAdminApiSchema, 'ProductReview').fields!.map(f => f.name.value);
         expect(fields.filter(f => /customerId|customer\b|email|userId/i.test(f))).toEqual([]);
     });
-    it('the Shop schema still carries Favorites next to reviews, in one extension', () => {
-        expect(getPluginAPIExtensions([BuyerEngagementPlugin], 'shop')).toHaveLength(1);
-        const mutations = extension(buyerEngagementCombinedShopApiSchema, 'Mutation').fields?.map(f => f.name.value) ?? [];
-        // Two `extend type Mutation` blocks are merged; collect names from every block.
-        const all = buyerEngagementCombinedShopApiSchema.definitions
-            .filter(d => d.kind === 'ObjectTypeExtension' && d.name.value === 'Mutation')
+    it('the Shop schema carries reviews only, as one extension, and no Favorites operation', () => {
+        expect(getPluginAPIExtensions([ReviewsPlugin], 'shop')).toHaveLength(1);
+        const all = reviewsShopApiSchema.definitions
+            .filter(d => d.kind === 'ObjectTypeExtension' && ['Mutation', 'Query'].includes(d.name.value))
             .flatMap(d => ((d as unknown as ObjectTypeDefinitionNode).fields ?? []).map(f => f.name.value));
-        expect(all).toEqual(expect.arrayContaining(['addFavorite', 'removeFavorite', 'submitProductReview', 'reportProductReview']));
-        expect(mutations.length).toBeGreaterThan(0);
+        expect(all).toEqual(expect.arrayContaining(['submitProductReview', 'reportProductReview', 'productReviews']));
+        expect(all.filter(name => /favorite/i.test(name))).toEqual([]);
+    });
+});
+
+describe('plugin independence', () => {
+    // FavoritesPlugin and ReviewsPlugin are separate domains (ADR-004): neither may import the other.
+    const sourceFiles = (dir: string): string[] =>
+        readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+            const full = join(dir, entry.name);
+            return entry.isDirectory() ? sourceFiles(full) : /\.tsx?$/.test(entry.name) ? [full] : [];
+        });
+    const importsOf = (file: string): string[] =>
+        [...readFileSync(file, 'utf8').matchAll(/from\s+'([^']+)'/g)].map(match => match[1]);
+
+    it('reviews never import from favorites', () => {
+        const offenders = sourceFiles(join(__dirname, '..')).filter(file =>
+            importsOf(file).some(spec => /(^|\/)favorites(\/|$)/.test(spec)),
+        );
+        expect(offenders).toEqual([]);
+    });
+    it('favorites never import from reviews', () => {
+        const offenders = sourceFiles(join(__dirname, '../../favorites')).filter(file =>
+            importsOf(file).some(spec => /(^|\/)reviews(\/|$)/.test(spec)),
+        );
+        expect(offenders).toEqual([]);
     });
 });
 

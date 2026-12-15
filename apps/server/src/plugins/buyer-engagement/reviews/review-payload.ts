@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto';
 
 import { ReviewContractPayload } from '../../../contracts';
-import { ProductReview } from '../entities/product-review.entity';
+import { ProductReview } from './entities/product-review.entity';
 
 /** Builds the version 1 contract payload. Identifiers only: no review text, no reviewer identity. */
 export function buildReviewPayload(

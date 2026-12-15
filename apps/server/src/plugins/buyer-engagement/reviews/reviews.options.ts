@@ -1,7 +1,4 @@
 import {
-    DEFAULT_FAVORITES_MAX_PAGE_SIZE,
-    DEFAULT_FAVORITES_PAGE_SIZE,
-    DEFAULT_MAX_FAVORITES_PER_CUSTOMER,
     DEFAULT_REVIEW_BODY_MAX_LENGTH,
     DEFAULT_REVIEW_MAX_PAGE_SIZE,
     DEFAULT_REVIEW_PAGE_SIZE,
@@ -11,22 +8,7 @@ import {
     DEFAULT_REVIEW_TITLE_MAX_LENGTH,
     MANUAL_FULFILLMENT_HANDLER_CODE,
 } from './constants';
-import { DeliveryEvidenceLevel } from './reviews/review.types';
-
-export interface BuyerEngagementPluginOptions {
-    /**
-     * Most Products one Customer can save. Passed from `vendure-config.ts`
-     * (`FAVORITES_MAX_PER_CUSTOMER`). The cap is checked before each insert, so under concurrent
-     * requests from the same Customer it can be exceeded by at most the number of simultaneous adds.
-     */
-    maxFavoritesPerCustomer?: number;
-    /** Page size when the `favorites` query gets no `take`. */
-    defaultPageSize?: number;
-    /** Largest page the `favorites` query will return, whatever `take` asks for. */
-    maxPageSize?: number;
-    /** Review settings (Tasks 13.2 to 13.5). Every field has a default. */
-    reviews?: ReviewPluginOptions;
-}
+import { DeliveryEvidenceLevel } from './review.types';
 
 /** What happens to a Customer's reviews when the Customer is deleted. */
 export type ReviewCustomerDeletionPolicy = 'ANONYMISE' | 'DELETE';
@@ -40,7 +22,7 @@ const FULFILLMENT_BACKED_CLASSIFICATIONS: readonly FulfillmentBackedClassificati
     'PREPAID_SERVICE',
 ];
 
-export interface ReviewPluginOptions {
+export interface ReviewsPluginOptions {
     /**
      * Classifications reviewable through a `Delivered` Fulfillment. Default `['PHYSICAL_GOODS']`.
      * `PREPAID_SERVICE` and `DIGITAL_DOWNLOAD` stay out until ADR-004's open gate (the service
@@ -71,38 +53,16 @@ export interface ReviewPluginOptions {
     summaryCacheTtlSeconds?: number;
 }
 
-export type ResolvedReviewOptions = Required<ReviewPluginOptions>;
-
-export type ResolvedBuyerEngagementPluginOptions = Required<
-    Omit<BuyerEngagementPluginOptions, 'reviews'>
->;
+export type ResolvedReviewsPluginOptions = Required<ReviewsPluginOptions>;
 
 function positiveInt(value: unknown, fallback: number): number {
     return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : fallback;
 }
 
-/** Anything that is not a positive whole number falls back to the default, so a bad env value cannot disable a limit. */
-export function resolveBuyerEngagementOptions(
-    options: BuyerEngagementPluginOptions = {},
-): ResolvedBuyerEngagementPluginOptions {
-    const maxPageSize = positiveInt(options.maxPageSize, DEFAULT_FAVORITES_MAX_PAGE_SIZE);
-    return {
-        maxFavoritesPerCustomer: positiveInt(
-            options.maxFavoritesPerCustomer,
-            DEFAULT_MAX_FAVORITES_PER_CUSTOMER,
-        ),
-        maxPageSize,
-        defaultPageSize: Math.min(
-            positiveInt(options.defaultPageSize, DEFAULT_FAVORITES_PAGE_SIZE),
-            maxPageSize,
-        ),
-    };
-}
-
 const EVIDENCE_LEVELS = new Set<string>(Object.values(DeliveryEvidenceLevel));
 
 /** Anything invalid falls back to the default, so a bad env value can never loosen a rule. */
-export function resolveReviewOptions(options: ReviewPluginOptions = {}): ResolvedReviewOptions {
+export function resolveReviewsOptions(options: ReviewsPluginOptions = {}): ResolvedReviewsPluginOptions {
     const maxPageSize = positiveInt(options.maxPageSize, DEFAULT_REVIEW_MAX_PAGE_SIZE);
 
     const classifications = (options.fulfillmentBackedClassifications ?? []).filter(value =>

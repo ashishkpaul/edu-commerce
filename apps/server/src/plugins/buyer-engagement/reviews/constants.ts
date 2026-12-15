@@ -1,16 +1,9 @@
-export const BUYER_ENGAGEMENT_PLUGIN_OPTIONS = Symbol('BUYER_ENGAGEMENT_PLUGIN_OPTIONS');
-
 /** Log context shared by the plugin's services. */
-export const loggerCtx = 'BuyerEngagementPlugin';
+export const loggerCtx = 'ReviewsPlugin';
 
-/** A Customer can save at most this many Products (ADR-004, DEC-070). */
-export const DEFAULT_MAX_FAVORITES_PER_CUSTOMER = 500;
-export const DEFAULT_FAVORITES_PAGE_SIZE = 20;
-export const DEFAULT_FAVORITES_MAX_PAGE_SIZE = 50;
+export const REVIEWS_PLUGIN_OPTIONS = Symbol('REVIEWS_PLUGIN_OPTIONS');
 
-export const BUYER_ENGAGEMENT_REVIEW_OPTIONS = Symbol('BUYER_ENGAGEMENT_REVIEW_OPTIONS');
-
-/** Review defaults (ADR-004, DEC-072). Every one can be overridden through `BuyerEngagementPlugin.init({ reviews })`. */
+/** Review defaults (ADR-004, DEC-072). Every one can be overridden through `ReviewsPlugin.init()`. */
 export const DEFAULT_REVIEW_PAGE_SIZE = 10;
 export const DEFAULT_REVIEW_MAX_PAGE_SIZE = 50;
 export const DEFAULT_REVIEW_TITLE_MAX_LENGTH = 120;

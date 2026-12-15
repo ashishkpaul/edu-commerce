@@ -1,4 +1,4 @@
-import { POSTPAID_REVIEW_LABEL, VERIFIED_PURCHASE_LABEL } from '../constants';
+import { POSTPAID_REVIEW_LABEL, VERIFIED_PURCHASE_LABEL } from './constants';
 import { ReviewEvidenceKind } from './review.types';
 
 /** The buyer-facing label for how a review was verified. Postpaid never gets "Verified Purchase" (ADR-004). */

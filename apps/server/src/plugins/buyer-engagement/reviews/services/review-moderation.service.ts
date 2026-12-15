@@ -11,11 +11,11 @@ import {
 } from '@vendure/core';
 
 import { ReviewApprovedEvent } from '../../../../contracts';
-import { ResolvedReviewOptions } from '../../buyer-engagement.options';
-import { BUYER_ENGAGEMENT_REVIEW_OPTIONS } from '../../constants';
-import { ProductReview } from '../../entities/product-review.entity';
-import { ProductReviewAudit } from '../../entities/product-review-audit.entity';
-import { ProductReviewReport } from '../../entities/product-review-report.entity';
+import { ResolvedReviewsPluginOptions } from '../reviews.options';
+import { REVIEWS_PLUGIN_OPTIONS } from '../constants';
+import { ProductReview } from '../entities/product-review.entity';
+import { ProductReviewAudit } from '../entities/product-review-audit.entity';
+import { ProductReviewReport } from '../entities/product-review-report.entity';
 import { ReviewAggregateChangedEvent } from '../events/review-aggregate-changed.event';
 import { PageInput, resolvePage } from '../paging';
 import { buildReviewPayload } from '../review-payload';
@@ -56,7 +56,7 @@ export class ReviewModerationService {
         private readonly channelService: ChannelService,
         private readonly administratorService: AdministratorService,
         private readonly audit: ReviewAuditService,
-        @Inject(BUYER_ENGAGEMENT_REVIEW_OPTIONS) private readonly options: ResolvedReviewOptions,
+        @Inject(REVIEWS_PLUGIN_OPTIONS) private readonly options: ResolvedReviewsPluginOptions,
     ) {}
 
     async list(

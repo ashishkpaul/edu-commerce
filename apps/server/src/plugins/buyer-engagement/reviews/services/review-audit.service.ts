@@ -5,7 +5,7 @@ import {
     ProductReviewAudit,
     ReviewAuditAction,
     ReviewAuditActor,
-} from '../../entities/product-review-audit.entity';
+} from '../entities/product-review-audit.entity';
 import { ReviewState } from '../review.types';
 
 export interface ReviewAuditInput {

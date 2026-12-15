@@ -23,7 +23,7 @@ Buyer engagement has three distinct purposes: privately saving listings, asking 
 
 **Detail added 14 December 2026 (DEC-070).** This is the wishlist. The storefront may label it "Wishlist"; the code and the docs call it Favorites, and there is one feature and one table, not two.
 
-- Owned by `BuyerEngagementPlugin`. It is not a separate plugin and not part of `SellerMarketplacePlugin`.
+- Owned by `FavoritesPlugin` (`apps/server/src/plugins/buyer-engagement/favorites`, DEC-075). It is not part of `SellerMarketplacePlugin`, and it shares nothing with `ReviewsPlugin`.
 - One row per Customer and Product, enforced by a unique index. It is Product-level, not variant-level, because goods and services are both Products (ADR-003) and a variant is chosen at purchase.
 - Logged-in Customers only. The Customer comes from the session (`ctx.activeUserId`), never from an argument. Shop API only: no Admin API field and no seller Role permission.
 - The entity is **not** Channel-aware. Favorites are a private buyer record, so no Channel scoping can expose them to a seller, and the plugin makes no Channel-aware query over them.
@@ -82,12 +82,14 @@ Buyer engagement has three distinct purposes: privately saving listings, asking 
 ### Plugin ownership
 
 - SellerMarketplacePlugin: ServiceEnquiry lifecycle
-- BuyerEngagementPlugin: Review eligibility, moderation, buyer-facing labels
+- ReviewsPlugin: Review eligibility, moderation, buyer-facing labels
+- FavoritesPlugin: private Favorites (the wishlist)
+- Both live under `apps/server/src/plugins/buyer-engagement/` as two independent Vendure plugins (DEC-075). Neither imports the other, and neither imports another custom plugin.
 - Communication via versioned `ServiceEnquiry*` events
 
 ### Reviews: implementation (15 December 2026, DEC-072, DEC-074)
 
-Reviews live in `BuyerEngagementPlugin` next to Favorites. What the rules above became in code:
+Reviews live in `ReviewsPlugin` (`apps/server/src/plugins/buyer-engagement/reviews`), separate from `FavoritesPlugin`. What the rules above became in code:
 
 - **Data.** `product_review` is Channel-aware and keeps a scalar `channelId`. `channelId` is the listing's seller Channel, taken from the purchased order line or the completed enquiry; the review is also assigned to the Default Channel, so a seller sees its own reviews and the operator sees all of them. Exactly one of `orderLineId` and `serviceEnquiryId` is set, and each has a unique index, so a second review (or a concurrent one) fails in the database. `product_review_report` has one row per buyer and review. `product_review_audit` is append-only and holds ids and states only.
 - **Server decides.** The Customer comes from the session. The Product, Channel and evidence kind come from the eligibility verdict. The author name is a snapshot such as "Asha K.". None of them is an input field.

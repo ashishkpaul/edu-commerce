@@ -104,7 +104,7 @@ export const SELLER_OWNER_BASE_PERMISSIONS: string[] = [
     manageSellerDigitalDownloadsPermission.Permission,
     manageSellerPickupProfilePermission.Permission,
     // Reviews of the seller's own Channel (ADR-004, DEC-072). Granted by name, so this plugin does not
-    // import BuyerEngagementPlugin; `resolveSellerOwnerPermissions` drops a name that is not registered.
+    // import ReviewsPlugin; `resolveSellerOwnerPermissions` drops a name that is not registered.
     // Remove `moderate` here to make sellers reply-only.
     REVIEW_PERMISSION_NAMES.read,
     REVIEW_PERMISSION_NAMES.moderate,

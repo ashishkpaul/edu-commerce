@@ -1,7 +1,7 @@
 import { Customer, DeepPartial, EntityId, ID, VendureEntity } from '@vendure/core';
 import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
 
-import { ReviewReportReason } from '../reviews/review.types';
+import { ReviewReportReason } from '../review.types';
 import { ProductReview } from './product-review.entity';
 
 /**

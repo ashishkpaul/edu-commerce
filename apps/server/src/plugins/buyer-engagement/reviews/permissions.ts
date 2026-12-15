@@ -1,6 +1,6 @@
 import { PermissionDefinition } from '@vendure/core';
 
-import { REVIEW_PERMISSION_NAMES } from '../../contracts';
+import { REVIEW_PERMISSION_NAMES } from '../../../contracts';
 
 /**
  * Review permissions (ADR-004, PLUGIN-ROADMAP R4). A seller Role holds them for its own Channel only;

@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { CacheService, ID, RequestContext, TransactionalConnection } from '@vendure/core';
 
-import { BUYER_ENGAGEMENT_REVIEW_OPTIONS } from '../../constants';
-import { ResolvedReviewOptions } from '../../buyer-engagement.options';
-import { ProductReview } from '../../entities/product-review.entity';
+import { REVIEWS_PLUGIN_OPTIONS } from '../constants';
+import { ResolvedReviewsPluginOptions } from '../reviews.options';
+import { ProductReview } from '../entities/product-review.entity';
 import { REVIEW_RATING_MAX, REVIEW_RATING_MIN, ReviewState } from '../review.types';
 
 /** Plain JSON, so any cache strategy (in-memory, database, Redis) can store it. */
@@ -16,8 +16,8 @@ export interface ReviewSummary {
 }
 
 const cacheKey = (channelId: ID, productId: ID): string =>
-    `buyer-engagement:review-summary:${String(channelId)}:${String(productId)}`;
-const productTag = (productId: ID): string => `buyer-engagement:review-product:${String(productId)}`;
+    `reviews:review-summary:${String(channelId)}:${String(productId)}`;
+const productTag = (productId: ID): string => `reviews:review-product:${String(productId)}`;
 
 /**
  * Rating and count of a Product, computed from `APPROVED` reviews only, so a pending, rejected or
@@ -30,7 +30,7 @@ export class ReviewAggregateService {
     constructor(
         private readonly connection: TransactionalConnection,
         private readonly cacheService: CacheService,
-        @Inject(BUYER_ENGAGEMENT_REVIEW_OPTIONS) private readonly options: ResolvedReviewOptions,
+        @Inject(REVIEWS_PLUGIN_OPTIONS) private readonly options: ResolvedReviewsPluginOptions,
     ) {}
 
     async getSummary(ctx: RequestContext, productId: ID): Promise<ReviewSummary> {

@@ -1,10 +1,10 @@
 import { FulfillmentLine, OrderLine, Payment, Product } from '@vendure/core';
 import { describe, expect, it } from 'vitest';
 
-import { resolveReviewOptions, ReviewPluginOptions } from '../buyer-engagement.options';
-import { FulfillmentBackedEligibilityStrategy } from '../reviews/eligibility/fulfillment-backed-eligibility.strategy';
-import { PostpaidEligibilityStrategy, SERVICE_ENQUIRY_ENTITY } from '../reviews/eligibility/postpaid-eligibility.strategy';
-import { DeliveryEvidenceLevel as L, ReviewEligibilityReason as R, ReviewEvidenceKind } from '../reviews/review.types';
+import { resolveReviewsOptions, ReviewsPluginOptions } from '../reviews.options';
+import { FulfillmentBackedEligibilityStrategy } from '../eligibility/fulfillment-backed-eligibility.strategy';
+import { PostpaidEligibilityStrategy, SERVICE_ENQUIRY_ENTITY } from '../eligibility/postpaid-eligibility.strategy';
+import { DeliveryEvidenceLevel as L, ReviewEligibilityReason as R, ReviewEvidenceKind } from '../review.types';
 import { ctx, fakeConnection, fakeQb } from './fakes';
 
 const DEFAULT = { id: 1, code: '__default_channel__', sellerId: undefined };
@@ -25,13 +25,13 @@ const delivered = (quantity: number, handlerCode = 'manual-fulfillment', customF
     fulfillment: { handlerCode, state: 'Delivered', customFields },
 });
 
-function goods(opts: { line?: unknown; settled?: number; fulfillmentLines?: unknown[]; options?: ReviewPluginOptions } = {}) {
+function goods(opts: { line?: unknown; settled?: number; fulfillmentLines?: unknown[]; options?: ReviewsPluginOptions } = {}) {
     const repos = new Map<unknown, unknown>([
         [OrderLine, { findOne: async () => ('line' in opts ? opts.line : makeLine()) }],
         [Payment, { createQueryBuilder: () => fakeQb({ getCount: opts.settled ?? 1 }) }],
         [FulfillmentLine, { createQueryBuilder: () => fakeQb({ getMany: opts.fulfillmentLines ?? [delivered(1)] }) }],
     ]);
-    return new FulfillmentBackedEligibilityStrategy(fakeConnection(repos), resolveReviewOptions(opts.options));
+    return new FulfillmentBackedEligibilityStrategy(fakeConnection(repos), resolveReviewsOptions(opts.options));
 }
 const run = (s: FulfillmentBackedEligibilityStrategy, customerId = 5) => s.evaluate(ctx(), customerId, 40);
 

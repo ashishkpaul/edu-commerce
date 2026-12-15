@@ -11,14 +11,14 @@ import {
 } from '@vendure/core';
 
 import { ReviewSubmittedEvent } from '../../../../contracts';
-import { ResolvedReviewOptions } from '../../buyer-engagement.options';
+import { ResolvedReviewsPluginOptions } from '../reviews.options';
 import {
-    BUYER_ENGAGEMENT_REVIEW_OPTIONS,
+    REVIEWS_PLUGIN_OPTIONS,
     FALLBACK_AUTHOR_NAME,
     loggerCtx,
-} from '../../constants';
-import { ProductReview } from '../../entities/product-review.entity';
-import { ProductReviewReport } from '../../entities/product-review-report.entity';
+} from '../constants';
+import { ProductReview } from '../entities/product-review.entity';
+import { ProductReviewReport } from '../entities/product-review-report.entity';
 import { EligibilityResult } from '../eligibility/eligibility.types';
 import { ReviewEligibilityService } from '../eligibility/review-eligibility.service';
 import { ReviewAggregateChangedEvent } from '../events/review-aggregate-changed.event';
@@ -77,7 +77,7 @@ export class ProductReviewService {
         private readonly customers: ReviewCustomerService,
         private readonly eligibility: ReviewEligibilityService,
         private readonly audit: ReviewAuditService,
-        @Inject(BUYER_ENGAGEMENT_REVIEW_OPTIONS) private readonly options: ResolvedReviewOptions,
+        @Inject(REVIEWS_PLUGIN_OPTIONS) private readonly options: ResolvedReviewsPluginOptions,
     ) {}
 
     // -- reading ---------------------------------------------------------------------------------

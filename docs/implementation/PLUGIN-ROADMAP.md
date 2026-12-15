@@ -14,7 +14,7 @@ This page answers one question: which Vendure plugins does the project still nee
 |---|---|---|---|---|---|---|
 | 1 | `SellerMarketplacePlugin` | **Partly built** (about 7.1 k lines of TypeScript, 53 files) | 001–004, 008, 009, 011–013, 015, 016 | Vendure core | 1.0 → 1.1 | See §3 |
 | 2 | `RazorpayCommercePlugin` | **Partly built** (Tasks 12.1 to 12.4 and inbox recovery implemented and tested; 12.5 and 12.6 held behind flags, DEC-069) | 003, 013 §2 and §5, 014 | 1 | 1.0 (payments) | Marketplace payment design gate |
-| 3 | `BuyerEngagementPlugin` | **Implemented** (Favorites, Task 13.1, DEC-071; reviews, Tasks 13.2, 13.3, 13.5 and the postpaid read side of 13.4, DEC-072; prepaid service completion and guest-enquiry claim stay gated; reference reviews plugin **not reusable as is**, §3.3) | 004 | 1 | 1.0 | Checkout and fulfilment evidence |
+| 3 | `FavoritesPlugin` and `ReviewsPlugin` (two plugins under `buyer-engagement/`, DEC-075) | **Implemented** (Favorites, Task 13.1, DEC-071; reviews, Tasks 13.2, 13.3, 13.5 and the postpaid read side of 13.4, DEC-072; prepaid service completion and guest-enquiry claim stay gated; reference reviews plugin **not reusable as is**, §3.3) | 004 | 1 | 1.0 | Checkout and fulfilment evidence |
 | 4 | `BigBlueButtonPlugin` | Not started (reference logic studied, §3.4) | 005, 006 | 1, later 2 | 1.0 free room; 1.1 rooms | BBB server, capacity testing |
 | 5 | `AdminSocialAuthPlugin` | Not started | 010 | 1 (provisioned sellers) | 1.0 | None; Task 2.9 |
 | 6 | `FulfilmentDispatchPlugin` | Not started | 017, 020 | 1, `fulfilment-contracts` | 1.1+ | ADR-017 gates; pilot zone |
@@ -89,9 +89,9 @@ Scope per ARCHITECTURE §4 and §6 and ADR-013 §2 and §5: platform `Marketplac
 
 **Vendure contract to follow** ([payment-method-config-options](https://docs.vendure.io/current/core/reference/typescript-api/payment/payment-method-config-options.md), [Payment core concept](https://docs.vendure.io/current/core/core-concepts/payment.md)): `createPayment` and `settlePayment` are required; `cancelPayment` (since 1.7.0), `createRefund` and `onStateTransitionStart` are optional. Return `Settled` for a one-step capture or `Authorized` for the two-step flow. If `createRefund` is omitted an administrator must settle refunds manually, which the zero-commission, per-seller model cannot accept, so it is required here. The payment doc covers webhooks only for hosted pages (validate the callback with a pre-shared secret); everything in P6 and P7 is therefore our policy (tier D), not Vendure behaviour.
 
-### 3.3 `BuyerEngagementPlugin`
+### 3.3 `FavoritesPlugin` and `ReviewsPlugin`
 
-Private favorites, reviews gated by completion evidence, postpaid buyer-confirmed reviews, moderation (ADR-004). Review eligibility for shipped goods reads the delivery-outcome event from `fulfilment-contracts` and the ADR-017 §5 minimum, not Dispatch's tables. Small compared with plugins 1, 2 and 4. AI-GUIDE Phase 13 holds the task prompts (gated, see below).
+Two independent plugins in `apps/server/src/plugins/buyer-engagement/` (`favorites/` and `reviews/`, DEC-075). Private favorites, reviews gated by completion evidence, postpaid buyer-confirmed reviews, moderation (ADR-004). Review eligibility for shipped goods reads the delivery-outcome event from `fulfilment-contracts` and the ADR-017 §5 minimum, not Dispatch's tables. Small compared with plugins 1, 2 and 4. AI-GUIDE Phase 13 holds the task prompts (gated, see below).
 
 **Can the reference reviews plugin be used as it is? No.** It is a general product-review product (about 64 TypeScript files; the reviews code itself is roughly 4,400 lines before its Angular and Dashboard UI). Five conflicts with our decisions:
 

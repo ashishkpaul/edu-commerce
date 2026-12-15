@@ -10,8 +10,8 @@ import {
     TransactionalConnection,
 } from '@vendure/core';
 
-import { BUYER_ENGAGEMENT_REVIEW_OPTIONS, MANUAL_FULFILLMENT_HANDLER_CODE } from '../../constants';
-import { ResolvedReviewOptions } from '../../buyer-engagement.options';
+import { REVIEWS_PLUGIN_OPTIONS, MANUAL_FULFILLMENT_HANDLER_CODE } from '../constants';
+import { ResolvedReviewsPluginOptions } from '../reviews.options';
 import {
     DELIVERY_EVIDENCE_RANK,
     DeliveryEvidenceLevel,
@@ -46,7 +46,7 @@ const DEFAULT_CLASSIFICATION = 'PREPAID_SERVICE';
 export class FulfillmentBackedEligibilityStrategy implements ReviewEligibilityStrategy {
     constructor(
         private readonly connection: TransactionalConnection,
-        @Inject(BUYER_ENGAGEMENT_REVIEW_OPTIONS) private readonly options: ResolvedReviewOptions,
+        @Inject(REVIEWS_PLUGIN_OPTIONS) private readonly options: ResolvedReviewsPluginOptions,
     ) {}
 
     async evaluate(ctx: RequestContext, customerId: ID, orderLineId: ID): Promise<EligibilityResult> {

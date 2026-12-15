@@ -1,14 +1,14 @@
 import { ForbiddenError, UserInputError } from '@vendure/core';
 import { describe, expect, it, vi } from 'vitest';
 
-import { ReviewApprovedEvent, ReviewSubmittedEvent } from '../../../contracts';
-import { resolveReviewOptions, ReviewPluginOptions } from '../buyer-engagement.options';
+import { ReviewApprovedEvent, ReviewSubmittedEvent } from '../../../../contracts';
+import { resolveReviewsOptions, ReviewsPluginOptions } from '../reviews.options';
 import { ProductReview } from '../entities/product-review.entity';
 import { ProductReviewReport } from '../entities/product-review-report.entity';
-import { ReviewAggregateChangedEvent } from '../reviews/events/review-aggregate-changed.event';
-import { ReviewEligibilityReason as R, ReviewEvidenceKind, ReviewReportReason, ReviewState } from '../reviews/review.types';
-import { ProductReviewService } from '../reviews/services/product-review.service';
-import { ReviewModerationService } from '../reviews/services/review-moderation.service';
+import { ReviewAggregateChangedEvent } from '../events/review-aggregate-changed.event';
+import { ReviewEligibilityReason as R, ReviewEvidenceKind, ReviewReportReason, ReviewState } from '../review.types';
+import { ProductReviewService } from '../services/product-review.service';
+import { ReviewModerationService } from '../services/review-moderation.service';
 import { ctx, fakeConnection, fakeQb } from './fakes';
 
 const CUSTOMER = { id: 5, firstName: 'Asha', lastName: 'Kulkarni' };
@@ -35,7 +35,7 @@ function buyerService(opts: {
     reviewRepo?: Record<string, unknown>;
     reportRepo?: Record<string, unknown>;
     verdict?: object;
-    options?: ReviewPluginOptions;
+    options?: ReviewsPluginOptions;
 } = {}) {
     const reviewRepo = { save: vi.fn(async (r: ProductReview) => Object.assign(r, { id: 100 })), findOne: vi.fn(), ...opts.reviewRepo };
     const reportRepo = { createQueryBuilder: vi.fn(() => fakeQb()), ...opts.reportRepo };
@@ -46,7 +46,7 @@ function buyerService(opts: {
     const customers = { requireCustomer: vi.fn(async () => CUSTOMER) };
     const channels = { getDefaultChannel: vi.fn(async () => ({ id: 1 })) };
     const service = new ProductReviewService(
-        connection, eventBus as any, channels as any, customers as any, eligibility as any, audit as any, resolveReviewOptions(opts.options),
+        connection, eventBus as any, channels as any, customers as any, eligibility as any, audit as any, resolveReviewsOptions(opts.options),
     );
     return { service, reviewRepo, reportRepo, eventBus, eligibility, audit, customers };
 }
@@ -134,7 +134,7 @@ describe('update and remove', () => {
 });
 
 describe('report', () => {
-    function reporting(open: number, options?: ReviewPluginOptions, review = stored({ customerId: 8 })) {
+    function reporting(open: number, options?: ReviewsPluginOptions, review = stored({ customerId: 8 })) {
         const reviewQb = fakeQb({ getOne: review, execute: { affected: 1 } });
         const reportQb = fakeQb({ getCount: open });
         const t = buyerService({ options, reviewRepo: { createQueryBuilder: vi.fn(() => reviewQb) }, reportRepo: { createQueryBuilder: vi.fn(() => reportQb) } });
@@ -212,7 +212,7 @@ describe('moderation', () => {
         const audit = { record: vi.fn(async () => undefined) };
         const service = new ReviewModerationService(
             connection, eventBus as any, { getDefaultChannel: async () => ({ id: o.defaultChannelId ?? 1 }) } as any,
-            { findOneByUserId: async () => ({ id: 77 }) } as any, audit as any, resolveReviewOptions(),
+            { findOneByUserId: async () => ({ id: 77 }) } as any, audit as any, resolveReviewsOptions(),
         );
         return { service, reviewQb, eventBus, audit, reviewRepo, context: ctx(o.activeChannelId ?? 2) };
     }

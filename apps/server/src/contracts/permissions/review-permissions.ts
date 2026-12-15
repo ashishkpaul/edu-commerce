@@ -2,7 +2,7 @@
  * Permission names for product reviews (ADR-004, DEC-072).
  *
  * They live in `contracts` so the seller plugin can grant them to seller Roles by name without
- * importing `BuyerEngagementPlugin`. `BuyerEngagementPlugin` defines the matching
+ * importing `ReviewsPlugin`. `ReviewsPlugin` defines the matching
  * `PermissionDefinition`s. The seller provisioning code only grants a permission that is
  * registered, so a deployment without the buyer plugin simply gets no review permissions.
  */

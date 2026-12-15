@@ -2,8 +2,8 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { CustomerEvent, EventBus, ID, Logger } from '@vendure/core';
 
 import { loggerCtx } from '../constants';
-import { ProductReviewService } from '../reviews/services/product-review.service';
-import { ReviewAggregateService } from '../reviews/services/review-aggregate.service';
+import { ProductReviewService } from '../services/product-review.service';
+import { ReviewAggregateService } from '../services/review-aggregate.service';
 
 /**
  * Vendure soft-deletes Customers, so no database cascade fires for a normal deletion. On the Customer

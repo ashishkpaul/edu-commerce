@@ -100,13 +100,13 @@ Shipping has two distinct layers that must not be conflated:
 
 **Mechanism (1.x):**
 - Use Vendure's native `manual-fulfillment` handler: the seller creates a Fulfillment with courier name and `trackingCode`, then transitions `Pending → Shipped → Delivered` from the Dashboard.
-- `manual-fulfillment` records a tracking code and shipping method but does not interact with external carriers. The `Delivered` state transition is initiated by the seller/admin from the Dashboard. `OrderService.transitionFulfillmentToState()` publishes a `FulfillmentStateTransitionEvent`; `BuyerEngagementPlugin` subscribes to this event to evaluate review eligibility.
+- `manual-fulfillment` records a tracking code and shipping method but does not interact with external carriers. The `Delivered` state transition is initiated by the seller/admin from the Dashboard. `OrderService.transitionFulfillmentToState()` publishes a `FulfillmentStateTransitionEvent`; `ReviewsPlugin` subscribes to this event to evaluate review eligibility.
 - `MixedFulfillmentPlugin` was **deleted on 12 Dec 2026** (DEC-064); this bullet records why. Had it ever been registered: (a) decide whether `fulfillmentType` is removed or derived from `serviceClassification`; (b) re-verify `autoServiceOrderProcess`, which acts only on the `PaymentAuthorized → PaymentSettled` transition and may never fire for a payment flow that settles directly from `ArrangingPayment`.
 
 **`Delivered` state semantics:**
 - Vendure's `Delivered` is a workflow state transition, not independent proof of real-world delivery. In 1.x with `manual-fulfillment`, it represents **seller-reported delivery**.
 - Review eligibility based on `Delivered` must be understood as: "the seller has recorded delivery in Saa9vi, using the installed fulfillment handler." This does not preclude a future carrier-confirmed `Delivered` state if a carrier integration is added.
-- For review eligibility, eligibility is evaluated per OrderLine and quantity: the full purchased quantity of the OrderLine must be covered by FulfillmentLines whose Fulfillment is in `Delivered`. Vendure's `order-utils.ts` helpers (`orderItemsAreDelivered`, `orderItemsArePartiallyDelivered`) work at whole-Order level, so per-line coverage must be implemented in `BuyerEngagementPlugin`: for each OrderLine, sum `FulfillmentLine.quantity` over non-cancelled Fulfillments in `Delivered` and compare with the quantity purchased. Do not use the aggregate Order state.
+- For review eligibility, eligibility is evaluated per OrderLine and quantity: the full purchased quantity of the OrderLine must be covered by FulfillmentLines whose Fulfillment is in `Delivered`. Vendure's `order-utils.ts` helpers (`orderItemsAreDelivered`, `orderItemsArePartiallyDelivered`) work at whole-Order level, so per-line coverage must be implemented in `ReviewsPlugin`: for each OrderLine, sum `FulfillmentLine.quantity` over non-cancelled Fulfillments in `Delivered` and compare with the quantity purchased. Do not use the aggregate Order state.
 - For a multi-seller aggregate checkout (ADR-013), evaluate the split seller Order/line, not the aggregate Default Channel Order state.
 - Whether buyer confirmation of delivery is required before review eligibility is an **open gate** (ADR-004).
 
@@ -156,7 +156,7 @@ Shipping has two distinct layers that must not be conflated:
 - Unit: `singleSellerOrderProcess` blocks a physical order with no shipping line, a mixed-seller order, and a seller without `canListPhysicalGoods`.
 - Integration: from the Default Channel, seller B's ShippingMethod is not eligible for an order containing only seller A's lines (checker), and on a mixed aggregate each method is assigned only to its seller's lines; from seller A's Channel only A's methods are listed.
 - Integration: stock is allocated at the seller's StockLocation on payment; out-of-stock variants cannot be added.
-- Integration: `FulfillmentStateTransitionEvent` with `Delivered` triggers `BuyerEngagementPlugin` review eligibility check; check uses FulfillmentLine quantity coverage, not aggregate Order state.
+- Integration: `FulfillmentStateTransitionEvent` with `Delivered` triggers `ReviewsPlugin` review eligibility check; check uses FulfillmentLine quantity coverage, not aggregate Order state.
 - Integration: partial fulfillment — only the delivered quantity's lines are review-eligible; the unfulfilled portion is not.
 - Integration: for a multi-seller aggregate checkout, review eligibility is evaluated on the split seller Order, not the aggregate Default Channel Order.
 - Integration: refund uses the seller Razorpay credentials.

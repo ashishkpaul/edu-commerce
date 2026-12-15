@@ -44,7 +44,8 @@ Target layout (**project policy**). Repository status on 7 Dec 2026: only `Selle
 |---|---|---|
 | SellerMarketplacePlugin | `SellerApplication` + email-OTP onboarding, seller provisioning, verification, lifecycle (suspend/delete), listings, `SellerCategory` taxonomy mapping (ADR-012), single-seller checkout validation, ServiceEnquiry | Implemented (ADR-008 — OTP onboarding, auto-provisioning, expiry/purge job, lifecycle audit) |
 | RazorpayCommercePlugin | Payment handlers, secrets, webhooks, platform Orders | Planned |
-| BuyerEngagementPlugin | Favorites, reviews, moderation | Planned |
+| FavoritesPlugin | Private Favorites (the wishlist) | Implemented |
+| ReviewsPlugin | Reviews, moderation | Implemented |
 | BigBlueButtonPlugin | Rooms, grants, meetings, servers, recordings | Planned |
 
 *Updated 12 Dec 2026:* later ADRs add `PortalServicesPlugin` (ADR-014), `FulfilmentDispatchPlugin` (ADR-017, ADR-020) and `AdminSocialAuthPlugin` (ADR-010). The authoritative list, order of work and blockers are in [PLUGIN-ROADMAP §1](../implementation/PLUGIN-ROADMAP.md). The ownership rule (no plugin writes another's tables) is unchanged.

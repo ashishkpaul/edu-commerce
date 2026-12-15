@@ -2,16 +2,16 @@ import { Args, Mutation, Parent, Query, ResolveField, Resolver } from '@nestjs/g
 import { Allow, Ctx, ID, Permission, Product, RequestContext, Transaction } from '@vendure/core';
 
 import { ProductReview } from '../entities/product-review.entity';
-import { EligibilityResult } from '../reviews/eligibility/eligibility.types';
-import { verificationLabelFor } from '../reviews/review-labels';
-import { ReviewReportReason } from '../reviews/review.types';
-import { ReviewAggregateService, ReviewSummary } from '../reviews/services/review-aggregate.service';
+import { EligibilityResult } from '../eligibility/eligibility.types';
+import { verificationLabelFor } from '../review-labels';
+import { ReviewReportReason } from '../review.types';
+import { ReviewAggregateService, ReviewSummary } from '../services/review-aggregate.service';
 import {
     ProductReviewService,
     ReviewSortBy,
     SubmitReviewInput,
     UpdateReviewInput,
-} from '../reviews/services/product-review.service';
+} from '../services/product-review.service';
 
 @Resolver()
 export class ReviewsShopResolver {

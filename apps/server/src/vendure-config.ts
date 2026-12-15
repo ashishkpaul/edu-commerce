@@ -13,7 +13,8 @@ import { HardenPlugin } from '@vendure/harden-plugin';
 import { McpPlugin } from '@vendure/mcp-plugin';
 import 'dotenv/config';
 import path from 'path';
-import { BuyerEngagementPlugin } from './plugins/buyer-engagement';
+import { FavoritesPlugin } from './plugins/buyer-engagement/favorites';
+import { ReviewsPlugin } from './plugins/buyer-engagement/reviews';
 import { CustomerAvatarPlugin } from './plugins/customer-avatar/customer-avatar.plugin';
 import {
     FeeMode,
@@ -170,22 +171,22 @@ export const config: VendureConfig = {
               ]
             : []),
         CustomerAvatarPlugin.init({}),
-        BuyerEngagementPlugin.init({
+        FavoritesPlugin.init({
             // Invalid or missing values fall back to the default cap (500).
             maxFavoritesPerCustomer: Number(process.env.FAVORITES_MAX_PER_CUSTOMER),
-            reviews: {
-                // Comma list, for example `PHYSICAL_GOODS,PREPAID_SERVICE`. Unknown names are ignored and an
-                // empty value keeps the default (goods only) until ADR-004's service completion gate is decided.
-                fulfillmentBackedClassifications: (process.env.REVIEWS_FULFILLMENT_BACKED_CLASSIFICATIONS ?? '')
-                    .split(',')
-                    .map(value => value.trim())
-                    .filter(Boolean) as Array<'PHYSICAL_GOODS' | 'DIGITAL_DOWNLOAD' | 'PREPAID_SERVICE'>,
-                // `ANONYMISE` (default) or `DELETE`. Legal has not decided review retention yet.
-                customerDeletionPolicy:
-                    process.env.REVIEWS_CUSTOMER_DELETION_POLICY === 'DELETE' ? 'DELETE' : 'ANONYMISE',
-                // Invalid or missing values fall back to 1.
-                reportHideThreshold: Number(process.env.REVIEWS_REPORT_HIDE_THRESHOLD),
-            },
+        }),
+        ReviewsPlugin.init({
+            // Comma list, for example `PHYSICAL_GOODS,PREPAID_SERVICE`. Unknown names are ignored and an
+            // empty value keeps the default (goods only) until ADR-004's service completion gate is decided.
+            fulfillmentBackedClassifications: (process.env.REVIEWS_FULFILLMENT_BACKED_CLASSIFICATIONS ?? '')
+                .split(',')
+                .map(value => value.trim())
+                .filter(Boolean) as Array<'PHYSICAL_GOODS' | 'DIGITAL_DOWNLOAD' | 'PREPAID_SERVICE'>,
+            // `ANONYMISE` (default) or `DELETE`. Legal has not decided review retention yet.
+            customerDeletionPolicy:
+                process.env.REVIEWS_CUSTOMER_DELETION_POLICY === 'DELETE' ? 'DELETE' : 'ANONYMISE',
+            // Invalid or missing values fall back to 1.
+            reportHideThreshold: Number(process.env.REVIEWS_REPORT_HIDE_THRESHOLD),
         }),
         SellerMarketplacePlugin.init({
             isDev: IS_DEV,

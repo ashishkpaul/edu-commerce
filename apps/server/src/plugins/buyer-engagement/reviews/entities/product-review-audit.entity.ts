@@ -1,7 +1,7 @@
 import { DeepPartial, EntityId, ID, VendureEntity } from '@vendure/core';
 import { Column, Entity, Index } from 'typeorm';
 
-import { ReviewState } from '../reviews/review.types';
+import { ReviewState } from '../review.types';
 
 export type ReviewAuditAction =
     | 'SUBMITTED'
