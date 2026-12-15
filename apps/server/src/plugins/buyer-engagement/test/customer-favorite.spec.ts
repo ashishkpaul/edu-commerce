@@ -256,6 +256,15 @@ describe('CustomerFavoriteService.remove, list and listProductIds', () => {
         expect(h.favoriteRepo.delete).toHaveBeenCalledWith({ customerId: 'cust-1', productId: 'p1' });
     });
 
+    it('cannot remove a favorite for a Product outside the active Channel (a seller storefront)', async () => {
+        const h = buildService({ visible: false });
+        // not an error and not a leak: the answer is the same as for a Product that is not saved
+        expect(await h.service.remove(h.ctx, 'other-sellers-product')).toBe(true);
+        expect(h.favoriteRepo.delete).not.toHaveBeenCalled();
+        const joins = h.productQb.innerJoin.mock.calls.map(c => String(c[1]) + String(c[2])).join(' ');
+        expect(joins).toContain('channel.id = :channelId');
+    });
+
     it('lists with the visibility filters, scoped to the Customer and the active Channel', async () => {
         const h = buildService();
         await h.service.list(h.ctx, { skip: 5, take: 10 });
@@ -285,12 +294,23 @@ describe('CustomerFavoriteService.remove, list and listProductIds', () => {
         expect(h.listQb.limit).toHaveBeenLastCalledWith(20);
     });
 
-    it('returns saved product ids, bounded by the cap', async () => {
+    it('returns saved product ids scoped to the active Channel and bounded by the cap', async () => {
         const h = buildService({ maxFavorites: 7 });
+        h.listQb.getMany.mockResolvedValueOnce([{ productId: 'p1' }, { productId: 'p2' }]);
         expect(await h.service.listProductIds(h.ctx)).toEqual(['p1', 'p2']);
-        expect(h.favoriteRepo.find).toHaveBeenCalledWith(
-            expect.objectContaining({ where: { customerId: 'cust-1' }, take: 7 }),
-        );
+        expect(h.listQb.limit).toHaveBeenCalledWith(7);
+        const sql = [
+            ...h.listQb.where.mock.calls,
+            ...h.listQb.andWhere.mock.calls,
+            ...h.listQb.innerJoin.mock.calls,
+        ]
+            .map(c => String(c[0]) + String(c[2] ?? ''))
+            .join(' ');
+        // same Channel and visibility rules as the list, so a seller's storefront never sees other sellers' ids
+        expect(sql).toContain('favorite.customerId = :customerId');
+        expect(sql).toContain('channel.id = :channelId');
+        expect(sql).toContain('product.enabled = :enabled');
+        expect(sql).toContain('product.deletedAt IS NULL');
     });
 });
 
