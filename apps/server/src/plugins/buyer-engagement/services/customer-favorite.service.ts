@@ -49,7 +49,16 @@ export class CustomerFavoriteService {
             Number.isFinite(requested) && requested > 0 ? requested : this.options.defaultPageSize,
         );
 
-        const query = this.visibleFavoritesQuery(ctx, customerId);
+        const query = this.connection
+            .getRepository(ctx, CustomerFavorite)
+            .createQueryBuilder('favorite')
+            .innerJoin('favorite.product', 'product')
+            .innerJoin('product.channels', 'channel', 'channel.id = :channelId', {
+                channelId: ctx.channelId,
+            })
+            .where('favorite.customerId = :customerId', { customerId })
+            .andWhere('product.deletedAt IS NULL')
+            .andWhere('product.enabled = :enabled', { enabled: true });
 
         const totalItems = await query.getCount();
         const favorites = await query
@@ -62,18 +71,15 @@ export class CustomerFavoriteService {
         return { items: await this.attachProducts(ctx, favorites), totalItems };
     }
 
-    /**
-     * Ids of the saved Products that are visible in the active Channel (at most the cap), so the
-     * storefront can mark hearts. Scoped like `list`: on a seller's branded storefront it never
-     * reveals Products of another seller or of the marketplace.
-     */
+    /** Every saved Product id (at most the cap), including hidden Products, so the storefront can mark hearts. */
     async listProductIds(ctx: RequestContext): Promise<ID[]> {
         const customerId = await this.requireCustomerId(ctx);
-        const rows = await this.visibleFavoritesQuery(ctx, customerId)
-            .orderBy('favorite.createdAt', 'DESC')
-            .addOrderBy('favorite.id', 'DESC')
-            .limit(this.options.maxFavoritesPerCustomer)
-            .getMany();
+        const rows = await this.connection.getRepository(ctx, CustomerFavorite).find({
+            where: { customerId },
+            select: { id: true, productId: true },
+            order: { createdAt: 'DESC', id: 'DESC' },
+            take: this.options.maxFavoritesPerCustomer,
+        });
         return rows.map(row => row.productId);
     }
 
@@ -115,17 +121,10 @@ export class CustomerFavoriteService {
         return withProduct;
     }
 
-    /**
-     * Idempotent: removing a Product that is not saved is not an error. Only Products that belong
-     * to the active Channel can be removed, so a seller's storefront cannot change the buyer's
-     * saved list for another seller. For any other Product this is a silent no-op, so it does not
-     * reveal whether the Product is saved.
-     */
+    /** Idempotent: removing a Product that is not saved is not an error. */
     async remove(ctx: RequestContext, productId: ID): Promise<boolean> {
         const customerId = await this.requireCustomerId(ctx);
-        if (await this.isProductInChannel(ctx, productId)) {
-            await this.connection.getRepository(ctx, CustomerFavorite).delete({ customerId, productId });
-        }
+        await this.connection.getRepository(ctx, CustomerFavorite).delete({ customerId, productId });
         return true;
     }
 
@@ -144,32 +143,6 @@ export class CustomerFavoriteService {
             throw new ForbiddenError();
         }
         return customer.id;
-    }
-
-    /** The Customer's favorites whose Product is enabled, not deleted and in the active Channel. */
-    private visibleFavoritesQuery(ctx: RequestContext, customerId: ID) {
-        return this.connection
-            .getRepository(ctx, CustomerFavorite)
-            .createQueryBuilder('favorite')
-            .innerJoin('favorite.product', 'product')
-            .innerJoin('product.channels', 'channel', 'channel.id = :channelId', {
-                channelId: ctx.channelId,
-            })
-            .where('favorite.customerId = :customerId', { customerId })
-            .andWhere('product.deletedAt IS NULL')
-            .andWhere('product.enabled = :enabled', { enabled: true });
-    }
-
-    private async isProductInChannel(ctx: RequestContext, productId: ID): Promise<boolean> {
-        const count = await this.connection
-            .getRepository(ctx, Product)
-            .createQueryBuilder('product')
-            .innerJoin('product.channels', 'channel', 'channel.id = :channelId', {
-                channelId: ctx.channelId,
-            })
-            .where('product.id = :productId', { productId })
-            .getCount();
-        return count > 0;
     }
 
     private async isProductVisible(ctx: RequestContext, productId: ID): Promise<boolean> {

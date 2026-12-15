@@ -112,9 +112,9 @@ Private favorites, reviews gated by completion evidence, postpaid buyer-confirme
 | R5 | Aggregate rating and count are computed from approved reviews and cached with an invalidation on every moderation change; the numbers on a listing never include pending reviews |
 | R6 | Eligibility is a small strategy with two implementations (goods, services) behind one interface, so a later provider lane changes one class. The strategy returns a reason code, never only a boolean, so the storefront can say why a review is not available |
 | R7 | Emit versioned domain events (`ReviewSubmitted`, `ReviewApproved`) for notifications; no email logic inside the review service |
-| R8 | Favorites stay a separate private table with no seller visibility and no effect on eligibility (ADR-004); rules F1 to F10 below |
+| R8 | Favorites stay a separate private table with no seller visibility and no effect on eligibility (ADR-004); rules F1 to F9 below |
 
-**Favorites (the wishlist), from the Vendure wishlist example.** Yes, the wishlist belongs in this plugin and is already in scope as Favorites (ADR-004, Task 13.1); it needs no new plugin. The example (`packages/dev-server/example-plugins/wishlist-plugin` in the Vendure repository, about 200 lines, the plugin built in Vendure's "first plugin" tutorial) is **study only**: the structure is adopted, the code is rewritten here, and ten rules differ from it on purpose (DEC-070, DEC-072).
+**Favorites (the wishlist), from the Vendure wishlist example.** Yes, the wishlist belongs in this plugin and is already in scope as Favorites (ADR-004, Task 13.1); it needs no new plugin. The example (`packages/dev-server/example-plugins/wishlist-plugin` in the Vendure repository, about 200 lines, the plugin built in Vendure's "first plugin" tutorial) is **study only**: the structure is adopted, the code is rewritten here, and nine rules differ from it on purpose (DEC-070).
 
 | # | Rule | Example does | Why ours differs |
 |---|---|---|---|
@@ -127,7 +127,6 @@ Private favorites, reviews gated by completion evidence, postpaid buyer-confirme
 | F7 | Private: not Channel-aware, no Admin API field, no seller permission, no counts, no event for the seller plugin | Not addressed | ADR-004: favorites never reach a seller |
 | F8 | Hide a Product that is disabled, deleted or not visible in the active Channel, but keep the row | Returns the variant as stored | The Product reappears if it comes back; the buyer never sees a dead entry |
 | F9 | Remove rows on the Customer `deleted` event | Not addressed | Vendure soft-deletes Customers, so a database cascade alone never fires |
-| F10 | Every read and write is limited to Products of the **active Channel**; one Customer, one list across storefronts (DEC-072) | One list, no Channel in play | A seller's branded storefront runs in the seller's Channel, and Vendure shares one Customer across Channels. Without this, `favoriteProductIds` or `removeFavorite` on seller S's site would touch another seller's Products |
 
 Not part of this task and not decided: guest favorites merged on login, and price-drop or back-in-stock notifications. Both would be new scope (the second also needs a notification-consent decision), so each needs its own ADR amendment first.
 
