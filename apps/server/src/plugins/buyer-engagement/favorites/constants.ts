@@ -1,7 +1,7 @@
-export const BUYER_ENGAGEMENT_PLUGIN_OPTIONS = Symbol('BUYER_ENGAGEMENT_PLUGIN_OPTIONS');
+export const FAVORITES_PLUGIN_OPTIONS = Symbol('FAVORITES_PLUGIN_OPTIONS');
 
 /** Log context shared by the plugin's services. */
-export const loggerCtx = 'BuyerEngagementPlugin';
+export const loggerCtx = 'FavoritesPlugin';
 
 /** A Customer can save at most this many Products (ADR-004, DEC-070). */
 export const DEFAULT_MAX_FAVORITES_PER_CUSTOMER = 500;

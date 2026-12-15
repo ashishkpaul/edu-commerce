@@ -4,7 +4,7 @@ import gql from 'graphql-tag';
  * Shop API only. There is deliberately no Admin API extension: favorites are private to the buyer
  * (ADR-004), so no administrator or seller Role has a query for them.
  */
-export const buyerEngagementShopApiSchema = gql`
+export const favoritesShopApiSchema = gql`
     type Favorite {
         id: ID!
         createdAt: DateTime!

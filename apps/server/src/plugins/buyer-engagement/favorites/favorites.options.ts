@@ -4,7 +4,7 @@ import {
     DEFAULT_MAX_FAVORITES_PER_CUSTOMER,
 } from './constants';
 
-export interface BuyerEngagementPluginOptions {
+export interface FavoritesPluginOptions {
     /**
      * Most Products one Customer can save. Passed from `vendure-config.ts`
      * (`FAVORITES_MAX_PER_CUSTOMER`). The cap is checked before each insert, so under concurrent
@@ -17,16 +17,14 @@ export interface BuyerEngagementPluginOptions {
     maxPageSize?: number;
 }
 
-export type ResolvedBuyerEngagementPluginOptions = Required<BuyerEngagementPluginOptions>;
+export type ResolvedFavoritesPluginOptions = Required<FavoritesPluginOptions>;
 
 function positiveInt(value: unknown, fallback: number): number {
     return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : fallback;
 }
 
 /** Anything that is not a positive whole number falls back to the default, so a bad env value cannot disable a limit. */
-export function resolveBuyerEngagementOptions(
-    options: BuyerEngagementPluginOptions = {},
-): ResolvedBuyerEngagementPluginOptions {
+export function resolveFavoritesOptions(options: FavoritesPluginOptions = {}): ResolvedFavoritesPluginOptions {
     const maxPageSize = positiveInt(options.maxPageSize, DEFAULT_FAVORITES_MAX_PAGE_SIZE);
     return {
         maxFavoritesPerCustomer: positiveInt(

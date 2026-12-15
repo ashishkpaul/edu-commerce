@@ -64,11 +64,11 @@ FulfilmentDispatchPlugin ──reads──► SellerMarketplacePlugin   (pickup 
    fulfilment-contracts  ◄──────────────────┘   (event classes and enums only, no imports of either plugin)
         ▲
         │ subscribes (review eligibility)
-BuyerEngagementPlugin
+ReviewsPlugin
 ```
 
 - `fulfilment-contracts` is a small folder with no dependencies: the event classes (for example a delivery-outcome event carrying evidence level and failure attribution) and the enums `DeliveryEvidenceLevel` and `FailureAttribution`. Both sides import it; neither imports the other. This keeps `SellerMarketplacePlugin` free of any import from the dispatch plugin, so ADR-015's rule that provider failures do not count against a seller is enforced by data carried in the event, not by shared code.
-- `BuyerEngagementPlugin` decides review eligibility (ADR-004, with the ADR-017 §5 minimum) from the same event, not by reading Dispatch's tables.
+- `ReviewsPlugin` decides review eligibility (ADR-004, with the ADR-017 §5 minimum) from the same event, not by reading Dispatch's tables.
 - The dispatch plugin reads seller data through `SellerMarketplacePlugin` services, never by touching its tables.
 
 ### 4. Money stays out

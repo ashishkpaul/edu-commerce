@@ -184,7 +184,8 @@ Planned plugin architecture (see [ADR-001](../../docs/adr/ADR-001-seller-channel
 |---|---|---|
 | SellerMarketplacePlugin | partially implemented | SellerApplication + onboarding, provisioning, lifecycle (suspend/delete), listings, ServiceEnquiry |
 | RazorpayCommercePlugin | planned (1.1) | Payment handlers, secrets, webhooks, platform Orders |
-| BuyerEngagementPlugin | planned | Favorites, reviews, moderation |
+| FavoritesPlugin | implemented | Private Favorites (the wishlist), Shop API only |
+| ReviewsPlugin | implemented | Reviews gated by completion evidence, moderation, Dashboard page |
 | BigBlueButtonPlugin | planned (1.1+) | Rooms, grants, meetings, servers, recordings |
 
 ## Migrations

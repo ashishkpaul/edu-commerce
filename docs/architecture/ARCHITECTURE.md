@@ -140,8 +140,10 @@ Vendure Core
        │     platform Razorpay PaymentMethodHandler
        │     secret configuration, webhook inbox, reconciliation
        │
-       ├── BuyerEngagementPlugin
+       ├── FavoritesPlugin            (apps/server/src/plugins/buyer-engagement/favorites)
        │     private favorites (the wishlist)
+       │
+       ├── ReviewsPlugin              (apps/server/src/plugins/buyer-engagement/reviews)
        │     prepaid-completion reviews
        │     postpaid buyer-confirmed reviews and moderation
        │
@@ -162,7 +164,7 @@ Vendure Core
 
 Also planned: `AdminSocialAuthPlugin` (ADR-010, Task 2.9). The full plugin list, order of work and blockers are in [PLUGIN-ROADMAP.md](../implementation/PLUGIN-ROADMAP.md).
 
-**Implementation status of the target layout (11 Dec 2026):** only `SellerMarketplacePlugin` exists, and only for what the AI-GUIDE lists as implemented (onboarding, applications, enquiries); the categories, physical-goods, checkout, compliance and delivery-promise work accepted in ADR-011 to ADR-016 is not started. `RazorpayCommercePlugin`, `BuyerEngagementPlugin`, `BigBlueButtonPlugin`, `AdminSocialAuthPlugin`, `FulfilmentDispatchPlugin` and `PortalServicesPlugin` are planned. One further plugin lives in the repository outside the seven-plugin target: `CustomerAvatarPlugin` (registered; a Customer `avatar` Asset-relation custom field and an authenticated `setCustomerAvatar` upload mutation; its dead duplicate channel-assignment class was removed on 12 Dec 2026). `MixedFulfillmentPlugin` was deleted the same day (DEC-064).
+**Implementation status of the target layout (11 Dec 2026):** only `SellerMarketplacePlugin` exists, and only for what the AI-GUIDE lists as implemented (onboarding, applications, enquiries); the categories, physical-goods, checkout, compliance and delivery-promise work accepted in ADR-011 to ADR-016 is not started. `RazorpayCommercePlugin`, `FavoritesPlugin`, `ReviewsPlugin`, `BigBlueButtonPlugin`, `AdminSocialAuthPlugin`, `FulfilmentDispatchPlugin` and `PortalServicesPlugin` are planned. One further plugin lives in the repository outside the seven-plugin target: `CustomerAvatarPlugin` (registered; a Customer `avatar` Asset-relation custom field and an authenticated `setCustomerAvatar` upload mutation; its dead duplicate channel-assignment class was removed on 12 Dec 2026). `MixedFulfillmentPlugin` was deleted the same day (DEC-064).
 
 **Seller compliance and standards (accepted direction, ADR-015):** a platform-verified seller tax profile that gates what a seller may list, serviceable pin codes (a `PincodeRegion` reference table and per-seller service areas) as the local-reach model, and measured seller reliability (reason-coded cancellations, dispatch metrics). These live in `SellerMarketplacePlugin`; paid reach is sold through `PortalServicesPlugin` (ADR-014).
 
@@ -227,7 +229,7 @@ When a buyer is on a seller's own branded storefront (resolved via host→Channe
 2. Variant has `trackInventory = TRUE`; stock sits in the seller's StockLocation (`MultiChannelStockLocationStrategy`)
 3. Buyer's cart is in the seller Channel; shipping methods are limited to that seller's (checker `seller-scoped-shipping-eligibility`)
 4. `singleSellerOrderProcess` requires a shipping line before payment when any `PHYSICAL_GOODS` line exists
-5. Payment via seller Razorpay → stock allocated → seller creates a Fulfillment with `trackingCode` (native `manual-fulfillment`) → `Shipped` → `Delivered` (seller-reported; `FulfillmentStateTransitionEvent` triggers review eligibility check in `BuyerEngagementPlugin`)
+5. Payment via seller Razorpay → stock allocated → seller creates a Fulfillment with `trackingCode` (native `manual-fulfillment`) → `Shipped` → `Delivered` (seller-reported; `FulfillmentStateTransitionEvent` triggers review eligibility check in `ReviewsPlugin`)
 6. Review eligibility: payment settled, line not cancelled, and full purchased quantity covered by FulfillmentLines in `Delivered`. Evaluated per OrderLine and quantity on the split seller Order, not the aggregate Order state. Partial fulfillment → eligible only for the delivered portion
 7. Returns/refunds seller-managed in 1.x
 

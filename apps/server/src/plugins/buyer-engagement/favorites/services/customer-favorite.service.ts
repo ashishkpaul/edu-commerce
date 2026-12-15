@@ -10,8 +10,8 @@ import {
     UserInputError,
 } from '@vendure/core';
 
-import { BUYER_ENGAGEMENT_PLUGIN_OPTIONS } from '../constants';
-import { ResolvedBuyerEngagementPluginOptions } from '../buyer-engagement.options';
+import { FAVORITES_PLUGIN_OPTIONS } from '../constants';
+import { ResolvedFavoritesPluginOptions } from '../favorites.options';
 import { CustomerFavorite } from '../entities/customer-favorite.entity';
 
 export interface FavoriteListInput {
@@ -32,8 +32,8 @@ export class CustomerFavoriteService {
         private readonly connection: TransactionalConnection,
         private readonly customerService: CustomerService,
         private readonly productService: ProductService,
-        @Inject(BUYER_ENGAGEMENT_PLUGIN_OPTIONS)
-        private readonly options: ResolvedBuyerEngagementPluginOptions,
+        @Inject(FAVORITES_PLUGIN_OPTIONS)
+        private readonly options: ResolvedFavoritesPluginOptions,
     ) {}
 
     /** Newest first. Products that are disabled, deleted or not in this Channel are left out, their rows are kept. */
