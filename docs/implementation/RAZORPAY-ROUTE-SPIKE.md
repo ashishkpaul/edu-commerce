@@ -33,7 +33,7 @@ Razorpay Route (docs: <https://razorpay.com/docs/payments/route/transfer-funds-t
 - **Fees:** gateway fee on the full payment plus 0.25% + GST per transfer, both from the platform balance (ADR-023).
 - **Refunds:** paid from the primary account; a matching linked-account reversal is needed, manually or with the reverse-all option (<https://razorpay.com/docs/route/dashboard/>).
 
-Vendure 3.8.2 (`packages/core/src/service/helpers/order-splitter/order-splitter.ts`): `createSellerOrders` duplicates lines and shipping lines (new IDs), reprices in the seller Channel, then calls `afterSellerOrdersCreated(ctx, aggregate, sellerOrders)` with the order's context. See ADR-022.
+Vendure 3.8.2 (`packages/core/src/service/helpers/order-splitter/order-splitter.ts`; the file is byte-identical in 3.8.3): `createSellerOrders` duplicates lines and shipping lines (new IDs), reprices in the seller Channel, then calls `afterSellerOrdersCreated(ctx, aggregate, sellerOrders)` with the order's context. See ADR-022.
 
 ## Design constraint the spike must settle: which transfer lane
 

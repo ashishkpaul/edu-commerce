@@ -109,5 +109,5 @@ src/plugins/customer-avatar/
 
 ## 📋 Requirements
 
-- Vendure `@vendure/core` v3.8.2+
+- Vendure `@vendure/core` v3.8.3+
 - A running database with the `customerAvatar` migration applied.

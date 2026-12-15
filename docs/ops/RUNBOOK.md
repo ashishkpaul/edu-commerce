@@ -112,6 +112,26 @@ Each provisioned seller Channel receives a unique generated token at provisionin
 - Seller-owner Roles are managed by the provisioning/reconcile code. Do not hand-edit them in the Dashboard.
 - *(Proposed, ADR-012)* Platform Facets/Collections are edited only by superadmin; after adding a FacetValue or Collection to a category, run the category propagation (or wait for the nightly reconcile) and confirm drift is zero.
 
+## Vendure upgrades
+
+Current version: **3.8.3** (upgraded 15 December 2026 from 3.8.2). All nine `@vendure/*` packages in `apps/server/package.json` move together; the lockfile must resolve a single `@vendure/core`.
+
+Upgrade steps: bump the packages, `npm install`, then `npx tsc -p apps/server/tsconfig.json`, the vitest suite, and `npx vendure migrate -g <name> -o <scratch dir>` against a PostgreSQL database built from the repo migrations. An empty `up()` means the upgrade changes no schema. Re-run the ADR-022 gate (compare `order-splitter`, seller and stock strategies, state machine, calculator against the previous version) and note the date in VENDURE-ALIGNMENT.
+
+**3.8.3 security fixes**
+
+- GHSA-6x5r-w856-h7x7 (3.8.0 to 3.8.2): `customFields` exposed an `__entity__` field. Fixed.
+- GHSA-9f44-m8g8-4jf9: password change and reset did not end existing sessions. Fixed.
+
+**Session behaviour since 3.8.3** (operators should expect this)
+
+- `updatePassword` (Shop and Admin API) and `updateAdministrator` with a new password end the user's *other* login sessions; the session making the request stays signed in.
+- `resetPasswordByToken` ends all of the user's login sessions, including the current one.
+- Verified on a booted 3.8.3 server for `updateCustomerPassword`; password reset by token and `updateAdministrator` were not exercised.
+- `SessionService.deleteSessionsByUser` (used by seller verification) is unchanged and still compiles.
+
+Other 3.8.3 notes: `formatMoney` in `order-confirmation/body.hbs` is unaffected while money precision stays at the default 2 (we set no custom `moneyStrategy`); `cancelOrder` is now a no-op if an OrderProcess refuses the `Cancelled` transition; `setShippingMethods` no longer removes one ShippingLine too many when the method count drops (relevant to `SellerShippingLineAssignmentStrategy`; the single-seller cart rule keeps this rare).
+
 ## Pre-launch checklist
 
 - [x] **Fail-fast production env guard**: `validateRequiredProdEnv()` enforces all critical secrets, `CORS_ORIGINS`, and `ASSET_URL_PREFIX` when `APP_ENV !== 'dev'`

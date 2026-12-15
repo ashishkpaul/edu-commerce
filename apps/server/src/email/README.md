@@ -2,7 +2,7 @@
 
 ## Overview
 
-A centralized, reusable transactional email subsystem for Saa9vi built on Vendure's `EmailPlugin` and `EmailEventHandler` API (v3.8.2).
+A centralized, reusable transactional email subsystem for Saa9vi built on Vendure's `EmailPlugin` and `EmailEventHandler` API (v3.8.3).
 
 ## Directory Structure
 

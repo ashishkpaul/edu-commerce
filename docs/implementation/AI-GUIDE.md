@@ -36,7 +36,7 @@ Core Phase 2 seller onboarding (`ADR-008`) and production hardening (`Phase 3` c
    npx vitest run --project server   # targeted tests, if present
    curl http://localhost:3000/health
    ```
-6. **Reference docs by URL**, not by memory: pass `https://docs.vendure.io/llms.txt` links for the exact 3.8.2 behavior (the agent should pin to the lockfile version).
+6. **Reference docs by URL**, not by memory: pass `https://docs.vendure.io/llms.txt` links for the exact 3.8.3 behavior (the agent should pin to the lockfile version).
 7. **Env vars:** read in `vendure-config.ts`, pass into plugins via `.init()` options. Never `process.env` inside plugin code.
 8. **Reference projects are study only.** `saa9vi.com`, `buylits`, `driver-micro-services` and the Pinelab plugins may be read to learn a rule; write the rule into an ADR or the roadmap and implement it here with its own tests. Never copy files or paste their code into a prompt (PLUGIN-ROADMAP §3.8).
 9. **No secrets in prompts.** Never paste real channel tokens, Twilio/Razorpay keys, or passwords into the chat. Use placeholders.
@@ -269,7 +269,7 @@ Do **not** implement per-product seller-token resolution on the marketplace stor
 
 ## Phase 7 — Optional portal revenue services (ADR-014) — direction accepted; charging waits for the ADR-014 gates
 
-> Every service ships behind a runtime flag, off by default. Order of work follows ADR-014 §8. Verify Vendure interfaces against the installed 3.8.2 types first.
+> Every service ships behind a runtime flag, off by default. Order of work follows ADR-014 §8. Verify Vendure interfaces against the installed 3.8.3 types first.
 
 ### Task 7.1: Foundation
 `PortalServicesPlugin` with `PortalPrice`, `SellerPriceOverride`, append-only `SellerLedgerEntry` (unique `idempotencyKey`), `SellerInvoice`, `PortalEntitlement`; permissions `ManagePortalRevenue`/`ReadPortalRevenue`; Super Admin Dashboard section (ADR-007). Migrations via `npx vendure migrate` only. **Acceptance:** all flags off changes nothing; duplicate keys are no-ops.
