@@ -75,6 +75,8 @@ curl -s -H "vendure-token: dz9zzxfkxn2ejnim09do" \
 | `REVIEWS_CUSTOMER_DELETION_POLICY` | `ANONYMISE` (default: keep text and rating, drop name and link) or `DELETE` when a Customer is deleted; retention is a Legal decision (DEC-074) | optional |
 | `REVIEWS_FULFILLMENT_BACKED_CLASSIFICATIONS` | Comma list of Product classifications reviewable after delivery (default `PHYSICAL_GOODS`; `DIGITAL_DOWNLOAD` stays off until its completion rule is decided, see ADR-004). Prepaid services are attendance-based and not listed here | optional |
 | `REVIEWS_MIN_ATTENDED_SECONDS` | Seconds of live-session attendance a buyer needs before reviewing a prepaid service, summed over the order line's sessions (default `600`; DEC-076) | optional |
+| `BBB_SERVER_SECRET_ENCRYPTION_KEY` | AES-256-GCM master key (32 or more random characters) for stored BigBlueButton server secrets (DEC-077). Without it no server secret can be saved; the server will not start in production | required in prod |
+| `BBB_SERVER_SECRET_ENCRYPTION_KEY_PREVIOUS` | The old master key while server secrets are re-saved after a rotation | optional |
 | `SELLER_REVIEW_RECIPIENTS` | Removed with `SellerReviewRequiredHandler` (ADR-009); the server no longer reads it, so it can be deleted from deployments. Use `SELLER_NOTIFICATION_RECIPIENTS` | removed |
 | `MCP_TOKEN_SECRET` / `MCP_ISSUER` / `ENABLE_MCP_IN_PROD` | MCP plugin OAuth secret/issuer (`McpPlugin` disabled in prod unless `ENABLE_MCP_IN_PROD=true`) | required in prod only if MCP enabled |
 | `SMS_PROVIDER` / `TWILIO_*` | Phone OTP SMS transport | deferred (ADR-008) |
@@ -146,6 +148,7 @@ Other 3.8.3 notes: `formatMoney` in `order-confirmation/body.hbs` is unaffected 
 - [ ] Configure Cloudflare WAF (OWASP managed ruleset) on `core.saa9vi.com`, with per-route rate limits (onboarding mutations tightest, then auth, then Shop API reads)
 - [ ] Rotate `SUPERADMIN_PASSWORD`, `COOKIE_SECRET`, `OTP_HMAC_SECRET`, `EMAIL_TOKEN_ENCRYPTION_KEY`, and `RECAPTCHA_SECRET_KEY` to fresh production secrets before go-live
 - [ ] Set `ENABLE_MCP_IN_PROD` omitted/`false` unless remote MCP is explicitly required
+- [ ] **BigBlueButton (DEC-077):** set `BBB_SERVER_SECRET_ENCRYPTION_KEY` from the secret manager, run the `bbb-entities` migration, then add the BBB server in the Dashboard API (`createBbbServer`); do not paste the BBB shared secret into tickets or chat
 - [ ] Delete any leftover `SELLER_REVIEW_RECIPIENTS` from the deployment environment (the handler is already removed; the variable is ignored)
 - [ ] Verify production email delivery (`ses`/`smtp`) and reCAPTCHA v3 live-key scoring end-to-end
 - [ ] Re-run `npm --workspace=apps/server exec -- vitest run --exclude '**/otp-concurrency.integration.spec.ts'` and record the actual pass count as release evidence

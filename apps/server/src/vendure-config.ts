@@ -13,6 +13,7 @@ import { HardenPlugin } from '@vendure/harden-plugin';
 import { McpPlugin } from '@vendure/mcp-plugin';
 import 'dotenv/config';
 import path from 'path';
+import { BigBlueButtonPlugin } from './plugins/bigbluebutton';
 import { FavoritesPlugin } from './plugins/buyer-engagement/favorites';
 import { ReviewsPlugin } from './plugins/buyer-engagement/reviews';
 import { CustomerAvatarPlugin } from './plugins/customer-avatar/customer-avatar.plugin';
@@ -48,6 +49,7 @@ function validateRequiredProdEnv(): void {
         'MCP_TOKEN_SECRET',
         'ASSET_URL_PREFIX',
         'RAZORPAY_CREDENTIAL_ENCRYPTION_KEY',
+        'BBB_SERVER_SECRET_ENCRYPTION_KEY',
     ];
     const missing = [
         ...required.filter(name => !process.env[name]?.trim()),
@@ -171,6 +173,13 @@ export const config: VendureConfig = {
               ]
             : []),
         CustomerAvatarPlugin.init({}),
+        BigBlueButtonPlugin.init({
+            // AES-256-GCM master key for stored BBB server secrets (PLUGIN-ROADMAP B12). Required in production.
+            serverSecretEncryptionKey: process.env.BBB_SERVER_SECRET_ENCRYPTION_KEY,
+            previousServerSecretEncryptionKey: process.env.BBB_SERVER_SECRET_ENCRYPTION_KEY_PREVIOUS,
+            // A local test BBB server may use plain http in development only.
+            allowInsecureServerUrls: IS_DEV,
+        }),
         FavoritesPlugin.init({
             // Invalid or missing values fall back to the default cap (500).
             maxFavoritesPerCustomer: Number(process.env.FAVORITES_MAX_PER_CUSTOMER),
