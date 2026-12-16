@@ -113,12 +113,32 @@ describe.skipIf(!adminUrl)('reviews migration on PostgreSQL', () => {
         expect(row).toEqual({ state: 'PENDING', platformDecisionLocked: false, replyBody: null });
     });
 
+    it('attendance evidence: one row per attendance id, a repeat is ignored, many rows per order line are allowed', async (ctx) => {
+        if (!canSkipForeignKeys) return ctx.skip();
+        const insert = (attendanceId: string, line: number, seconds: number) =>
+            db.query(
+                `INSERT INTO review_attendance_evidence ("attendanceId","customerId","orderLineId","productId","channelId","sessionRef","attendedSeconds","occurredAt")
+                 VALUES ($1,5,$2,7,2,'meeting-1',$3,now()) ON CONFLICT DO NOTHING RETURNING id`,
+                [attendanceId, line, seconds],
+            );
+        expect((await insert('att-a', 9000, 300)).length).toBe(1);
+        expect((await insert('att-a', 9000, 300)).length).toBe(0);
+        expect((await insert('att-b', 9000, 400)).length).toBe(1);
+        const [{ total, n }] = await db.query(`select sum("attendedSeconds")::int as total, count(*)::int as n from review_attendance_evidence where "orderLineId" = 9000`);
+        expect({ total, n }).toEqual({ total: 700, n: 2 });
+    });
+
     it('`down` removes every review table, and `up` brings them back', async () => {
-        await db.undoLastMigration({ transaction: 'each' });
-        const gone = await db.query(`select count(*)::int as n from information_schema.tables where table_name like 'product_review%'`);
-        expect(gone[0].n).toBe(0);
+        const count = async (like: string) =>
+            (await db.query(`select count(*)::int as n from information_schema.tables where table_name like '${like}'`))[0].n as number;
+        // The attendance migration is newer than the reviews one, so undo until both are gone.
+        for (let i = 0; i < 5 && ((await count('product_review%')) > 0 || (await count('review_attendance_evidence')) > 0); i++) {
+            await db.undoLastMigration({ transaction: 'each' });
+        }
+        expect(await count('product_review%')).toBe(0);
+        expect(await count('review_attendance_evidence')).toBe(0);
         await db.runMigrations({ transaction: 'each' });
-        const back = await db.query(`select count(*)::int as n from information_schema.tables where table_name like 'product_review%'`);
-        expect(back[0].n).toBe(4);
+        expect(await count('product_review%')).toBe(4);
+        expect(await count('review_attendance_evidence')).toBe(1);
     });
 });

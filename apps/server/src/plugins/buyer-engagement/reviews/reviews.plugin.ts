@@ -10,8 +10,10 @@ import {
 import { REVIEWS_PLUGIN_OPTIONS } from './constants';
 import { ProductReview } from './entities/product-review.entity';
 import { ProductReviewAudit } from './entities/product-review-audit.entity';
+import { ReviewAttendanceEvidence } from './entities/review-attendance-evidence.entity';
 import { ProductReviewReport } from './entities/product-review-report.entity';
-import { FulfillmentBackedEligibilityStrategy } from './eligibility/fulfillment-backed-eligibility.strategy';
+import { LineRefundChecker } from './eligibility/line-refund.checker';
+import { OrderLineEligibilityStrategy } from './eligibility/order-line-eligibility.strategy';
 import { PostpaidEligibilityStrategy } from './eligibility/postpaid-eligibility.strategy';
 import { ReviewEligibilityService } from './eligibility/review-eligibility.service';
 import { reviewPermissions } from './permissions';
@@ -22,14 +24,18 @@ import {
 } from './reviews.options';
 import { ProductReviewService } from './services/product-review.service';
 import { ReviewAggregateService } from './services/review-aggregate.service';
+import { ReviewAttendanceService } from './services/review-attendance.service';
 import { ReviewAuditService } from './services/review-audit.service';
 import { ReviewCustomerService } from './services/review-customer.service';
 import { ReviewModerationService } from './services/review-moderation.service';
 import { CustomerReviewCleanupSubscriber } from './subscribers/customer-review-cleanup.subscriber';
 import { ReviewAggregateInvalidationSubscriber } from './subscribers/review-aggregate-invalidation.subscriber';
+import { ServiceSessionAttendanceSubscriber } from './subscribers/service-session-attendance.subscriber';
 
 /**
- * Product reviews gated by completion evidence, with moderation (ADR-004, Tasks 13.2, 13.3, 13.5, DEC-072).
+ * Product reviews gated by completion evidence, with moderation (ADR-004, Tasks 13.2, 13.3, 13.5, DEC-072,
+ * DEC-076). Goods need a delivered Fulfillment, prepaid services an attended session, postpaid services a
+ * buyer-confirmed enquiry; a fully refunded line is not reviewable.
  *
  * Reviews are Channel-aware. The Admin API is scoped to the active Channel, so a seller Role moderates and
  * replies in its own Channel only, and the operator sees every review from the Default Channel.
@@ -42,7 +48,7 @@ import { ReviewAggregateInvalidationSubscriber } from './subscribers/review-aggr
  */
 @VendurePlugin({
     imports: [PluginCommonModule],
-    entities: [ProductReview, ProductReviewReport, ProductReviewAudit],
+    entities: [ProductReview, ProductReviewReport, ProductReviewAudit, ReviewAttendanceEvidence],
     providers: [
         {
             provide: REVIEWS_PLUGIN_OPTIONS,
@@ -50,7 +56,9 @@ import { ReviewAggregateInvalidationSubscriber } from './subscribers/review-aggr
         },
         ReviewCustomerService,
         ReviewAuditService,
-        FulfillmentBackedEligibilityStrategy,
+        LineRefundChecker,
+        ReviewAttendanceService,
+        OrderLineEligibilityStrategy,
         PostpaidEligibilityStrategy,
         ReviewEligibilityService,
         ProductReviewService,
@@ -58,6 +66,7 @@ import { ReviewAggregateInvalidationSubscriber } from './subscribers/review-aggr
         ReviewAggregateService,
         ReviewAggregateInvalidationSubscriber,
         CustomerReviewCleanupSubscriber,
+        ServiceSessionAttendanceSubscriber,
     ],
     shopApiExtensions: {
         schema: reviewsShopApiSchema,

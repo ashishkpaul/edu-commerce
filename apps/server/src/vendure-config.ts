@@ -176,15 +176,18 @@ export const config: VendureConfig = {
             maxFavoritesPerCustomer: Number(process.env.FAVORITES_MAX_PER_CUSTOMER),
         }),
         ReviewsPlugin.init({
-            // Comma list, for example `PHYSICAL_GOODS,PREPAID_SERVICE`. Unknown names are ignored and an
-            // empty value keeps the default (goods only) until ADR-004's service completion gate is decided.
+            // Comma list, for example `PHYSICAL_GOODS,DIGITAL_DOWNLOAD`. Unknown names are ignored and an
+            // empty value keeps the default (physical goods only). Prepaid services are attendance-based and
+            // always on (DEC-076), so they are not listed here.
             fulfillmentBackedClassifications: (process.env.REVIEWS_FULFILLMENT_BACKED_CLASSIFICATIONS ?? '')
                 .split(',')
                 .map(value => value.trim())
-                .filter(Boolean) as Array<'PHYSICAL_GOODS' | 'DIGITAL_DOWNLOAD' | 'PREPAID_SERVICE'>,
+                .filter(Boolean) as Array<'PHYSICAL_GOODS' | 'DIGITAL_DOWNLOAD'>,
             // `ANONYMISE` (default) or `DELETE`. Legal has not decided review retention yet.
             customerDeletionPolicy:
                 process.env.REVIEWS_CUSTOMER_DELETION_POLICY === 'DELETE' ? 'DELETE' : 'ANONYMISE',
+            // Seconds of live-session attendance needed to review a prepaid service. Invalid or missing: 600.
+            minimumAttendedSeconds: Number(process.env.REVIEWS_MIN_ATTENDED_SECONDS),
             // Invalid or missing values fall back to 1.
             reportHideThreshold: Number(process.env.REVIEWS_REPORT_HIDE_THRESHOLD),
         }),

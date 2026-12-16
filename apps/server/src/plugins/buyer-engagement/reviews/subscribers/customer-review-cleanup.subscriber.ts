@@ -3,6 +3,7 @@ import { CustomerEvent, EventBus, ID, Logger } from '@vendure/core';
 
 import { loggerCtx } from '../constants';
 import { ProductReviewService } from '../services/product-review.service';
+import { ReviewAttendanceService } from '../services/review-attendance.service';
 import { ReviewAggregateService } from '../services/review-aggregate.service';
 
 /**
@@ -17,6 +18,7 @@ export class CustomerReviewCleanupSubscriber implements OnModuleInit {
         private readonly eventBus: EventBus,
         private readonly reviewService: ProductReviewService,
         private readonly aggregateService: ReviewAggregateService,
+        private readonly attendanceService: ReviewAttendanceService,
     ) {}
 
     onModuleInit(): void {
@@ -29,6 +31,7 @@ export class CustomerReviewCleanupSubscriber implements OnModuleInit {
 
     async handleDeleted(customerId: ID): Promise<void> {
         try {
+            await this.attendanceService.deleteForCustomer(customerId);
             const changedProductIds = await this.reviewService.handleCustomerDeleted(customerId);
             for (const productId of new Set(changedProductIds.map(String))) {
                 await this.aggregateService.invalidate(productId);

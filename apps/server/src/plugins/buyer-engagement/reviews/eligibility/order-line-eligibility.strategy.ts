@@ -19,33 +19,41 @@ import {
     ReviewEvidenceKind,
 } from '../review.types';
 import { EligibilityResult, ReviewEligibilityStrategy, notEligible } from './eligibility.types';
+import { LineRefundChecker } from './line-refund.checker';
 import { resolveSellerChannelId } from './seller-channel';
+import { ReviewAttendanceService } from '../services/review-attendance.service';
 
 /** Default Product classification when the custom field is empty (the seller plugin's default). */
 const DEFAULT_CLASSIFICATION = 'PREPAID_SERVICE';
+const PREPAID_SERVICE_CLASSIFICATION = 'PREPAID_SERVICE';
 
 /**
- * Eligibility for a purchased order line, by delivered Fulfillments (ADR-004, ADR-013 section 8,
- * ADR-017 section 5, PLUGIN-ROADMAP R6, Task 13.3).
+ * Eligibility for a purchased order line (ADR-004, ADR-013 section 8, ADR-017 section 5, PLUGIN-ROADMAP R6,
+ * Tasks 13.3, DEC-076). It is evaluated per OrderLine on the split seller Order, never on the buyer's
+ * aggregate Order and never from the Order state: `Shipped` is not delivery evidence, and an Order in
+ * `Delivered` is a workflow record. The completion evidence depends on the listing's classification:
  *
- * It is evaluated per OrderLine on the split seller Order, never on the buyer's aggregate Order,
- * and never from the Order state: `Shipped` is not delivery evidence, and an Order in `Delivered`
- * is a workflow record. An eligible line needs all of:
+ * - **Goods** (`PHYSICAL_GOODS`, and `DIGITAL_DOWNLOAD` once switched on): `Delivered` Fulfillments cover the
+ *   full quantity, each with delivery evidence at or above the minimum for its handler.
+ * - **Prepaid services** (`PREPAID_SERVICE`): the buyer attended a live session of the line, for at least
+ *   `minimumAttendedSeconds` in total, as recorded from `ServiceSessionAttendedEvent`.
  *
- * 1. the line belongs to the active Customer, on a placed, non-cancelled Seller or Regular Order,
- * 2. the listing's classification is one of `fulfillmentBackedClassifications` (default goods only),
- * 3. a payment of the Order, or of its aggregate Order, is `Settled`,
- * 4. `Delivered` Fulfillments cover the full remaining quantity of the line, and each of them carries
- *    delivery evidence at or above the minimum for its handler.
+ * Either way the line must also pass the common checks:
  *
- * Evidence is read from `fulfillment.customFields.deliveryEvidence` when that field exists (ADR-017
- * adds it). Without it, a manual-lane Fulfillment counts as `SELLER_REPORTED`, which ADR-017
- * section 5 accepts for that lane; any other handler without evidence fails closed.
+ * 1. it belongs to the active Customer, on a placed, non-cancelled Seller or Regular Order,
+ * 2. a payment of the Order, or of its aggregate Order, is `Settled`,
+ * 3. it has not been refunded in full.
+ *
+ * Delivery evidence is read from `fulfillment.customFields.deliveryEvidence` when that field exists (ADR-017
+ * adds it). Without it, a manual-lane Fulfillment counts as `SELLER_REPORTED`, which ADR-017 section 5
+ * accepts for that lane; any other handler without evidence fails closed.
  */
 @Injectable()
-export class FulfillmentBackedEligibilityStrategy implements ReviewEligibilityStrategy {
+export class OrderLineEligibilityStrategy implements ReviewEligibilityStrategy {
     constructor(
         private readonly connection: TransactionalConnection,
+        private readonly refunds: LineRefundChecker,
+        private readonly attendance: ReviewAttendanceService,
         @Inject(REVIEWS_PLUGIN_OPTIONS) private readonly options: ResolvedReviewsPluginOptions,
     ) {}
 
@@ -78,9 +86,8 @@ export class FulfillmentBackedEligibilityStrategy implements ReviewEligibilitySt
         const classification =
             (product.customFields as { serviceClassification?: string } | undefined)
                 ?.serviceClassification ?? DEFAULT_CLASSIFICATION;
-        if (
-            !(this.options.fulfillmentBackedClassifications as string[]).includes(classification)
-        ) {
+        const completion = this.completionFor(classification);
+        if (completion === null) {
             return notEligible(ReviewEligibilityReason.CLASSIFICATION_NOT_REVIEWABLE);
         }
         const channelId = resolveSellerChannelId(product.channels ?? []);
@@ -92,8 +99,14 @@ export class FulfillmentBackedEligibilityStrategy implements ReviewEligibilitySt
             return notEligible(ReviewEligibilityReason.PAYMENT_NOT_SETTLED);
         }
 
-        const coverage = await this.deliveredCoverage(ctx, line.id);
-        const reason = this.coverageReason(coverage, line.quantity);
+        if (await this.refunds.isFullyRefunded(ctx, line)) {
+            return notEligible(ReviewEligibilityReason.LINE_REFUNDED);
+        }
+
+        const reason =
+            completion === 'ATTENDANCE'
+                ? await this.attendanceReason(ctx, customerId, line.id)
+                : this.coverageReason(await this.deliveredCoverage(ctx, line.id), line.quantity);
         if (reason !== ReviewEligibilityReason.ELIGIBLE) {
             return notEligible(reason);
         }
@@ -106,6 +119,26 @@ export class FulfillmentBackedEligibilityStrategy implements ReviewEligibilitySt
             orderLineId: line.id,
             enquiryId: null,
         };
+    }
+
+    /** How completion is proved for a classification, or null when it has no decided evidence rule yet. */
+    private completionFor(classification: string): 'DELIVERY' | 'ATTENDANCE' | null {
+        if (classification === PREPAID_SERVICE_CLASSIFICATION) {
+            return 'ATTENDANCE';
+        }
+        return (this.options.fulfillmentBackedClassifications as string[]).includes(classification)
+            ? 'DELIVERY'
+            : null;
+    }
+
+    private async attendanceReason(ctx: RequestContext, customerId: ID, orderLineId: ID): Promise<ReviewEligibilityReason> {
+        const seconds = await this.attendance.attendedSeconds(ctx, customerId, orderLineId);
+        if (seconds <= 0) {
+            return ReviewEligibilityReason.NOT_ATTENDED;
+        }
+        return seconds >= this.options.minimumAttendedSeconds
+            ? ReviewEligibilityReason.ELIGIBLE
+            : ReviewEligibilityReason.ATTENDANCE_TOO_SHORT;
     }
 
     /** Payment lives on the Order, or on the buyer's aggregate Order for a split seller Order (ADR-013 section 8). */

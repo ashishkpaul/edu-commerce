@@ -8,7 +8,7 @@ export enum ReviewState {
 
 /** What proves the reviewer used the listing. Decides the buyer-facing label (ADR-004). */
 export enum ReviewEvidenceKind {
-    /** A settled purchase whose full quantity was delivered. Label: "Verified Purchase". */
+    /** A settled purchase whose goods were delivered, or whose prepaid service session was attended. Label: "Verified Purchase". */
     VERIFIED_PURCHASE = 'VERIFIED_PURCHASE',
     /** The buyer confirmed the seller's completion report; payment was external. Never "Verified Purchase". */
     BUYER_CONFIRMED_POSTPAID = 'BUYER_CONFIRMED_POSTPAID',
@@ -46,6 +46,12 @@ export enum ReviewEligibilityReason {
     COMPLETION_NOT_REPORTED = 'COMPLETION_NOT_REPORTED',
     COMPLETION_NOT_CONFIRMED = 'COMPLETION_NOT_CONFIRMED',
     COMPLETION_DISPUTED = 'COMPLETION_DISPUTED',
+    /** Prepaid service: the buyer has not attended a session of this order line yet. */
+    NOT_ATTENDED = 'NOT_ATTENDED',
+    /** Prepaid service: attended, but for less than the minimum time. */
+    ATTENDANCE_TOO_SHORT = 'ATTENDANCE_TOO_SHORT',
+    /** The whole line has been refunded (a full refund of the payment, or refund lines covering the quantity). */
+    LINE_REFUNDED = 'LINE_REFUNDED',
 }
 
 /** ADR-017 §5. `ADMIN_OVERRIDE` is recorded by a Super Admin override and is never review-eligible. */

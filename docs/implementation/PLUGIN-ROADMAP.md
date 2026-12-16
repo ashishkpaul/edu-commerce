@@ -132,7 +132,9 @@ Not part of this task and not decided: guest favorites merged on login, and pric
 
 **Postpaid reviews and "logged in only":** `ServiceEnquiry.buyerCustomerId` is nullable today, so a guest enquiry has no account. The buyer-confirmation token proves the buyer received the completion request; the review itself is still submitted by a logged-in Customer whose id equals `buyerCustomerId`. A guest enquiry is **not** review-eligible until the buyer logs in and claims it by verified email match. That claim step is a new open gate in ADR-004.
 
-**Open gates before coding Phase 13:** postpaid token expiry, dispute procedure, the prepaid service completion record (all in ADR-004), and the Phase 6 checkout (seller Order lines must exist first).
+**Prepaid service completion is decided (DEC-076):** attending a live session proves it. `BigBlueButtonPlugin` must publish `ServiceSessionAttendedEvent` (ids and seconds only, payload version 1, with a stable `attendanceId` so a repeat is ignored) with the seller Order line id the session was sold under. Nothing else in the review code changes when it arrives.
+
+**Open gates before coding Phase 13:** postpaid token expiry, dispute procedure, and the Phase 6 checkout (seller Order lines must exist first).
 
 ### 3.4 `BigBlueButtonPlugin` — the education product, and the largest build
 
