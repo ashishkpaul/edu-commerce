@@ -13,6 +13,11 @@ export const DEFAULT_REVIEW_REPLY_MAX_LENGTH = 2000;
 export const DEFAULT_REVIEW_REPORT_HIDE_THRESHOLD = 1;
 /** Backstop for the per-process aggregate cache; moderation also invalidates it by tag. */
 export const DEFAULT_REVIEW_SUMMARY_CACHE_TTL_SECONDS = 60;
+/**
+ * Time a buyer must have attended a live session before reviewing a prepaid service, summed over the
+ * order line's sessions. Proposed default (DEC-076): 10 minutes, so joining and leaving does not count.
+ */
+export const DEFAULT_REVIEW_MIN_ATTENDED_SECONDS = 600;
 /** Most candidate targets (order lines and enquiries) `reviewEligibility` returns for one Product. */
 export const REVIEW_ELIGIBILITY_MAX_TARGETS = 20;
 

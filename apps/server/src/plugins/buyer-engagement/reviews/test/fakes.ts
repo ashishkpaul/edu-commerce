@@ -1,13 +1,14 @@
 import { vi } from 'vitest';
 
 /** A query builder whose every chained call returns itself and whose terminal calls return canned values. */
-export function fakeQb(result: { getOne?: unknown; getMany?: unknown[]; getCount?: number; getRawMany?: unknown[]; execute?: unknown } = {}) {
+export function fakeQb(result: { getOne?: unknown; getMany?: unknown[]; getCount?: number; getRawMany?: unknown[]; getRawOne?: unknown; execute?: unknown } = {}) {
     const calls: Record<string, unknown[][]> = {};
     const terminals: Record<string, () => Promise<unknown>> = {
         getOne: async () => result.getOne ?? null,
         getMany: async () => result.getMany ?? [],
         getCount: async () => result.getCount ?? 0,
         getRawMany: async () => result.getRawMany ?? [],
+        getRawOne: async () => result.getRawOne,
         execute: async () => result.execute ?? { affected: 1 },
     };
     const qb: any = new Proxy(

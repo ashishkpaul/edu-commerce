@@ -1,8 +1,9 @@
 import { FulfillmentLine, OrderLine, Payment, Product } from '@vendure/core';
+import { vi } from 'vitest';
 import { describe, expect, it } from 'vitest';
 
 import { resolveReviewsOptions, ReviewsPluginOptions } from '../reviews.options';
-import { FulfillmentBackedEligibilityStrategy } from '../eligibility/fulfillment-backed-eligibility.strategy';
+import { OrderLineEligibilityStrategy } from '../eligibility/order-line-eligibility.strategy';
 import { PostpaidEligibilityStrategy, SERVICE_ENQUIRY_ENTITY } from '../eligibility/postpaid-eligibility.strategy';
 import { DeliveryEvidenceLevel as L, ReviewEligibilityReason as R, ReviewEvidenceKind } from '../review.types';
 import { ctx, fakeConnection, fakeQb } from './fakes';
@@ -25,15 +26,17 @@ const delivered = (quantity: number, handlerCode = 'manual-fulfillment', customF
     fulfillment: { handlerCode, state: 'Delivered', customFields },
 });
 
-function goods(opts: { line?: unknown; settled?: number; fulfillmentLines?: unknown[]; options?: ReviewsPluginOptions } = {}) {
+function goods(opts: { line?: unknown; settled?: number; fulfillmentLines?: unknown[]; options?: ReviewsPluginOptions; refunded?: boolean; attendedSeconds?: number } = {}) {
     const repos = new Map<unknown, unknown>([
         [OrderLine, { findOne: async () => ('line' in opts ? opts.line : makeLine()) }],
         [Payment, { createQueryBuilder: () => fakeQb({ getCount: opts.settled ?? 1 }) }],
         [FulfillmentLine, { createQueryBuilder: () => fakeQb({ getMany: opts.fulfillmentLines ?? [delivered(1)] }) }],
     ]);
-    return new FulfillmentBackedEligibilityStrategy(fakeConnection(repos), resolveReviewsOptions(opts.options));
+    const refunds = { isFullyRefunded: vi.fn(async () => opts.refunded ?? false) };
+    const attendance = { attendedSeconds: vi.fn(async () => opts.attendedSeconds ?? 0) };
+    return new OrderLineEligibilityStrategy(fakeConnection(repos), refunds as any, attendance as any, resolveReviewsOptions(opts.options));
 }
-const run = (s: FulfillmentBackedEligibilityStrategy, customerId = 5) => s.evaluate(ctx(), customerId, 40);
+const run = (s: OrderLineEligibilityStrategy, customerId = 5) => s.evaluate(ctx(), customerId, 40);
 
 describe('goods eligibility: the happy path', () => {
     it('settled payment + full quantity Delivered by the manual lane -> verified purchase in the seller channel', async () => {
@@ -128,15 +131,13 @@ describe('goods eligibility: delivery evidence (ADR-017 section 5)', () => {
 
 describe('goods eligibility: classification and channel (ADR-004 open gate)', () => {
     const withClass = (serviceClassification?: string) => makeLine({ product: { customFields: serviceClassification ? { serviceClassification } : {} } });
-    it('services and downloads are not reviewable by default', async () => {
-        expect((await run(goods({ line: withClass('PREPAID_SERVICE') }))).reasonCode).toBe(R.CLASSIFICATION_NOT_REVIEWABLE);
+    it('downloads and postpaid services are not reviewable through a delivered line by default', async () => {
         expect((await run(goods({ line: withClass('DIGITAL_DOWNLOAD') }))).reasonCode).toBe(R.CLASSIFICATION_NOT_REVIEWABLE);
-        expect((await run(goods({ line: withClass(undefined) }))).reasonCode).toBe(R.CLASSIFICATION_NOT_REVIEWABLE); // missing field defaults to PREPAID_SERVICE
         expect((await run(goods({ line: withClass('POSTPAID_SERVICE') }))).reasonCode).toBe(R.CLASSIFICATION_NOT_REVIEWABLE);
     });
-    it('the operator can switch prepaid services on once the gate is decided', async () => {
-        const options = { fulfillmentBackedClassifications: ['PHYSICAL_GOODS', 'PREPAID_SERVICE'] as const };
-        expect((await run(goods({ line: withClass('PREPAID_SERVICE'), options: { ...options, fulfillmentBackedClassifications: [...options.fulfillmentBackedClassifications] } }))).eligible).toBe(true);
+    it('the operator can switch downloads on once their rule is decided', async () => {
+        const options = { fulfillmentBackedClassifications: ['PHYSICAL_GOODS' as const, 'DIGITAL_DOWNLOAD' as const] };
+        expect((await run(goods({ line: withClass('DIGITAL_DOWNLOAD'), options }))).eligible).toBe(true);
     });
     it('POSTPAID_SERVICE can never go through the fulfillment path, even if listed', async () => {
         const options = { fulfillmentBackedClassifications: ['POSTPAID_SERVICE'] as never };
@@ -196,5 +197,81 @@ describe('postpaid eligibility: the buyer-confirmed enquiry (Task 13.4 read side
         const s = postpaid(enquiry(), undefined, false);
         expect(s.isAvailable()).toBe(false);
         expect((await runPostpaid(s)).reasonCode).toBe(R.POSTPAID_WORKFLOW_UNAVAILABLE);
+    });
+});
+
+describe('prepaid service eligibility: a session was attended (DEC-076)', () => {
+    const prepaid = (over: { line?: unknown; attendedSeconds?: number; refunded?: boolean; settled?: number; options?: ReviewsPluginOptions } = {}) =>
+        goods({
+            line: makeLine({ product: { customFields: { serviceClassification: 'PREPAID_SERVICE' } } }),
+            fulfillmentLines: [],
+            ...over,
+        });
+    it('attended for the minimum time -> verified purchase, with no fulfillment needed', async () => {
+        expect(await run(prepaid({ attendedSeconds: 600 }))).toMatchObject({
+            eligible: true,
+            reasonCode: R.ELIGIBLE,
+            evidenceKind: ReviewEvidenceKind.VERIFIED_PURCHASE,
+            channelId: 2,
+            orderLineId: 40,
+        });
+    });
+    it('a missing classification means PREPAID_SERVICE, so it follows the same rule', async () => {
+        const line = makeLine({ product: { customFields: {} } });
+        expect((await run(prepaid({ line, attendedSeconds: 900 }))).eligible).toBe(true);
+        expect((await run(prepaid({ line, attendedSeconds: 0 }))).reasonCode).toBe(R.NOT_ATTENDED);
+    });
+    it('never attended -> NOT_ATTENDED', async () => {
+        expect((await run(prepaid({ attendedSeconds: 0 }))).reasonCode).toBe(R.NOT_ATTENDED);
+    });
+    it('attended for less than the minimum -> ATTENDANCE_TOO_SHORT', async () => {
+        expect((await run(prepaid({ attendedSeconds: 599 }))).reasonCode).toBe(R.ATTENDANCE_TOO_SHORT);
+    });
+    it('the minimum is configurable', async () => {
+        const options = { minimumAttendedSeconds: 60 };
+        expect((await run(prepaid({ attendedSeconds: 61, options }))).eligible).toBe(true);
+        expect((await run(prepaid({ attendedSeconds: 59, options }))).reasonCode).toBe(R.ATTENDANCE_TOO_SHORT);
+    });
+    it('a delivered fulfillment is not attendance: it does not make a prepaid service reviewable', async () => {
+        expect((await run(prepaid({ attendedSeconds: 0, options: { fulfillmentBackedClassifications: ['PHYSICAL_GOODS'] } }))).eligible).toBe(false);
+    });
+    it('attendance does not skip the common checks: an unpaid line is refused', async () => {
+        expect((await run(prepaid({ attendedSeconds: 3600, settled: 0 }))).reasonCode).toBe(R.PAYMENT_NOT_SETTLED);
+    });
+    it('attendance does not skip ownership: another customer\'s line is not found', async () => {
+        const strategy = prepaid({ attendedSeconds: 3600 });
+        expect((await run(strategy, 999)).reasonCode).toBe(R.TARGET_NOT_FOUND);
+    });
+    it('the attendance of this Customer and this line is what is asked for', async () => {
+        const repos = new Map<unknown, unknown>();
+        const attendance = { attendedSeconds: vi.fn(async () => 700) };
+        const strategy = new OrderLineEligibilityStrategy(
+            fakeConnection(
+                new Map<unknown, unknown>([
+                    [OrderLine, { findOne: async () => makeLine({ product: { customFields: { serviceClassification: 'PREPAID_SERVICE' } } }) }],
+                    [Payment, { createQueryBuilder: () => fakeQb({ getCount: 1 }) }],
+                    ...repos,
+                ]),
+            ),
+            { isFullyRefunded: async () => false } as any,
+            attendance as any,
+            resolveReviewsOptions(),
+        );
+        await run(strategy);
+        expect(attendance.attendedSeconds).toHaveBeenCalledWith(expect.anything(), 5, 40);
+    });
+});
+
+describe('refunds (DEC-076)', () => {
+    it('a fully refunded goods line is not reviewable, even when delivered', async () => {
+        expect((await run(goods({ refunded: true }))).reasonCode).toBe(R.LINE_REFUNDED);
+    });
+    it('a fully refunded prepaid service line is not reviewable, even when attended', async () => {
+        const line = makeLine({ product: { customFields: { serviceClassification: 'PREPAID_SERVICE' } } });
+        expect((await run(goods({ line, refunded: true, attendedSeconds: 3600 }))).reasonCode).toBe(R.LINE_REFUNDED);
+    });
+    it('the refund check runs after ownership and payment, so it reveals nothing to another customer', async () => {
+        expect((await run(goods({ refunded: true }), 999)).reasonCode).toBe(R.TARGET_NOT_FOUND);
+        expect((await run(goods({ refunded: true, settled: 0 }))).reasonCode).toBe(R.PAYMENT_NOT_SETTLED);
     });
 });

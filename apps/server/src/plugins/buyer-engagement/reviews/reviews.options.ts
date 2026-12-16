@@ -1,6 +1,7 @@
 import {
     DEFAULT_REVIEW_BODY_MAX_LENGTH,
     DEFAULT_REVIEW_MAX_PAGE_SIZE,
+    DEFAULT_REVIEW_MIN_ATTENDED_SECONDS,
     DEFAULT_REVIEW_PAGE_SIZE,
     DEFAULT_REVIEW_REPLY_MAX_LENGTH,
     DEFAULT_REVIEW_REPORT_HIDE_THRESHOLD,
@@ -13,21 +14,23 @@ import { DeliveryEvidenceLevel } from './review.types';
 /** What happens to a Customer's reviews when the Customer is deleted. */
 export type ReviewCustomerDeletionPolicy = 'ANONYMISE' | 'DELETE';
 
-/** Product classifications whose reviews rest on a delivered Fulfillment. The others need their own evidence rule. */
-export type FulfillmentBackedClassification = 'PHYSICAL_GOODS' | 'DIGITAL_DOWNLOAD' | 'PREPAID_SERVICE';
+/**
+ * Product classifications whose reviews rest on a delivered Fulfillment. `PREPAID_SERVICE` is not one of
+ * them: it is proved by attending a session (DEC-076). `POSTPAID_SERVICE` uses the buyer-confirmed enquiry.
+ */
+export type FulfillmentBackedClassification = 'PHYSICAL_GOODS' | 'DIGITAL_DOWNLOAD';
 
 const FULFILLMENT_BACKED_CLASSIFICATIONS: readonly FulfillmentBackedClassification[] = [
     'PHYSICAL_GOODS',
     'DIGITAL_DOWNLOAD',
-    'PREPAID_SERVICE',
 ];
 
 export interface ReviewsPluginOptions {
     /**
      * Classifications reviewable through a `Delivered` Fulfillment. Default `['PHYSICAL_GOODS']`.
-     * `PREPAID_SERVICE` and `DIGITAL_DOWNLOAD` stay out until ADR-004's open gate (the service
-     * completion record) is decided; adding them here is how that decision is switched on.
-     * `POSTPAID_SERVICE` is not listed: it always uses the buyer-confirmed enquiry.
+     * `DIGITAL_DOWNLOAD` stays out until its completion rule is decided (its fulfillment handler records
+     * no delivery evidence yet). `PREPAID_SERVICE` is always attendance-based and `POSTPAID_SERVICE`
+     * always uses the buyer-confirmed enquiry, so neither is listed.
      */
     fulfillmentBackedClassifications?: FulfillmentBackedClassification[];
     /**
@@ -37,6 +40,11 @@ export interface ReviewsPluginOptions {
     minimumEvidenceByHandler?: Record<string, DeliveryEvidenceLevel>;
     /** Lowest accepted evidence for a handler that is not listed above. Default `CARRIER_REPORTED`. */
     providerMinimumEvidence?: DeliveryEvidenceLevel;
+    /**
+     * Seconds a buyer must have attended live sessions of a prepaid service order line before reviewing it
+     * (summed over the line's sessions). Default 600, proposed in DEC-076.
+     */
+    minimumAttendedSeconds?: number;
     /**
      * `ANONYMISE` (default) keeps the review text and rating, drops the link to the Customer and
      * replaces the name. `DELETE` removes the review. Legal has not decided retention yet.
@@ -91,6 +99,7 @@ export function resolveReviewsOptions(options: ReviewsPluginOptions = {}): Resol
                 ? providerMinimum
                 : DeliveryEvidenceLevel.CARRIER_REPORTED,
         customerDeletionPolicy: options.customerDeletionPolicy === 'DELETE' ? 'DELETE' : 'ANONYMISE',
+        minimumAttendedSeconds: positiveInt(options.minimumAttendedSeconds, DEFAULT_REVIEW_MIN_ATTENDED_SECONDS),
         reportHideThreshold: positiveInt(options.reportHideThreshold, DEFAULT_REVIEW_REPORT_HIDE_THRESHOLD),
         maxPageSize,
         defaultPageSize: Math.min(positiveInt(options.defaultPageSize, DEFAULT_REVIEW_PAGE_SIZE), maxPageSize),

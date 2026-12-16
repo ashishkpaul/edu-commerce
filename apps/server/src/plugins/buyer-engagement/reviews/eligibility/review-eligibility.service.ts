@@ -5,7 +5,7 @@ import { REVIEW_ELIGIBILITY_MAX_TARGETS } from '../constants';
 import { ProductReview } from '../entities/product-review.entity';
 import { ReviewEligibilityReason } from '../review.types';
 import { EligibilityResult, ReviewTarget } from './eligibility.types';
-import { FulfillmentBackedEligibilityStrategy } from './fulfillment-backed-eligibility.strategy';
+import { OrderLineEligibilityStrategy } from './order-line-eligibility.strategy';
 import { PostpaidEligibilityStrategy, SERVICE_ENQUIRY_ENTITY } from './postpaid-eligibility.strategy';
 
 /** One candidate target of a Customer for one Product, with its verdict. */
@@ -13,14 +13,14 @@ export type TargetEligibility = EligibilityResult;
 
 /**
  * Picks the strategy for a target and applies the one-review-per-target check (R2, R6).
- * A purchased order line goes to the fulfillment-backed strategy, a completed enquiry to the
+ * A purchased order line goes to the order-line strategy (goods by delivery, prepaid services by attendance), a completed enquiry to the
  * postpaid one. Nothing here depends on the order the strategies run in beyond "already reviewed first".
  */
 @Injectable()
 export class ReviewEligibilityService {
     constructor(
         private readonly connection: TransactionalConnection,
-        private readonly fulfillmentBacked: FulfillmentBackedEligibilityStrategy,
+        private readonly orderLine: OrderLineEligibilityStrategy,
         private readonly postpaid: PostpaidEligibilityStrategy,
     ) {}
 
@@ -50,7 +50,7 @@ export class ReviewEligibilityService {
         }
 
         return orderLineId != null
-            ? this.fulfillmentBacked.evaluate(ctx, customerId, orderLineId)
+            ? this.orderLine.evaluate(ctx, customerId, orderLineId)
             : this.postpaid.evaluate(ctx, customerId, enquiryId as ID);
     }
 

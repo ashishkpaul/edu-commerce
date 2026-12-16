@@ -143,18 +143,20 @@ describe('customer deletion subscriber', () => {
         const events = new Subject<CustomerEvent>();
         const reviewService = { handleCustomerDeleted: vi.fn(async () => [7, 7, 8]) };
         const aggregate = { invalidate: vi.fn(async () => undefined) };
+        const attendance = { deleteForCustomer: vi.fn(async () => undefined) };
         const bus = { ofType: () => events.asObservable() };
-        const sub = new CustomerReviewCleanupSubscriber(bus as any, reviewService as any, aggregate as any);
+        const sub = new CustomerReviewCleanupSubscriber(bus as any, reviewService as any, aggregate as any, attendance as any);
         sub.onModuleInit();
-        return { events, reviewService, aggregate };
+        return { events, reviewService, aggregate, attendance };
     }
     it('applies the policy on `deleted` only, and clears each affected product once', async () => {
-        const { events, reviewService, aggregate } = subscriber();
+        const { events, reviewService, aggregate, attendance } = subscriber();
         events.next({ type: 'updated', entity: { id: 5 } } as any);
         events.next({ type: 'deleted', entity: { id: 5 } } as any);
         await vi.waitFor(() => expect(aggregate.invalidate).toHaveBeenCalledTimes(2));
         expect(reviewService.handleCustomerDeleted).toHaveBeenCalledTimes(1);
         expect(reviewService.handleCustomerDeleted).toHaveBeenCalledWith(5);
+        expect(attendance.deleteForCustomer).toHaveBeenCalledWith(5);
     });
     it('a failure is swallowed so it can never block the customer deletion', async () => {
         const { events, reviewService } = subscriber();

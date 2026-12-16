@@ -48,6 +48,7 @@ describe('review options', () => {
         expect(o.fulfillmentBackedClassifications).toEqual(['PHYSICAL_GOODS']);
         expect(o.customerDeletionPolicy).toBe('ANONYMISE');
         expect(o.reportHideThreshold).toBe(1);
+        expect(o.minimumAttendedSeconds).toBe(600);
         expect(o.providerMinimumEvidence).toBe(DeliveryEvidenceLevel.CARRIER_REPORTED);
         expect(o.minimumEvidenceByHandler).toEqual({
             'manual-fulfillment': DeliveryEvidenceLevel.SELLER_REPORTED,
@@ -60,8 +61,12 @@ describe('review options', () => {
             resolveReviewsOptions({ fulfillmentBackedClassifications: ['NOPE', 'POSTPAID_SERVICE'] as never }).fulfillmentBackedClassifications,
         ).toEqual(['PHYSICAL_GOODS']);
         expect(
-            resolveReviewsOptions({ fulfillmentBackedClassifications: ['PHYSICAL_GOODS', 'PREPAID_SERVICE'] }).fulfillmentBackedClassifications,
-        ).toEqual(['PHYSICAL_GOODS', 'PREPAID_SERVICE']);
+            resolveReviewsOptions({ fulfillmentBackedClassifications: ['PHYSICAL_GOODS', 'DIGITAL_DOWNLOAD'] }).fulfillmentBackedClassifications,
+        ).toEqual(['PHYSICAL_GOODS', 'DIGITAL_DOWNLOAD']);
+        // PREPAID_SERVICE is attendance-based (DEC-076) and cannot be switched to the delivery path.
+        expect(
+            resolveReviewsOptions({ fulfillmentBackedClassifications: ['PREPAID_SERVICE'] as never }).fulfillmentBackedClassifications,
+        ).toEqual(['PHYSICAL_GOODS']);
     });
     it('ADMIN_OVERRIDE can never be configured as an accepted minimum', () => {
         const o = resolveReviewsOptions({
@@ -162,5 +167,14 @@ describe('seller channel derivation (R3)', () => {
         expect(resolveSellerChannelId([def])).toBeUndefined();
         expect(resolveSellerChannelId([{ id: 7, code: 'a', sellerId: undefined }])).toBeUndefined();
         expect(resolveSellerChannelId([def, { id: 7, code: 'a', sellerId: 3 }, { id: 8, code: 'b', sellerId: 4 }])).toBeUndefined();
+    });
+});
+
+describe('attendance option', () => {
+    it('keeps a valid minimum and ignores a bad one', () => {
+        expect(resolveReviewsOptions({ minimumAttendedSeconds: 120 }).minimumAttendedSeconds).toBe(120);
+        expect(resolveReviewsOptions({ minimumAttendedSeconds: Number.NaN }).minimumAttendedSeconds).toBe(600);
+        expect(resolveReviewsOptions({ minimumAttendedSeconds: -5 }).minimumAttendedSeconds).toBe(600);
+        expect(resolveReviewsOptions({ minimumAttendedSeconds: 1.5 }).minimumAttendedSeconds).toBe(600);
     });
 });

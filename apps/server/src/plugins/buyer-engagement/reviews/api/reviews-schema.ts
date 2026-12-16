@@ -50,6 +50,9 @@ export const reviewsShopApiSchema = gql`
         COMPLETION_NOT_REPORTED
         COMPLETION_NOT_CONFIRMED
         COMPLETION_DISPUTED
+        NOT_ATTENDED
+        ATTENDANCE_TOO_SHORT
+        LINE_REFUNDED
     }
 
     enum ReviewReportReason {
