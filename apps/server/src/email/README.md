@@ -108,7 +108,7 @@ Channel codes are validated (alphanumeric, dashes, underscores only) and path tr
 ## Security
 
 - Raw verification tokens are never logged, persisted in plaintext, or returned via GraphQL
-- Tokens are stored as SHA-256 hashes (single-use, with expiry)
+- Buyer enquiry tokens are stored as SHA-256 hashes (single-use, with expiry); seller application public tokens and OTPs are stored as HMAC-SHA256 hashes (ADR-008)
 - Channel codes are validated before template path resolution
 - No OTPs or secrets in email template variables
 

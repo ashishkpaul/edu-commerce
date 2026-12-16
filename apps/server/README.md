@@ -218,7 +218,7 @@ You can also run any pending migrations manually, without starting the server vi
 
 - Seller onboarding currently provisions first and verifies after; restructuring to **verify-then-provision** (email OTP, auto-provision) is planned as Phase 2 — see [ADR-008](../../docs/adr/ADR-008-seller-onboarding-auto-provision.md) and the [AI implementation guide](../../docs/implementation/AI-GUIDE.md).
 - Phone OTP is deferred (dispatcher disabled).
-- The admin "review required" email and `SELLER_REVIEW_RECIPIENTS` will be replaced by the seller-provisioned notification (`SELLER_NOTIFICATION_RECIPIENTS`) per [ADR-009](../../docs/adr/ADR-009-seller-lifecycle-notifications.md).
+- The admin "review required" email and `SELLER_REVIEW_RECIPIENTS` have been replaced by the seller-provisioned notification (`SELLER_NOTIFICATION_RECIPIENTS`) per [ADR-009](../../docs/adr/ADR-009-seller-lifecycle-notifications.md); the old handler is removed (checked 16 Dec 2026). Onboarding is now verify-then-provision (ADR-008); this section is a 4 Dec snapshot, see the AI-GUIDE for current status.
 
 ## Troubleshooting
 

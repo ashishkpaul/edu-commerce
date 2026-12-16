@@ -106,7 +106,7 @@ Notes verified against the code: the ShippingMethod is created in the default-Ch
 - Storefront `/[locale]/become-a-seller` → `/[locale]/verify-otp` → `/[locale]/seller-welcome` implement the OTP + delayed-password flow.
 - `applicationExpiryScheduledTask` (hourly cron) expires timed-out `PENDING_OTP` rows and purges `EXPIRED`/`REJECTED` rows older than `applicationRetentionDays` (30d default) — they never create Vendure entities.
 - `SellerProvisioningService.provisionFromApplication` handles atomic verify-then-provision orchestration.
-- Ops notification runs via `SellerProvisionedHandler` (`SELLER_NOTIFICATION_RECIPIENTS`) per ADR-009; the legacy `SellerReviewRequiredHandler` remains scheduled for final removal once legacy cleanup finishes.
+- Ops notification runs via `SellerProvisionedHandler` (`SELLER_NOTIFICATION_RECIPIENTS`) per ADR-009; the legacy `SellerReviewRequiredHandler` has been removed (no reference remains in `apps/server/src`, checked 16 Dec 2026).
 
 ---
 
