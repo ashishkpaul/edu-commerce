@@ -9,6 +9,7 @@ export default defineConfig({
             'src/infrastructure/test/**/*.spec.ts',
             'src/plugins/razorpay-commerce/test/**/*.spec.ts',
             'src/plugins/buyer-engagement/*/test/**/*.spec.ts',
+            'src/plugins/bigbluebutton/test/**/*.spec.ts',
         ],
         restoreMocks: true,
     },

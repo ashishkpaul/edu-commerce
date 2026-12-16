@@ -144,6 +144,8 @@ Not part of this task and not decided: guest favorites merged on login, and pric
 | 1.1 (scheduled after the 1.0 payments, reviews and free-room scope, DEC-064) | Persistent rooms, prepaid grants, room types, group meetings, server pools, consent-controlled recordings |
 | 1.2 | Operations UX, pools, attendance history, alerts |
 
+**Status (16 Dec 2026, DEC-077):** the data model, state machines, server secret encryption and the portal server API are built (AI-GUIDE Task 14.1). The free-room caps were already built in `SellerMarketplacePlugin` as the `marketplaceQuotas.*` settings, so this plugin reads them and defines none. The plugin must publish `ServiceSessionAttendedEvent` (DEC-076) from its completion path in Task 14.5.
+
 Open gates: free-room polling and grace values, five-room and 100+5 capacity testing, recording consent and retention, grant term, price and refund policy (ARCHITECTURE §12). Build in release order and keep services modular. AI-GUIDE Phase 14 holds the task prompts, release 1.0 first.
 
 **Reference plugin size and what that means.** The reference BBB plugin is about 126 TypeScript files and 45,000 lines, of which roughly 13,700 are services, 7,500 end-to-end tests and 3,800 API code. Most of that is a different product (organisations and memberships, session templates, scheduled sessions, trials, attendance analytics, metered billing, subscriptions, the learning dashboard). Release 1.0 here needs only a small fraction of it. Do not port the plugin; pick the rules below.
