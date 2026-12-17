@@ -1,8 +1,9 @@
 import gql from 'graphql-tag';
 
 /**
- * Admin API for BBB servers (ADR-007, portal only). The shared secret can be written but is never returned:
- * `BbbServer` carries only `hasSecret`.
+ * Admin API for BBB (ADR-007, portal only). The shared secret can be written but is never returned:
+ * `BbbServer` carries only `hasSecret`. The room, meeting and allowance reads feed the Dashboard and list every
+ * seller Channel, so they need the portal permission `ReadBbbRooms`.
  */
 export const bbbAdminApiSchema = gql`
     type BbbServer {
@@ -32,14 +33,117 @@ export const bbbAdminApiSchema = gql`
         enabled: Boolean
     }
 
+    enum BbbRoomState {
+        IDLE
+        PROVISIONING
+        ACTIVE
+        FAILED
+    }
+
+    enum BbbMeetingState {
+        PENDING
+        PROVISIONING
+        ACTIVE
+        COMPLETED
+        FAILED
+    }
+
+    "What a seller Channel may still use today and this month, in seconds. Day and month are Asia/Kolkata."
+    type BbbAllowanceSummary {
+        dayKey: String!
+        monthKey: String!
+        dailyCapSeconds: Int!
+        monthlyCapSeconds: Int!
+        usedTodaySeconds: Int!
+        usedThisMonthSeconds: Int!
+        allowedSeconds: Int!
+    }
+
+    type BbbMeetingSummary {
+        id: ID!
+        createdAt: DateTime!
+        roomId: ID!
+        channelId: ID!
+        serverId: ID
+        state: BbbMeetingState!
+        scheduledEndAt: DateTime
+        startedAt: DateTime
+        endedAt: DateTime
+        attemptCount: Int!
+        lastError: String
+        reservedSeconds: Int
+        usedSeconds: Int
+    }
+
+    type BbbFreeRoomSummary {
+        id: ID!
+        channelId: ID!
+        channelCode: String
+        sellerName: String
+        name: String!
+        state: BbbRoomState!
+        lastError: String
+        failureCount: Int!
+        updatedAt: DateTime!
+        openMeeting: BbbMeetingSummary
+        allowance: BbbAllowanceSummary!
+    }
+
+    type BbbFreeRoomList {
+        items: [BbbFreeRoomSummary!]!
+        totalItems: Int!
+    }
+
+    type BbbMeetingList {
+        items: [BbbMeetingSummary!]!
+        totalItems: Int!
+    }
+
+    type BbbUsageAdjustmentRecord {
+        id: ID!
+        createdAt: DateTime!
+        channelId: ID!
+        dayKey: String!
+        deltaSeconds: Int!
+        reason: String!
+    }
+
+    input BbbFreeRoomListOptions {
+        skip: Int
+        take: Int
+        state: BbbRoomState
+        channelId: ID
+    }
+
+    input BbbMeetingListOptions {
+        skip: Int
+        take: Int
+        state: BbbMeetingState
+        channelId: ID
+        roomId: ID
+    }
+
+    "A correction to one day of free-room use. A negative value credits minutes, a positive one adds them."
+    input AdjustBbbAllowanceInput {
+        channelId: ID!
+        "YYYY-MM-DD in Asia/Kolkata. Today when omitted."
+        dayKey: String
+        deltaMinutes: Int!
+        reason: String!
+    }
+
     extend type Query {
         bbbServers: [BbbServer!]!
         bbbServer(id: ID!): BbbServer
+        bbbFreeRooms(options: BbbFreeRoomListOptions): BbbFreeRoomList!
+        bbbMeetings(options: BbbMeetingListOptions): BbbMeetingList!
+        bbbUsageAdjustments(channelId: ID!, take: Int): [BbbUsageAdjustmentRecord!]!
     }
 
     extend type Mutation {
         createBbbServer(input: CreateBbbServerInput!): BbbServer!
         updateBbbServer(input: UpdateBbbServerInput!): BbbServer!
         setBbbServerSecret(id: ID!, secret: String!): BbbServer!
+        adjustBbbAllowance(input: AdjustBbbAllowanceInput!): BbbUsageAdjustmentRecord!
     }
 `;

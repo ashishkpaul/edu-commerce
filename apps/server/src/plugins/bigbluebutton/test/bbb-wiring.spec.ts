@@ -4,7 +4,13 @@ import { join } from 'path';
 import { describe, expect, it } from 'vitest';
 
 import { bbbAdminApiSchema } from '../api/bbb-schema';
-import { bbbPermissions, manageBbbServersPermission, readBbbServersPermission } from '../permissions';
+import {
+    bbbPermissions,
+    manageBbbAllowancePermission,
+    manageBbbServersPermission,
+    readBbbRoomsPermission,
+    readBbbServersPermission,
+} from '../permissions';
 
 function sourceFiles(dir: string): string[] {
     return readdirSync(dir).flatMap(name => {
@@ -32,13 +38,17 @@ describe('BigBlueButtonPlugin wiring', () => {
         expect(offenders).toEqual([]);
     });
 
-    it('registers the two portal permissions with the plugin', () => {
+    it('registers the four portal permissions with the plugin', () => {
         expect(bbbPermissions.map(p => p.Permission)).toEqual([
             readBbbServersPermission.Permission,
             manageBbbServersPermission.Permission,
+            readBbbRoomsPermission.Permission,
+            manageBbbAllowancePermission.Permission,
         ]);
         expect(readBbbServersPermission.Permission).toBe('ReadBbbServers');
         expect(manageBbbServersPermission.Permission).toBe('ManageBbbServers');
+        expect(readBbbRoomsPermission.Permission).toBe('ReadBbbRooms');
+        expect(manageBbbAllowancePermission.Permission).toBe('ManageBbbAllowance');
         const pluginSource = readFileSync(join(PLUGIN_DIR, 'bigbluebutton.plugin.ts'), 'utf8');
         expect(pluginSource).toContain('...bbbPermissions');
     });
@@ -53,8 +63,29 @@ describe('BigBlueButtonPlugin wiring', () => {
 
     it('never grants the portal permissions to a seller Role', () => {
         const sellerDir = join(PLUGINS_DIR, 'seller-marketplace');
-        const mentions = sourceFiles(sellerDir).filter(f => /ReadBbbServers|ManageBbbServers/.test(readFileSync(f, 'utf8')));
+        const mentions = sourceFiles(sellerDir).filter(f => /ReadBbbServers|ManageBbbServers|ReadBbbRooms|ManageBbbAllowance/.test(readFileSync(f, 'utf8')));
         expect(mentions).toEqual([]);
+    });
+
+    it('guards every Admin API query, mutation and field of the plugin with a portal permission', () => {
+        for (const file of ['bbb-server-admin.resolver.ts', 'bbb-operations-admin.resolver.ts']) {
+            const lines = readFileSync(join(PLUGIN_DIR, 'api', file), 'utf8').split('\n');
+            let handlers = 0;
+            lines.forEach((line, index) => {
+                if (!/^\s*@(Query|Mutation|ResolveField)\(/.test(line)) return;
+                handlers += 1;
+                const nearby = lines.slice(Math.max(0, index - 3), index + 4).join('\n');
+                expect(nearby, `${file}:${index + 1}`).toMatch(/@Allow\((read|manage)Bbb(Servers|Rooms|Allowance)Permission\.Permission\)/);
+            });
+            expect(handlers, file).toBeGreaterThan(0);
+        }
+    });
+
+    it('registers its Dashboard extension and keeps it to portal-only menu items', () => {
+        const pluginSource = readFileSync(join(PLUGIN_DIR, 'bigbluebutton.plugin.ts'), 'utf8');
+        expect(pluginSource).toContain("dashboard: './dashboard/index.tsx'");
+        const routes = readFileSync(join(PLUGIN_DIR, 'dashboard/routes.tsx'), 'utf8');
+        expect(routes.match(/requiresPermission: \['(ReadBbbRooms|ReadBbbServers)'\]/g)).toHaveLength(3);
     });
 
     it('does not log secrets: no logger call in the plugin mentions a secret value', () => {
