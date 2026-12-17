@@ -15,7 +15,7 @@ This page answers one question: which Vendure plugins does the project still nee
 | 1 | `SellerMarketplacePlugin` | **Partly built** (about 7.1 k lines of TypeScript, 53 files) | 001–004, 008, 009, 011–013, 015, 016 | Vendure core | 1.0 → 1.1 | See §3 |
 | 2 | `RazorpayCommercePlugin` | **Partly built** (Tasks 12.1 to 12.4 and inbox recovery implemented and tested; 12.5 and 12.6 held behind flags, DEC-069) | 003, 013 §2 and §5, 014 | 1 | 1.0 (payments) | Marketplace payment design gate |
 | 3 | `FavoritesPlugin` and `ReviewsPlugin` (two plugins under `buyer-engagement/`, DEC-075) | **Implemented** (Favorites, Task 13.1, DEC-071; reviews, Tasks 13.2, 13.3, 13.5 and the postpaid read side of 13.4, DEC-072; prepaid service completion and guest-enquiry claim stay gated; reference reviews plugin **not reusable as is**, §3.3) | 004 | 1 | 1.0 | Checkout and fulfilment evidence |
-| 4 | `BigBlueButtonPlugin` | Not started (reference logic studied, §3.4) | 005, 006 | 1, later 2 | 1.0 free room; 1.1 rooms | BBB server, capacity testing |
+| 4 | `BigBlueButtonPlugin` | **Partly built** (Tasks 14.1 to 14.3; join, webhook, completion and the Dashboard pages are not, §3.4) | 005, 006 | 1, later 2 | 1.0 free room; 1.1 rooms | BBB server, capacity testing |
 | 5 | `AdminSocialAuthPlugin` | Not started | 010 | 1 (provisioned sellers) | 1.0 | None; Task 2.9 |
 | 6 | `FulfilmentDispatchPlugin` | Not started | 017, 020 | 1, `fulfilment-contracts` | 1.1+ | ADR-017 gates; pilot zone |
 | 7 | `PortalServicesPlugin` | Not started | 014 | 1, 2, 4 | After 1.1 | Finance and Legal gates in ADR-014 |
@@ -144,7 +144,8 @@ Not part of this task and not decided: guest favorites merged on login, and pric
 | 1.1 (scheduled after the 1.0 payments, reviews and free-room scope, DEC-064) | Persistent rooms, prepaid grants, room types, group meetings, server pools, consent-controlled recordings |
 | 1.2 | Operations UX, pools, attendance history, alerts |
 
-**Status (16 Dec 2026, DEC-077):** the data model, state machines, server secret encryption and the portal server API are built (AI-GUIDE Task 14.1). The free-room caps were already built in `SellerMarketplacePlugin` as the `marketplaceQuotas.*` settings, so this plugin reads them and defines none. The plugin must publish `ServiceSessionAttendedEvent` (DEC-076) from its completion path in Task 14.5.
+**Status (16 Dec 2026, DEC-077):** the data model, state machines, server secret encryption and the portal server API are built (AI-GUIDE Task 14.1). The free-room caps were already built in `SellerMarketplacePlugin` as the `marketplaceQuotas.*` settings, so this plugin reads them and defines none. 
+**Status (17 Dec 2026, DEC-078):** the BBB client, the free room (created after the provisioning commit by event, with a scheduled backfill), the derived allowance and ledger, and the queued meeting creation are built (AI-GUIDE Tasks 14.2 and 14.3), tested against a fake BBB server only. B2, B7 and B11 are met; B9 (reconciliation) belongs to Task 14.5. The plugin must publish `ServiceSessionAttendedEvent` (DEC-076) from its completion path in Task 14.5.
 
 Open gates: free-room polling and grace values, five-room and 100+5 capacity testing, recording consent and retention, grant term, price and refund policy (ARCHITECTURE §12). Build in release order and keep services modular. AI-GUIDE Phase 14 holds the task prompts, release 1.0 first.
 

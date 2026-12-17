@@ -1,5 +1,17 @@
 import { PluginCommonModule, Type, VendurePlugin } from '@vendure/core';
 
+import { BbbAllowanceService } from './allowance/bbb-allowance.service';
+import { FreeRoomQuotaReader } from './allowance/free-room-quota.reader';
+import { BbbApiClient } from './client/bbb-api.client';
+import { BbbAllowanceGrant } from './entities/bbb-allowance-grant.entity';
+import { BbbUsageAdjustment } from './entities/bbb-usage-adjustment.entity';
+import { BbbUsageLedgerEntry } from './entities/bbb-usage-ledger-entry.entity';
+import { BbbFreeMeetingService } from './provisioning/bbb-free-meeting.service';
+import { BbbFreeRoomService } from './provisioning/bbb-free-room.service';
+import { BbbMeetingProvisionerService } from './provisioning/bbb-meeting-provisioner.service';
+import { bbbFreeRoomBackfillScheduledTask, bbbMeetingRecoveryScheduledTask } from './provisioning/scheduled-tasks';
+import { SellerProvisionedFreeRoomSubscriber } from './provisioning/seller-provisioned.subscriber';
+
 import { BbbServerAdminResolver } from './api/bbb-server-admin.resolver';
 import { bbbAdminApiSchema } from './api/bbb-schema';
 import {
@@ -18,9 +30,10 @@ import { BbbStateService } from './services/bbb-state.service';
 
 /**
  * BigBlueButton integration, release 1.0: the seller's free room (ADR-005, PLUGIN-ROADMAP section 3.4).
- * This first part holds the data model and its rules: BBB servers with an encrypted secret, rooms and
- * meetings as guarded state machines with an optimistic version, and the portal API for servers.
- * The free room itself, the allowance and the BBB calls arrive in the following tasks (AI-GUIDE 14.2 to 14.5).
+ * Holds the data model and its rules (BBB servers with an encrypted secret, rooms and meetings as guarded state
+ * machines), the seller's free room, the daily and monthly allowance with its append-only usage ledger, and the
+ * worker that creates the meeting on the BBB server. Join, the webhook and the completion path arrive in
+ * AI-GUIDE Tasks 14.4 and 14.5.
  *
  * Imports nothing from another custom plugin. Cross-plugin messages go through `src/contracts`, and the
  * free-room caps are the runtime settings the seller plugin already owns (`marketplaceQuotas.*`).
@@ -29,7 +42,14 @@ import { BbbStateService } from './services/bbb-state.service';
  */
 @VendurePlugin({
     imports: [PluginCommonModule],
-    entities: [BbbServer, BbbRoom, BbbMeeting],
+    entities: [
+        BbbServer,
+        BbbRoom,
+        BbbMeeting,
+        BbbAllowanceGrant,
+        BbbUsageLedgerEntry,
+        BbbUsageAdjustment,
+    ],
     providers: [
         {
             provide: BBB_PLUGIN_OPTIONS,
@@ -38,6 +58,13 @@ import { BbbStateService } from './services/bbb-state.service';
         BbbSecretCipherService,
         BbbServerService,
         BbbStateService,
+        BbbApiClient,
+        FreeRoomQuotaReader,
+        BbbAllowanceService,
+        BbbFreeRoomService,
+        BbbFreeMeetingService,
+        BbbMeetingProvisionerService,
+        SellerProvisionedFreeRoomSubscriber,
     ],
     adminApiExtensions: {
         schema: bbbAdminApiSchema,
@@ -47,6 +74,11 @@ import { BbbStateService } from './services/bbb-state.service';
         config.authOptions.customPermissions = [
             ...(config.authOptions.customPermissions ?? []),
             ...bbbPermissions,
+        ];
+        config.schedulerOptions.tasks = [
+            ...(config.schedulerOptions.tasks ?? []),
+            bbbFreeRoomBackfillScheduledTask,
+            bbbMeetingRecoveryScheduledTask,
         ];
         return config;
     },

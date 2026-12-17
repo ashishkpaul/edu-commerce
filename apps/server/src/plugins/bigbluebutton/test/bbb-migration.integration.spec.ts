@@ -75,14 +75,23 @@ describe.skipIf(!adminUrl)('BBB tables on PostgreSQL', () => {
         }
     });
 
-    it('creates the three tables and their indexes', async () => {
+    it('creates the room, meeting, server, allowance and usage tables and their indexes', async () => {
         const tables = (await db.query(`select table_name from information_schema.tables where table_name like 'bbb_%' order by 1`)).map((r: any) => r.table_name);
-        expect(tables).toEqual(['bbb_meeting', 'bbb_room', 'bbb_server']);
+        expect(tables).toEqual([
+            'bbb_allowance_grant',
+            'bbb_meeting',
+            'bbb_room',
+            'bbb_server',
+            'bbb_usage_adjustment',
+            'bbb_usage_ledger',
+        ]);
         const idx = Object.fromEntries((await db.query(`select indexname, indexdef from pg_indexes where tablename like 'bbb_%'`)).map((r: any) => [r.indexname, r.indexdef as string]));
         expect(idx['IDX_bbb_room_one_free_per_channel']).toMatch(/UNIQUE INDEX .*\("channelId"\) WHERE .*'FREE'/);
         expect(idx['IDX_bbb_meeting_one_open_per_room']).toMatch(/UNIQUE INDEX .*\("roomId"\) WHERE .*PENDING.*PROVISIONING.*ACTIVE/);
         expect(idx['IDX_bbb_meeting_bbb_id']).toMatch(/UNIQUE INDEX .*\("bbbMeetingId"\)/);
         expect(idx['IDX_bbb_room_uid']).toMatch(/UNIQUE INDEX .*\("roomUid"\)/);
+        expect(idx['IDX_bbb_allowance_grant_meeting']).toMatch(/UNIQUE INDEX .*\("meetingId"\)/);
+        expect(idx['IDX_bbb_usage_ledger_unique']).toMatch(/UNIQUE INDEX .*\("meetingId", "grantId", kind\)/);
         expect(idx['IDX_bbb_server_name']).toMatch(/UNIQUE INDEX .*\("?name"?\)/);
     });
 
@@ -176,11 +185,14 @@ describe.skipIf(!adminUrl)('BBB tables on PostgreSQL', () => {
     });
 
     it('rolls back to nothing with down and comes back with up', async () => {
+        const names = async () =>
+            (await db.query(`select table_name from information_schema.tables where table_name like 'bbb_%' order by 1`)).map((r: any) => r.table_name);
+        // The allowance migration is the newest: undoing it leaves the three tables of the first one.
         await db.undoLastMigration({ transaction: 'each' });
-        const gone = await db.query(`select table_name from information_schema.tables where table_name like 'bbb_%'`);
-        expect(gone).toEqual([]);
+        expect(await names()).toEqual(['bbb_meeting', 'bbb_room', 'bbb_server']);
+        await db.undoLastMigration({ transaction: 'each' });
+        expect(await names()).toEqual([]);
         await db.runMigrations({ transaction: 'each' });
-        const back = await db.query(`select table_name from information_schema.tables where table_name like 'bbb_%'`);
-        expect(back).toHaveLength(3);
+        expect(await names()).toHaveLength(6);
     });
 });

@@ -7,3 +7,8 @@ export * from './entities/bbb-meeting.entity';
 export * from './entities/bbb-room.entity';
 export * from './entities/bbb-server.entity';
 export * from './permissions';
+export * from './bbb-errors';
+export * from './bbb-events';
+export * from './entities/bbb-allowance-grant.entity';
+export * from './entities/bbb-usage-adjustment.entity';
+export * from './entities/bbb-usage-ledger-entry.entity';

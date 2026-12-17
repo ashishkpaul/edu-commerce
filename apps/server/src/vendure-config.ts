@@ -179,6 +179,10 @@ export const config: VendureConfig = {
             previousServerSecretEncryptionKey: process.env.BBB_SERVER_SECRET_ENCRYPTION_KEY_PREVIOUS,
             // A local test BBB server may use plain http in development only.
             allowInsecureServerUrls: IS_DEV,
+            // Free-room timing (ADR-005 open gates). Invalid or missing values fall back to the defaults.
+            joinGraceSeconds: Number(process.env.BBB_JOIN_GRACE_SECONDS),
+            pollIntervalSeconds: Number(process.env.BBB_POLL_INTERVAL_SECONDS),
+            endBufferSeconds: Number(process.env.BBB_END_BUFFER_SECONDS),
         }),
         FavoritesPlugin.init({
             // Invalid or missing values fall back to the default cap (500).
