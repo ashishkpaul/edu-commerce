@@ -4,20 +4,27 @@ import {
     SettingsStoreScopes,
 } from '@vendure/core';
 
+import {
+    DEFAULT_FREE_ROOM_DAILY_MINUTES,
+    DEFAULT_FREE_ROOM_MONTHLY_BUDGET_MINUTES,
+    MARKETPLACE_QUOTA_KEYS,
+    MARKETPLACE_QUOTA_NAMESPACE,
+} from '../../../contracts';
 import { manageQuotaSettingsPermission } from '../permissions';
 
-export const QUOTA_SETTINGS_NAMESPACE = 'marketplaceQuotas';
+/** The free-room cap keys are shared with `BigBlueButtonPlugin` through `contracts`. */
+export const QUOTA_SETTINGS_NAMESPACE = MARKETPLACE_QUOTA_NAMESPACE;
 
 export const QUOTA_SETTING_KEYS = {
-    freeRoomDailyMinutes: `${QUOTA_SETTINGS_NAMESPACE}.freeRoomDailyMinutes`,
-    freeRoomMonthlyBudgetMinutes: `${QUOTA_SETTINGS_NAMESPACE}.freeRoomMonthlyBudgetMinutes`,
+    freeRoomDailyMinutes: MARKETPLACE_QUOTA_KEYS.freeRoomDailyMinutes,
+    freeRoomMonthlyBudgetMinutes: MARKETPLACE_QUOTA_KEYS.freeRoomMonthlyBudgetMinutes,
     maxBbbRoomsPerSeller: `${QUOTA_SETTINGS_NAMESPACE}.maxBbbRoomsPerSeller`,
     previewCapMinutes: `${QUOTA_SETTINGS_NAMESPACE}.previewCapMinutes`,
 } as const;
 
 export const DEFAULT_MARKETPLACE_QUOTAS = {
-    freeRoomDailyMinutes: 45,
-    freeRoomMonthlyBudgetMinutes: 600,
+    freeRoomDailyMinutes: DEFAULT_FREE_ROOM_DAILY_MINUTES,
+    freeRoomMonthlyBudgetMinutes: DEFAULT_FREE_ROOM_MONTHLY_BUDGET_MINUTES,
     maxBbbRoomsPerSeller: 1,
     previewCapMinutes: 15,
 } as const;

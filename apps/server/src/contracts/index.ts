@@ -6,3 +6,4 @@ export * from './events/razorpay-events';
 export * from './events/review.events';
 export * from './events/service-session.events';
 export * from './permissions/review-permissions';
+export * from './settings/marketplace-quota-settings';
