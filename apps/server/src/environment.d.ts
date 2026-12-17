@@ -18,6 +18,12 @@ declare global {
             DB_USERNAME: string;
             DB_PASSWORD: string;
             DB_SCHEMA: string;
+            /** BigBlueButton (DEC-077, DEC-078). The key is required outside dev; the rest fall back to defaults. */
+            BBB_SERVER_SECRET_ENCRYPTION_KEY?: string;
+            BBB_SERVER_SECRET_ENCRYPTION_KEY_PREVIOUS?: string;
+            BBB_JOIN_GRACE_SECONDS?: string;
+            BBB_POLL_INTERVAL_SECONDS?: string;
+            BBB_END_BUFFER_SECONDS?: string;
         }
     }
 }

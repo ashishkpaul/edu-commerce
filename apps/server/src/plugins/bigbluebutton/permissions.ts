@@ -1,8 +1,9 @@
 import { PermissionDefinition } from '@vendure/core';
 
 /**
- * Portal permissions (ADR-007). Neither is ever granted to a seller Role: BBB servers are platform
- * infrastructure. A seller reads its own room through the seller-scoped API added with the free room.
+ * Portal permissions (ADR-007). None of them is ever granted to a seller Role: BBB servers, the all-seller room
+ * list and allowance corrections are platform operations. A seller will read its own room through a seller-scoped
+ * API that arrives with the join task (AI-GUIDE Task 14.4).
  */
 export const readBbbServersPermission = new PermissionDefinition({
     name: 'ReadBbbServers',
@@ -14,4 +15,19 @@ export const manageBbbServersPermission = new PermissionDefinition({
     description: 'Portal permission to add, change, disable and re-key BigBlueButton servers',
 });
 
-export const bbbPermissions = [readBbbServersPermission, manageBbbServersPermission];
+export const readBbbRoomsPermission = new PermissionDefinition({
+    name: 'ReadBbbRooms',
+    description: 'Portal permission to list every seller free room, its meetings and its allowance use',
+});
+
+export const manageBbbAllowancePermission = new PermissionDefinition({
+    name: 'ManageBbbAllowance',
+    description: 'Portal permission to credit or add free-room minutes for a seller Channel (an audited correction)',
+});
+
+export const bbbPermissions = [
+    readBbbServersPermission,
+    manageBbbServersPermission,
+    readBbbRoomsPermission,
+    manageBbbAllowancePermission,
+];

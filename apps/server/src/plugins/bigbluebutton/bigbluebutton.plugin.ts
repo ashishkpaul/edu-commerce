@@ -12,6 +12,7 @@ import { BbbMeetingProvisionerService } from './provisioning/bbb-meeting-provisi
 import { bbbFreeRoomBackfillScheduledTask, bbbMeetingRecoveryScheduledTask } from './provisioning/scheduled-tasks';
 import { SellerProvisionedFreeRoomSubscriber } from './provisioning/seller-provisioned.subscriber';
 
+import { BbbFreeRoomSummaryResolver, BbbOperationsAdminResolver } from './api/bbb-operations-admin.resolver';
 import { BbbServerAdminResolver } from './api/bbb-server-admin.resolver';
 import { bbbAdminApiSchema } from './api/bbb-schema';
 import {
@@ -24,6 +25,7 @@ import { BbbMeeting } from './entities/bbb-meeting.entity';
 import { BbbRoom } from './entities/bbb-room.entity';
 import { BbbServer } from './entities/bbb-server.entity';
 import { bbbPermissions } from './permissions';
+import { BbbChannelLabelReader, BbbOperationsService } from './services/bbb-operations.service';
 import { BbbSecretCipherService } from './services/bbb-secret-cipher.service';
 import { BbbServerService } from './services/bbb-server.service';
 import { BbbStateService } from './services/bbb-state.service';
@@ -65,10 +67,12 @@ import { BbbStateService } from './services/bbb-state.service';
         BbbFreeMeetingService,
         BbbMeetingProvisionerService,
         SellerProvisionedFreeRoomSubscriber,
+        BbbChannelLabelReader,
+        BbbOperationsService,
     ],
     adminApiExtensions: {
         schema: bbbAdminApiSchema,
-        resolvers: [BbbServerAdminResolver],
+        resolvers: [BbbServerAdminResolver, BbbOperationsAdminResolver, BbbFreeRoomSummaryResolver],
     },
     configuration: config => {
         config.authOptions.customPermissions = [
@@ -82,6 +86,7 @@ import { BbbStateService } from './services/bbb-state.service';
         ];
         return config;
     },
+    dashboard: './dashboard/index.tsx',
     compatibility: '>=3.0.0',
 })
 export class BigBlueButtonPlugin {

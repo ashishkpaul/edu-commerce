@@ -1,34 +1,182 @@
-# lcos Project Instructions
+# lcos (Saa9vi) agent instructions
 
-This project was generated with `@vendure/create`.
+Multi-seller education marketplace (services, live learning; physical goods proposed) on Vendure 3.8.x with a Next.js storefront. It is not an LMS.
 
-## Workspace Layout
+## Layout
 
-- Vendure backend: `apps/server`
-- Next.js storefront: `apps/storefront`
-- Start both apps: `npm run dev`
-- Start only the server: `npm run dev:server`
-- Start only the storefront: `npm run dev:storefront`
-- Backend custom code belongs in `apps/server/src/plugins`
-- Backend runtime configuration is in `apps/server/src/vendure-config.ts`
-- Backend static assets and email templates live in `apps/server/static`
+- `apps/server`: Vendure backend. `src/vendure-config.ts` (runtime config), `src/plugins/*` (domain code), `src/email`, `src/infrastructure` (job queue), `src/contracts`, `src/migrations`, `static/email` (templates).
+- `apps/storefront`: Next.js storefront. **Read `apps/storefront/AGENTS.md` before changing it.**
+- `docs`: architecture, ADRs, decisions, runbook.
 
-## Vendure Development
+Plugins: `seller-marketplace`, `razorpay-commerce`, `buyer-engagement/favorites`, `buyer-engagement/reviews`, `bigbluebutton`, `customer-avatar`.
 
-- Prefer implementing custom functionality as a Vendure plugin.
-- Use `npx vendure add` to scaffold plugins, entities, services, API extensions, and job queues.
-- Read environment variables in `vendure-config.ts` and pass values into plugins through `Plugin.init()` options.
-- Create job queues in `onModuleInit()` or `onApplicationBootstrap()`, then reuse the queue when adding jobs.
-- Pass `RequestContext` to Vendure services and `TransactionalConnection` methods when it is available.
-- Do not commit `.env` values or generated runtime data.
-- Do not use `dbConnectionOptions.synchronize: true` for production data.
+## Runtime versions
+
+- Node: `^20.19.0 || >=22.12.0` (the `@vendure/create` requirement). Prefer 22 or 24; the server Dockerfile uses 24. No `engines` field enforces this.
+- TypeScript: server pins `5.8.2`; storefront uses `6.x`. Do not align or upgrade them as a side effect.
+- Vendure `3.8.3`. All `@vendure/*` packages move together.
 
 ## Commands
 
-- Start development: `npm run dev`
+Run from the repo root.
+
+- After `git pull`: run `npm install` at the repo root (new dependencies land in `package-lock.json`), then `npx vendure migrate -r` in `apps/server`. A missing module such as `fast-xml-parser` means this step was skipped.
+- Dev: `npm run dev` (server, worker, storefront `:3000`; Vendure `:3002`), or `dev:server` / `dev:storefront`
 - Build: `npm run build`
+- Lint and type check, both apps: `npm run lint`
+- Server type check only: `npm run typecheck -w server` (tests: `typecheck:test`)
+- Server tests: `npm test -w server -- --exclude '**/otp-concurrency.integration.spec.ts'`
+  - Append a path to run a subset.
+  - PostgreSQL migration tests are skipped unless `BBB_TEST_PG_ADMIN_URL` / `REVIEWS_TEST_PG_ADMIN_URL` is set. Report skips; a skipped test is not a pass.
+  - `apps/server/vitest.config.ts` lists test folders. Add yours if a new spec is not matched.
+- Storefront: `npm test -w storefront`, `npm run upgrade:validate -w storefront`
+- Commits: conventional commit messages.
 
-## Quality Checks
+There is no CI. Run the checks yourself and say what you did not run.
 
-- Run `npm run build` after changing backend code.
-- Run targeted tests for the package or feature you changed.
+## Verify API behaviour with curl
+
+After changing a resolver, run its query or mutation against the running dev server, including a denied case. GraphiQL (dev only) helps you write the operation; curl runs it.
+
+```bash
+# Shop API
+curl -s http://127.0.0.1:3002/shop-api -H 'Content-Type: application/json' \
+  -H "vendure-token: $CHANNEL_TOKEN" \
+  -d '{"query":"{ activeChannel { id code } }"}'
+
+# Admin API: log in, then send the returned vendure-auth-token header as a bearer token
+curl -s -D - http://127.0.0.1:3002/admin-api -H 'Content-Type: application/json' \
+  -d "$(jq -n --arg u "$SUPERADMIN_USERNAME" --arg p "$SUPERADMIN_PASSWORD" \
+    '{query:"mutation($u:String!,$p:String!){login(username:$u,password:$p){__typename}}",variables:{u:$u,p:$p}}')"
+curl -s http://127.0.0.1:3002/admin-api -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $AUTH_TOKEN" -H "vendure-token: $CHANNEL_TOKEN" \
+  -d '{"query":"{ activeAdministrator { id } }"}'
+```
+
+- Use port `3000` or your configured port if the server was not started by root `npm run dev`.
+- Do not query or edit the database directly to set up or check behaviour.
+- Never run test mutations against production.
+- curl does not replace automated tests. PostgreSQL migration tests cover constraints and concurrency, and local SQLite (`synchronize`) does not run migrations.
+
+## Dashboard (Admin UI)
+
+- The Admin UI is the React Dashboard, served at `/dashboard` by `DashboardPlugin`. There is no Angular Admin UI.
+- Extensions live in the plugin's `dashboard/` folder (`defineDashboardExtension`), registered through the `dashboard` property of `@VendurePlugin`.
+- Dev: `npm run dev:dashboard -w server`. Its API target is set in `apps/server/vite.config.mts` (port `3000` locally).
+  - Root `npm run dev` serves Vendure on `:3002` and the storefront on `:3000`. Check which one the Dashboard is reaching before debugging Admin API errors.
+- Build: `npm run build:dashboard -w server` (output `dist/dashboard`). Rebuild after changing extensions or the Admin API schema.
+- The build rewrites `src/gql/graphql-env.d.ts` from the running schema. If you changed the Admin API schema, commit that diff; if you did not, `git restore` it.
+- Tables wider than the main column: use `<PageBlock column="full" ...>` and wrap the table in `overflow-x-auto`. Check new pages in a browser at desktop width, not only with type checks.
+- Permissions are enforced in resolvers. Hiding UI is not access control.
+
+## Production
+
+- Build: `npm run build`. Start server, worker and storefront: `npm run start`.
+- Set `APP_ENV` to a value other than `dev`. `validateRequiredProdEnv()` in `vendure-config.ts` lists required variables; add new required ones there. `MCP_TOKEN_SECRET` is required in dev too.
+- Production needs PostgreSQL, Redis, SMTP or SES, and a separate worker process. GraphiQL and the dummy payment handler are off.
+- Storefront: `next.config.ts` sets `output: 'standalone'`, while its `start` script runs `next start`. Confirm which one deployment uses before changing either.
+- `VENDURE_INTERNAL_PORT` (rewrite target, default `3002`) and `NEXT_PUBLIC_*` variables are fixed at build time.
+- Storefront rewrites currently expose `/admin-api`, `/dashboard`, `/mailbox` and `/graphiql`. Do not add more; ADR-013 calls for removing them in production.
+- Follow the pre-launch checklist in `docs/ops/RUNBOOK.md`. Do not deploy without approval.
+
+## Before you code
+
+1. Find the governing ADR (`docs/adr/README.md`), including its cross-ADR amendments.
+2. Check status. **Proposed** ADRs do not authorise coding. **Accepted (direction)** ADRs can still have open gates.
+3. Check what is already built: status notes in `docs/implementation/AI-GUIDE.md` and `docs/governance/DECISION-REGISTER.md`. Task prompts there are historical and may be superseded.
+4. When docs and code disagree, report it. Do not silently pick one.
+5. For provisioning, auth, payments or tenancy, propose a plan and wait for approval.
+
+## Vendure rules
+
+- Put domain features in plugins. Scaffold with `npx vendure add` (non-interactive flags).
+- Read env vars in `vendure-config.ts` and pass them through `Plugin.init()`. No `process.env` in plugin runtime code.
+- Pass `RequestContext` to services and `TransactionalConnection`. Put `@Transaction()` on mutations.
+- Create job queues in `onModuleInit()` / `onApplicationBootstrap()` and reuse them. Job data holds IDs or `ctx.serialize()`, never a raw ctx or personal data. Jobs must be idempotent.
+- Plugins communicate through DTOs and domain events. No plugin writes another plugin's tables; no dependency cycles.
+- Quote camelCase column names in raw SQL (PostgreSQL).
+- Dashboard UI uses `defineDashboardExtension` (React), not Angular.
+- Verify Vendure behaviour against our installed version, not memory (see "Vendure source").
+
+## Vendure source (read-only reference)
+
+Check in this order:
+
+1. Installed packages: `node_modules/@vendure/*` (types and compiled code).
+2. Source and tests at our version: <https://github.com/vendurehq/vendure/tree/v3.8.3>. Never use `master` to decide how our code behaves. Update this tag when upgrading Vendure.
+
+Useful paths in that tag:
+
+- `packages/core/src`: services, entities, strategies
+- `packages/core/e2e`: expected behaviour, e.g. `order-multi-vendor.e2e-spec.ts`, `*channel*.e2e-spec.ts`
+- `packages/dashboard/src/lib`: Dashboard extension APIs
+- `packages/dev-server/example-plugins/multivendor-plugin`: marketplace example (our ADRs win where they differ)
+- `skills/vendure-cli`, `skills/vendure-troubleshooting`: CLI and debugging notes
+
+Upstream `AGENTS.md` files are for Vendure contributors. Do not follow them here.
+Study only: do not copy upstream example or core code into lcos.
+
+## Custom fields
+
+1. Define the fields in the owning plugin and push them to `config.customFields.<Entity>` in its `configuration` hook.
+2. Type them in that plugin's `types.ts` with `declare module '@vendure/core/dist/entity/custom-entity-fields'`.
+3. Generate a migration.
+4. Regenerate GraphQL types (below) if the dashboard or server code uses them.
+
+## Environment variables
+
+For every new variable: declare it in `apps/server/src/environment.d.ts` (`ProcessEnv`, as `string`, optional if it can be unset), read it in `vendure-config.ts`, and document it in `docs/ops/RUNBOOK.md`. This file types `process.env` only, not custom fields. Older variables (Razorpay, reviews, email and others) are not declared there yet; add them when you touch them.
+
+## Generated GraphQL files
+
+Never edit these by hand.
+
+| File in `apps/server` | Purpose | Regenerate |
+|---|---|---|
+| `src/gql/graphql-env.d.ts` | Admin API introspection types for `gql.tada` in dashboard extensions | `npm run build:dashboard -w server` |
+| `src/gql/graphql.ts` | Typed `graphql()` helper, imported as `@/gql` | same |
+| `src/gql/schema.graphql` | SDL snapshot, input to codegen. May be stale: the dashboard build does not write it | no known command |
+| `src/gql-generated.ts` | Server argument and resolver types | `npm run codegen -w server` |
+
+`codegen.ts` configures GraphQL Code Generator: it reads `src/gql/schema.graphql` and writes `src/gql-generated.ts`. It does not read the running server, so a new operation or field appears only after the SDL contains it. If it is missing, say so; do not patch the output.
+
+## Migrations
+
+- Generate with `npx vendure migrate` (in `apps/server`). Never hand-write or hand-edit a migration, or edit the database manually.
+- `synchronize: true` is only for local SQLite and tests. Never for PostgreSQL staging or production data.
+
+## Tenancy and security
+
+- Seller = native `Seller` + `Channel`. No tenant entity or `tenantId`. One primary Channel per Seller, created only by the provisioning service.
+- A Channel token selects a Channel; it is not authorization. Never trust a client-supplied Channel or Customer ID. Use `ctx.channelId`, `ctx.activeUserId`, `@Allow()` and an ownership check.
+- `ChannelAware` is not isolation. Test across two seller Channels and from the Default Channel.
+- Seller Roles get no write access to shared Facets, Collections or catalog, and cannot write quotas or caps.
+- Never log, commit or expose secrets, tokens or buyer personal data.
+
+## Money and gated work
+
+- Vendure `Money` values are integers in minor units (paise for INR).
+- Marketplace cart and checkout use the Default Channel; core's `OrderSplitter` creates seller Orders after payment. Never create them yourself.
+- Razorpay Route transfers and automatic refunds stay disabled (`enableRouteTransfers`, `enableAutoRefunds`) until their gates are closed.
+- No delivery fees or rider payouts (ADR-018 is deferred).
+- Reference projects (`saa9vi.com`, Pinelab, BuyLits, PILOS) are study only. Never copy their code.
+
+## Done means
+
+- Build, type check and relevant tests pass; schema changes have a generated migration.
+- New GraphQL operations have success and denial tests.
+- Docs are updated when behaviour, env vars, routes or decision status change (`docs/ops/RUNBOOK.md` for env and operator steps).
+- New seller permissions: existing Roles need the `reconcileSellerOwnerRoles` mutation; record it in the runbook.
+
+## Where to look
+
+| Topic | Source |
+|---|---|
+| Invariants, plugin boundaries | `docs/architecture/ARCHITECTURE.md` |
+| Vendure native vs project policy | `docs/architecture/VENDURE-ALIGNMENT.md` |
+| Plugin order and rules | `docs/implementation/PLUGIN-ROADMAP.md` |
+| Env, database modes, upgrades | `docs/ops/RUNBOOK.md` |
+| Storefront routes | `docs/storefront/ROUTES.md` |
+| BBB work | ADR-005, ADR-006, PLUGIN-ROADMAP §3.4, <https://docs.bigbluebutton.org/development/api/>. BBB calls are tested only against `plugins/bigbluebutton/test/fake-bbb-server.ts`; no real BBB server has been verified (AI-GUIDE Task 14.2 status) |
+| Vendure docs: fetch the index, then only the pages you need | <https://docs.vendure.io/llms.txt> |
+| Vendure source | "Vendure source" section above |
