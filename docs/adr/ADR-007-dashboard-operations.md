@@ -82,6 +82,8 @@ Release 1.0 builds two of the three workspaces, using one set of pages that chan
 | Servers | list, add, edit, enable, replace secret (`ReadBbbServers`, `ManageBbbServers`) | not available (menu hidden, resolvers `FORBIDDEN`) |
 | Permission | portal Roles | seller owner Role holds `ReadBbbRooms` only |
 
+A suspended seller has no BBB access in the Dashboard because suspension already detaches its Roles and deletes its sessions (DEC-083); BBB adds no Role handling of its own, but the join and meeting-start paths check the seller's status in the service layer.
+
 Enforcement is in the resolvers and services (`BbbScopeService`), never only in the menu. A seller's own Channel is always used; a Channel id sent by the client is ignored. The Restricted Trainer workspace (item 7) is not built: only an owner Role exists. In 1.0 a trainer would see the same read-only card and own meetings; description, history, attendance and statistics are 1.1.
 
 ---
