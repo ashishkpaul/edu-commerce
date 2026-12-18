@@ -55,7 +55,9 @@ import { ContactTokenService } from './onboarding/contact-token.service';
 import { PhoneOtpService } from './onboarding/phone-otp.service';
 import { SellerApplicationService } from './onboarding/seller-application.service';
 import { SellerProvisioningService } from './onboarding/seller-provisioning.service';
+import { SELLER_READINESS_PORT } from '../../contracts/ports/seller-readiness.port';
 import { SellerReadinessPolicy } from './onboarding/seller-readiness.policy';
+import { SellerReadinessPortService } from './onboarding/seller-readiness-port.service';
 import { SellerVerificationService } from './onboarding/seller-verification.service';
 import { SELLER_MARKETPLACE_CUSTOM_PERMISSIONS } from './permissions';
 import {
@@ -88,6 +90,8 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
         ContactTokenService,
         PhoneOtpService,
         SellerReadinessPolicy,
+        SellerReadinessPortService,
+        { provide: SELLER_READINESS_PORT, useExisting: SellerReadinessPortService },
         SellerCategoryService,
         SellerPickupProfileService,
         SellerProvisioningService,

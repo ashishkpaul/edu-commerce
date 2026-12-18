@@ -122,3 +122,49 @@ export const BBB_VIEW_SCOPE_QUERY = /* GraphQL */ `
         }
     }
 `;
+
+const ROOM_ACCESS_FIELDS = /* GraphQL */ `
+    outcome
+    reason
+    message
+    meetingState
+    allowedMinutes
+`;
+
+export const BBB_ROOM_ACCESS_QUERY = /* GraphQL */ `
+    query BbbRoomAccess {
+        bbbRoomAccess {
+            ${ROOM_ACCESS_FIELDS}
+        }
+    }
+`;
+
+export const START_BBB_FREE_MEETING_MUTATION = /* GraphQL */ `
+    mutation StartBbbFreeMeeting {
+        startBbbFreeMeeting {
+            ${ROOM_ACCESS_FIELDS}
+        }
+    }
+`;
+
+export const JOIN_BBB_FREE_MEETING_MUTATION = /* GraphQL */ `
+    mutation JoinBbbFreeMeeting {
+        joinBbbFreeMeeting {
+            url
+            access {
+                ${ROOM_ACCESS_FIELDS}
+            }
+        }
+    }
+`;
+
+export const CREATE_BBB_INVITE_MUTATION = /* GraphQL */ `
+    mutation CreateBbbInvite {
+        createBbbInvite {
+            token
+            inviteUrl
+            expiresAt
+            maxUses
+        }
+    }
+`;

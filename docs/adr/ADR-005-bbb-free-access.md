@@ -84,3 +84,4 @@ All quota numbers are **runtime settings managed from the superadmin dashboard**
 - Free room poll interval, join grace, end buffer, tolerated overrun
 - Global free-room caps
 - One attendee admitted in the free room (1:1) — confirmed; no open gate
+  - *Built 19 Dec 2026 (DEC-084): the seller creates one invite link per room (token shown once, only its hash stored); the invited person joins without an account; BBB's seat limit of 2 is the backstop.*

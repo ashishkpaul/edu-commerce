@@ -70,7 +70,7 @@ export interface BbbMeetingInfo {
 /**
  * Minimal BBB API client for release 1.0: `create`, `getMeetingInfo`, `end`. It signs each call, uses a hard
  * timeout, refuses redirects and oversized answers, and never logs a URL (the checksum derives from the
- * secret). `join` URLs are built per request in Task 14.4 and are never stored.
+ * secret). `join` URLs are built per request (`buildJoinUrl`, Task 14.4) and are never stored.
  */
 @Injectable()
 export class BbbApiClient {
@@ -134,6 +134,30 @@ export class BbbApiClient {
             return;
         }
         this.assertSuccess(response);
+    }
+
+    /**
+     * The signed URL a person opens to enter a meeting. It is built per request and handed straight to the caller:
+     * it is never stored or logged, because it lets whoever holds it into the meeting (PLUGIN-ROADMAP B5). BBB has
+     * no `join` response to read, the browser follows the URL, so this makes no network call.
+     */
+    buildJoinUrl(
+        server: BbbServerCredentials,
+        params: { meetingID: string; fullName: string; role: 'MODERATOR' | 'VIEWER'; userID: string },
+    ): string {
+        return signedBbbUrl(
+            server.apiUrl,
+            'join',
+            {
+                fullName: params.fullName,
+                meetingID: params.meetingID,
+                role: params.role,
+                userID: params.userID,
+                redirect: true,
+            },
+            server.secret,
+            server.checksumAlgorithm,
+        );
     }
 
     private assertSuccess(response: BbbResponse): void {

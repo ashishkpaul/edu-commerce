@@ -13,9 +13,10 @@ import {
 
 /** DEC-080: a seller reads its own BBB room and nothing else; the rest of BBB is platform operations. */
 describe('seller owner Role and BigBlueButton permissions', () => {
-    it('grants the seller owner Role only ReadBbbRooms', () => {
-        expect(BBB_SELLER_PERMISSION_NAMES).toEqual([BBB_PERMISSION_NAMES.readRooms]);
+    it('grants the seller owner Role only ReadBbbRooms and ManageBbbRoom', () => {
+        expect(BBB_SELLER_PERMISSION_NAMES).toEqual([BBB_PERMISSION_NAMES.readRooms, BBB_PERMISSION_NAMES.manageRoom]);
         expect(SELLER_OWNER_BASE_PERMISSIONS).toContain('ReadBbbRooms');
+        expect(SELLER_OWNER_BASE_PERMISSIONS).toContain('ManageBbbRoom');
         for (const name of BBB_PORTAL_ONLY_PERMISSION_NAMES) {
             expect(SELLER_OWNER_BASE_PERMISSIONS, name).not.toContain(name);
         }
@@ -27,6 +28,7 @@ describe('seller owner Role and BigBlueButton permissions', () => {
             expect(PORTAL_ONLY_PERMISSIONS.has(name), name).toBe(true);
         }
         expect(PORTAL_ONLY_PERMISSIONS.has('ReadBbbRooms')).toBe(false);
+        expect(PORTAL_ONLY_PERMISSIONS.has('ManageBbbRoom')).toBe(false);
     });
 
     // Regression: RoleService.getAllPermissions() lists ONLY core permissions, so resolving against it silently

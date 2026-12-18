@@ -20,6 +20,12 @@ export interface BigBlueButtonPluginOptions {
     endBufferSeconds?: number;
     /** Timeout for one BBB API call. Default 10000 ms. */
     requestTimeoutMs?: number;
+    /**
+     * Where the invited person opens an invite: the link is this URL plus `/` plus the token. Read from the existing
+     * `STOREFRONT_URL` in `vendure-config.ts`. The page behind it calls the Shop API (`bbbInviteAccess`,
+     * `joinBbbRoomAsAttendee`). Without it the seller is given the token only.
+     */
+    inviteBaseUrl?: string;
     /** Create attempts for one meeting before it is marked failed and its reservation released. Default 3. */
     maxCreateAttempts?: number;
 }
@@ -33,6 +39,7 @@ export interface ResolvedBigBlueButtonPluginOptions {
     endBufferSeconds: number;
     requestTimeoutMs: number;
     maxCreateAttempts: number;
+    inviteBaseUrl?: string;
 }
 
 function positiveInt(value: number | undefined, fallback: number, max: number): number {
@@ -53,5 +60,6 @@ export function resolveBigBlueButtonOptions(
         endBufferSeconds: positiveInt(options.endBufferSeconds, 120, 3600),
         requestTimeoutMs: positiveInt(options.requestTimeoutMs, 10_000, 60_000),
         maxCreateAttempts: positiveInt(options.maxCreateAttempts, 3, 10),
+        inviteBaseUrl: options.inviteBaseUrl?.trim() || undefined,
     };
 }

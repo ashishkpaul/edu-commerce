@@ -8,3 +8,4 @@ export * from './events/service-session.events';
 export * from './permissions/bbb-permissions';
 export * from './permissions/review-permissions';
 export * from './settings/marketplace-quota-settings';
+export * from './ports/seller-readiness.port';

@@ -1,5 +1,9 @@
 import { PluginCommonModule, Type, VendurePlugin } from '@vendure/core';
 
+import { BbbInviteService } from './access/bbb-invite.service';
+import { BbbJoinRateLimiter } from './access/bbb-join-rate-limiter';
+import { BbbRoomAccessService } from './access/bbb-room-access.service';
+import { BbbSellerGateService } from './access/bbb-seller-gate.service';
 import { BbbAllowanceService } from './allowance/bbb-allowance.service';
 import { FreeRoomQuotaReader } from './allowance/free-room-quota.reader';
 import { BbbApiClient } from './client/bbb-api.client';
@@ -13,8 +17,10 @@ import { bbbFreeRoomBackfillScheduledTask, bbbMeetingRecoveryScheduledTask } fro
 import { SellerProvisionedFreeRoomSubscriber } from './provisioning/seller-provisioned.subscriber';
 
 import { BbbFreeRoomSummaryResolver, BbbOperationsAdminResolver } from './api/bbb-operations-admin.resolver';
+import { BbbRoomAccessAdminResolver } from './api/bbb-room-access-admin.resolver';
+import { BbbRoomAccessShopResolver } from './api/bbb-room-access-shop.resolver';
 import { BbbServerAdminResolver } from './api/bbb-server-admin.resolver';
-import { bbbAdminApiSchema } from './api/bbb-schema';
+import { bbbAdminApiSchema, bbbShopApiSchema } from './api/bbb-schema';
 import {
     BigBlueButtonPluginOptions,
     ResolvedBigBlueButtonPluginOptions,
@@ -23,6 +29,7 @@ import {
 import { BBB_PLUGIN_OPTIONS } from './constants';
 import { BbbMeeting } from './entities/bbb-meeting.entity';
 import { BbbRoom } from './entities/bbb-room.entity';
+import { BbbRoomInvite } from './entities/bbb-room-invite.entity';
 import { BbbServer } from './entities/bbb-server.entity';
 import { bbbPermissions } from './permissions';
 import { BbbScopeService } from './services/bbb-scope.service';
@@ -35,8 +42,8 @@ import { BbbStateService } from './services/bbb-state.service';
  * BigBlueButton integration, release 1.0: the seller's free room (ADR-005, PLUGIN-ROADMAP section 3.4).
  * Holds the data model and its rules (BBB servers with an encrypted secret, rooms and meetings as guarded state
  * machines), the seller's free room, the daily and monthly allowance with its append-only usage ledger, and the
- * worker that creates the meeting on the BBB server. Join, the webhook and the completion path arrive in
- * AI-GUIDE Tasks 14.4 and 14.5.
+ * worker that creates the meeting on the BBB server, and (Task 14.4) the room-access policy, the moderator start
+ * and join, and the invite link for one attendee. The webhook and the completion path arrive in Task 14.5.
  *
  * Imports nothing from another custom plugin. Cross-plugin messages go through `src/contracts`, and the
  * free-room caps are the runtime settings the seller plugin already owns (`marketplaceQuotas.*`).
@@ -48,6 +55,7 @@ import { BbbStateService } from './services/bbb-state.service';
     entities: [
         BbbServer,
         BbbRoom,
+        BbbRoomInvite,
         BbbMeeting,
         BbbAllowanceGrant,
         BbbUsageLedgerEntry,
@@ -71,10 +79,18 @@ import { BbbStateService } from './services/bbb-state.service';
         BbbChannelLabelReader,
         BbbScopeService,
         BbbOperationsService,
+        BbbSellerGateService,
+        BbbJoinRateLimiter,
+        BbbInviteService,
+        BbbRoomAccessService,
     ],
     adminApiExtensions: {
         schema: bbbAdminApiSchema,
-        resolvers: [BbbServerAdminResolver, BbbOperationsAdminResolver, BbbFreeRoomSummaryResolver],
+        resolvers: [BbbServerAdminResolver, BbbOperationsAdminResolver, BbbFreeRoomSummaryResolver, BbbRoomAccessAdminResolver],
+    },
+    shopApiExtensions: {
+        schema: bbbShopApiSchema,
+        resolvers: [BbbRoomAccessShopResolver],
     },
     configuration: config => {
         config.authOptions.customPermissions = [

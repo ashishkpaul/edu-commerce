@@ -25,6 +25,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 
 import { ERROR_BOX, NOTICE_BOX, dateTime, minutes, stateVariant } from '../../format.js';
 import { useBbbViewScope } from '../../useBbbViewScope.js';
+import { BbbRoomControls } from './BbbRoomControls.js';
 import {
     ADJUST_BBB_ALLOWANCE_MUTATION,
     BBB_FREE_ROOMS_QUERY,
@@ -104,6 +105,8 @@ export function BbbFreeRoomsPage() {
     const { platform } = useBbbViewScope();
     // The server refuses a correction outside the platform view as well; this only hides the button.
     const canAdjust = hasPermissions(['ManageBbbAllowance']) && platform === true;
+    // Start, join and invite exist only for a seller's own room; the server refuses them on the platform view too.
+    const canUseRoom = hasPermissions(['ManageBbbRoom']) && platform === false;
 
     const [rows, setRows] = useState<FreeRoomRow[]>([]);
     const [totalItems, setTotalItems] = useState(0);
@@ -256,6 +259,7 @@ export function BbbFreeRoomsPage() {
                                 else 45 minutes a day and 600 a month.
                             </p>
                         )}
+                        {canUseRoom && rows.length > 0 && <BbbRoomControls onChanged={() => void load()} />}
                         {!loading && rows.length === 0 && (
                             <Card>
                                 <CardContent className="py-8 text-center text-sm text-muted-foreground">
