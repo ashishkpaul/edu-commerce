@@ -21,6 +21,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 
 import { ERROR_BOX, dateTime, minutes, stateVariant } from '../../format.js';
 import { BBB_MEETINGS_QUERY } from '../../gql/operations.js';
+import { useBbbViewScope } from '../../useBbbViewScope.js';
 
 interface MeetingRow {
     id: string;
@@ -49,6 +50,7 @@ const STATE_FILTERS = [
 ];
 
 export function BbbMeetingsPage() {
+    const { platform } = useBbbViewScope();
     const [rows, setRows] = useState<MeetingRow[]>([]);
     const [totalItems, setTotalItems] = useState(0);
     const [skip, setSkip] = useState(0);
@@ -84,7 +86,7 @@ export function BbbMeetingsPage() {
 
     return (
         <Page pageId="bigbluebutton-meetings">
-            <PageTitle>Meetings</PageTitle>
+            <PageTitle>{platform === false ? 'Your meetings' : 'Meetings'}</PageTitle>
             <PageActionBar>
                 <select
                     aria-label="Filter by meeting state"
@@ -101,16 +103,18 @@ export function BbbMeetingsPage() {
                         </option>
                     ))}
                 </select>
-                <Input
-                    aria-label="Channel id"
-                    className="w-32"
-                    placeholder="Channel id"
-                    value={channelFilter}
-                    onChange={event => {
-                        setSkip(0);
-                        setChannelFilter(event.target.value);
-                    }}
-                />
+                {platform === true && (
+                    <Input
+                        aria-label="Channel id"
+                        className="w-32"
+                        placeholder="Channel id"
+                        value={channelFilter}
+                        onChange={event => {
+                            setSkip(0);
+                            setChannelFilter(event.target.value);
+                        }}
+                    />
+                )}
                 <Button variant="outline" onClick={() => void load()} disabled={loading}>
                     Refresh
                 </Button>
@@ -129,30 +133,32 @@ export function BbbMeetingsPage() {
                                         <TableHeader>
                                             <TableRow>
                                                 <TableHead>Created</TableHead>
-                                                <TableHead>Channel</TableHead>
+                                                {platform === true && <TableHead>Channel</TableHead>}
                                                 <TableHead>State</TableHead>
                                                 <TableHead>Reserved</TableHead>
                                                 <TableHead>Used</TableHead>
                                                 <TableHead>Ends by</TableHead>
-                                                <TableHead>Tries</TableHead>
-                                                <TableHead>Problem</TableHead>
+                                                {platform === true && <TableHead>Tries</TableHead>}
+                                                {platform === true && <TableHead>Problem</TableHead>}
                                             </TableRow>
                                         </TableHeader>
                                         <TableBody>
                                             {rows.map(row => (
                                                 <TableRow key={row.id}>
                                                     <TableCell>{dateTime(row.createdAt)}</TableCell>
-                                                    <TableCell>{row.channelId}</TableCell>
+                                                    {platform === true && <TableCell>{row.channelId}</TableCell>}
                                                     <TableCell>
                                                         <Badge variant={stateVariant(row.state)}>{row.state}</Badge>
                                                     </TableCell>
                                                     <TableCell>{minutes(row.reservedSeconds)}</TableCell>
                                                     <TableCell>{minutes(row.usedSeconds)}</TableCell>
                                                     <TableCell>{dateTime(row.scheduledEndAt)}</TableCell>
-                                                    <TableCell>{row.attemptCount}</TableCell>
-                                                    <TableCell className="max-w-[16rem] truncate" title={row.lastError ?? undefined}>
-                                                        {row.lastError ?? '-'}
-                                                    </TableCell>
+                                                    {platform === true && <TableCell>{row.attemptCount}</TableCell>}
+                                                    {platform === true && (
+                                                        <TableCell className="max-w-[16rem] truncate" title={row.lastError ?? undefined}>
+                                                            {row.lastError ?? '-'}
+                                                        </TableCell>
+                                                    )}
                                                 </TableRow>
                                             ))}
                                         </TableBody>

@@ -21,6 +21,7 @@ import { BbbFreeMeetingService } from '../provisioning/bbb-free-meeting.service'
 import { BbbFreeRoomService } from '../provisioning/bbb-free-room.service';
 import { BbbSecretCipherService } from '../services/bbb-secret-cipher.service';
 import { BbbOperationsService, MAX_OPERATIONS_PAGE_SIZE } from '../services/bbb-operations.service';
+import { BbbScopeService } from '../services/bbb-scope.service';
 import { BbbServerService } from '../services/bbb-server.service';
 import { BbbStateService } from '../services/bbb-state.service';
 
@@ -50,7 +51,9 @@ const connection = {
         ctx?.manager ? work(ctx) : db.transaction(manager => work({ manager })),
     rawConnection: undefined,
 };
-const ctx = {} as RequestContext;
+// Channel 1 is the Default Channel in these tests: the platform view. A seller Channel gets its own context.
+const ctx = { channelId: 1 } as RequestContext;
+const sellerCtx = (channelId: number) => ({ channelId }) as unknown as RequestContext;
 const options = resolveBigBlueButtonOptions({ serverSecretEncryptionKey: 'k'.repeat(40), allowInsecureServerUrls: true });
 const caps = { dailySeconds: 45 * 60, monthlySeconds: 600 * 60 };
 
@@ -89,7 +92,8 @@ describe.skipIf(!adminUrl)('BBB portal operations on PostgreSQL', () => {
             { publish: async () => undefined } as never,
             options,
         );
-        ops = new BbbOperationsService(connection as never, allowance, labels as never);
+        const scopes = new BbbScopeService({ getDefaultChannel: async () => ({ id: 1 }) } as never);
+        ops = new BbbOperationsService(connection as never, allowance, labels as never, scopes);
     }, 120_000);
 
     afterAll(async () => {
@@ -171,6 +175,60 @@ describe.skipIf(!adminUrl)('BBB portal operations on PostgreSQL', () => {
         await expect(ops.adjust(ctx, { ...base, reason: '   ' }, 1 as never)).rejects.toThrow(/reason/);
         await expect(ops.adjust(ctx, { ...base, dayKey: 'yesterday' }, 1 as never)).rejects.toThrow(/YYYY-MM-DD/);
         await expect(ops.adjust(ctx, { ...base, channelId: 999_999 as never }, 1 as never)).rejects.toThrow(/no free room/);
+    });
+
+    describe('a seller Channel (DEC-080)', () => {
+        it('sees only its own room even when it sends another Channel id', async () => {
+            const own = await ops.freeRooms(sellerCtx(2001));
+            expect(own.items.map(i => String(i.channelId))).toEqual(['2001']);
+            const guessed = await ops.freeRooms(sellerCtx(2001), { channelId: 2002 as never });
+            expect(guessed.items.map(i => String(i.channelId))).toEqual(['2001']);
+            const guessedByState = await ops.freeRooms(sellerCtx(2001), { state: BbbRoomState.FAILED });
+            expect(guessedByState.items).toHaveLength(0);
+        });
+
+        it('sees only its own meetings, and another Channel\'s room id matches nothing', async () => {
+            const own = await ops.meetings(sellerCtx(2020));
+            expect(own.items.length).toBeGreaterThan(0);
+            expect(own.items.every(m => String(m.channelId) === '2020')).toBe(true);
+            const otherRoom = await db.getRepository(BbbRoom).findOneByOrFail({ channelId: 2001 as never });
+            const guessed = await ops.meetings(sellerCtx(2020), { roomId: otherRoom.id as never, channelId: 2001 as never });
+            expect(guessed.items).toHaveLength(0);
+            expect(guessed.totalItems).toBe(0);
+            // The platform still sees them all.
+            expect((await ops.meetings(ctx)).totalItems).toBeGreaterThan(own.totalItems - 1);
+        });
+
+        it('does not see server ids or error text, which the platform does', async () => {
+            const room = await db.getRepository(BbbRoom).findOneByOrFail({ channelId: 2010 as never });
+            const platform = await ops.freeRooms(ctx, { channelId: 2010 as never });
+            expect(platform.items[0].lastError).toBe('BBB refused');
+            const seller = await ops.freeRooms(sellerCtx(2010));
+            expect(seller.items[0]).toMatchObject({ id: room.id, state: BbbRoomState.FAILED, lastError: null });
+            await db.query(`UPDATE bbb_meeting SET "lastError" = 'create failed', "serverId" = 1 WHERE "channelId" = 2020`);
+            const meeting = (await ops.meetings(sellerCtx(2020))).items[0];
+            expect(meeting).toMatchObject({ lastError: null, serverId: null });
+            const forPlatform = (await ops.meetings(ctx, { channelId: 2020 as never })).items[0];
+            expect(forPlatform).toMatchObject({ lastError: 'create failed' });
+            expect(forPlatform.serverId).not.toBeNull();
+        });
+
+        it('reads its own allowance but not another Channel\'s', async () => {
+            await expect(ops.allowanceFor(sellerCtx(2020), 2020 as never)).resolves.toMatchObject({ dailyCapSeconds: 45 * 60 });
+            await expect(ops.allowanceFor(sellerCtx(2020), 2001 as never)).rejects.toThrow();
+        });
+
+        it('cannot correct an allowance or read the correction history, even for its own Channel', async () => {
+            await expect(ops.adjust(sellerCtx(2020), { channelId: 2020 as never, deltaMinutes: -10, reason: 'free minutes please' }, 5 as never)).rejects.toThrow();
+            await expect(ops.adjustments(sellerCtx(2020), 2020 as never)).rejects.toThrow();
+            const before = await db.getRepository(BbbUsageAdjustment).count();
+            expect(before).toBeGreaterThan(0);
+        });
+
+        it('reports who is looking: platform or a Channel', async () => {
+            expect(await ops.viewScope(ctx)).toEqual({ platform: true, channelId: 1 });
+            expect(await ops.viewScope(sellerCtx(2020))).toEqual({ platform: false, channelId: 2020 });
+        });
     });
 
     it('never lets a correction push used time below zero', async () => {

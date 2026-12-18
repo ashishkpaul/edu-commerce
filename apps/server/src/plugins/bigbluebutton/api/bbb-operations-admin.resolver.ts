@@ -12,6 +12,7 @@ import {
 
 import { AllowanceStatus } from '../allowance/bbb-allowance.service';
 import { BbbMeetingState, BbbRoomState } from '../bbb.types';
+import { BbbViewScope } from '../services/bbb-scope.service';
 import { BbbUsageAdjustment } from '../entities/bbb-usage-adjustment.entity';
 import { manageBbbAllowancePermission, readBbbRoomsPermission } from '../permissions';
 import {
@@ -27,6 +28,13 @@ export class BbbOperationsAdminResolver {
         private readonly operations: BbbOperationsService,
         private readonly administrators: AdministratorService,
     ) {}
+
+    /** Tells the Dashboard whether it is looking at the whole platform or at one seller Channel. */
+    @Query()
+    @Allow(readBbbRoomsPermission.Permission)
+    bbbViewScope(@Ctx() ctx: RequestContext): Promise<BbbViewScope> {
+        return this.operations.viewScope(ctx);
+    }
 
     @Query()
     @Allow(readBbbRoomsPermission.Permission)

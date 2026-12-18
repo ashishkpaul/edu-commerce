@@ -2,8 +2,9 @@ import gql from 'graphql-tag';
 
 /**
  * Admin API for BBB (ADR-007, portal only). The shared secret can be written but is never returned:
- * `BbbServer` carries only `hasSecret`. The room, meeting and allowance reads feed the Dashboard and list every
- * seller Channel, so they need the portal permission `ReadBbbRooms`.
+ * `BbbServer` carries only `hasSecret`. The room, meeting and allowance reads feed the Dashboard. A seller Role
+ * holds `ReadBbbRooms` and sees only its own Channel (server and error detail hidden); the Default Channel sees
+ * every seller. Servers, allowance corrections and correction history are platform only (DEC-080).
  */
 export const bbbAdminApiSchema = gql`
     type BbbServer {
@@ -57,6 +58,12 @@ export const bbbAdminApiSchema = gql`
         usedTodaySeconds: Int!
         usedThisMonthSeconds: Int!
         allowedSeconds: Int!
+    }
+
+    "Whether the caller sees the whole platform (Default Channel) or only its own seller Channel."
+    type BbbViewScope {
+        platform: Boolean!
+        channelId: ID!
     }
 
     type BbbMeetingSummary {
@@ -135,6 +142,7 @@ export const bbbAdminApiSchema = gql`
     extend type Query {
         bbbServers: [BbbServer!]!
         bbbServer(id: ID!): BbbServer
+        bbbViewScope: BbbViewScope!
         bbbFreeRooms(options: BbbFreeRoomListOptions): BbbFreeRoomList!
         bbbMeetings(options: BbbMeetingListOptions): BbbMeetingList!
         bbbUsageAdjustments(channelId: ID!, take: Int): [BbbUsageAdjustmentRecord!]!

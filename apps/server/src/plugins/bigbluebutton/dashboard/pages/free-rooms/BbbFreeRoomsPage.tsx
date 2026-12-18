@@ -24,6 +24,7 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 
 import { ERROR_BOX, NOTICE_BOX, dateTime, minutes, stateVariant } from '../../format.js';
+import { useBbbViewScope } from '../../useBbbViewScope.js';
 import {
     ADJUST_BBB_ALLOWANCE_MUTATION,
     BBB_FREE_ROOMS_QUERY,
@@ -100,7 +101,9 @@ function UsageBar({ used, cap, label }: { used: number; cap: number; label: stri
 
 export function BbbFreeRoomsPage() {
     const { hasPermissions } = usePermissions();
-    const canAdjust = hasPermissions(['ManageBbbAllowance']);
+    const { platform } = useBbbViewScope();
+    // The server refuses a correction outside the platform view as well; this only hides the button.
+    const canAdjust = hasPermissions(['ManageBbbAllowance']) && platform === true;
 
     const [rows, setRows] = useState<FreeRoomRow[]>([]);
     const [totalItems, setTotalItems] = useState(0);
@@ -201,33 +204,37 @@ export function BbbFreeRoomsPage() {
 
     return (
         <Page pageId="bigbluebutton-free-rooms">
-            <PageTitle>Free rooms</PageTitle>
+            <PageTitle>{platform === false ? 'Your free room' : 'Free rooms'}</PageTitle>
             <PageActionBar>
-                <select
-                    aria-label="Filter by room state"
-                    className="rounded-md border bg-background px-3 py-2 text-sm"
-                    value={state}
-                    onChange={event => {
-                        setSkip(0);
-                        setState(event.target.value);
-                    }}
-                >
-                    {STATE_FILTERS.map(filter => (
-                        <option key={filter.value || 'all'} value={filter.value}>
-                            {filter.label}
-                        </option>
-                    ))}
-                </select>
-                <Input
-                    aria-label="Channel id"
-                    className="w-32"
-                    placeholder="Channel id"
-                    value={channelFilter}
-                    onChange={event => {
-                        setSkip(0);
-                        setChannelFilter(event.target.value);
-                    }}
-                />
+                {platform === true && (
+                    <>
+                        <select
+                            aria-label="Filter by room state"
+                            className="rounded-md border bg-background px-3 py-2 text-sm"
+                            value={state}
+                            onChange={event => {
+                                setSkip(0);
+                                setState(event.target.value);
+                            }}
+                        >
+                            {STATE_FILTERS.map(filter => (
+                                <option key={filter.value || 'all'} value={filter.value}>
+                                    {filter.label}
+                                </option>
+                            ))}
+                        </select>
+                        <Input
+                            aria-label="Channel id"
+                            className="w-32"
+                            placeholder="Channel id"
+                            value={channelFilter}
+                            onChange={event => {
+                                setSkip(0);
+                                setChannelFilter(event.target.value);
+                            }}
+                        />
+                    </>
+                )}
                 <Button variant="outline" onClick={() => void load()} disabled={loading}>
                     Refresh
                 </Button>
@@ -237,15 +244,24 @@ export function BbbFreeRoomsPage() {
                     <div className="space-y-4">
                         {errorMessage && <div className={ERROR_BOX}>{errorMessage}</div>}
                         {notice && <div className={NOTICE_BOX}>{notice}</div>}
-                        <p className="text-sm text-muted-foreground">
-                            Each active seller has one 1:1 free room with a daily and a monthly allowance (Asia/Kolkata days). The
-                            limits are set under Marketplace, Quota Settings: a seller&apos;s own value, else the Default Channel&apos;s,
-                            else 45 minutes a day and 600 a month.
-                        </p>
+                        {platform === false ? (
+                            <p className="text-sm text-muted-foreground">
+                                Your free room is a 1:1 room for you and one learner. It has a daily and a monthly allowance (days
+                                follow Asia/Kolkata time). If you need more time, contact the marketplace.
+                            </p>
+                        ) : (
+                            <p className="text-sm text-muted-foreground">
+                                Each active seller has one 1:1 free room with a daily and a monthly allowance (Asia/Kolkata days). The
+                                limits are set under Marketplace, Quota Settings: a seller&apos;s own value, else the Default Channel&apos;s,
+                                else 45 minutes a day and 600 a month.
+                            </p>
+                        )}
                         {!loading && rows.length === 0 && (
                             <Card>
                                 <CardContent className="py-8 text-center text-sm text-muted-foreground">
-                                    No free rooms match. A room appears a few minutes after a seller is approved.
+                                    {platform === false
+                                        ? 'Your free room is not ready yet. It appears a few minutes after your shop is approved.'
+                                        : 'No free rooms match. A room appears a few minutes after a seller is approved.'}
                                 </CardContent>
                             </Card>
                         )}
@@ -254,8 +270,8 @@ export function BbbFreeRoomsPage() {
                                 <CardHeader>
                                     <div className="flex flex-wrap items-center justify-between gap-2">
                                         <CardTitle className="text-base">
-                                            {row.sellerName ?? `Channel ${row.channelId}`}
-                                            {row.channelCode && (
+                                            {platform === false ? 'Free room' : (row.sellerName ?? `Channel ${row.channelId}`)}
+                                            {platform !== false && row.channelCode && (
                                                 <span className="ml-2 text-sm font-normal text-muted-foreground">{row.channelCode}</span>
                                             )}
                                         </CardTitle>
@@ -265,7 +281,7 @@ export function BbbFreeRoomsPage() {
                                         </div>
                                     </div>
                                     <CardDescription>
-                                        Channel {row.channelId}
+                                        {platform !== false && `Channel ${row.channelId}`}
                                         {row.openMeeting &&
                                             ` · meeting ${row.openMeeting.state.toLowerCase()}, started ${dateTime(row.openMeeting.startedAt)}`}
                                     </CardDescription>
@@ -286,6 +302,12 @@ export function BbbFreeRoomsPage() {
                                     <p className="text-sm">
                                         A new meeting could run for <span className="font-medium">{minutes(row.allowance.allowedSeconds)}</span>.
                                     </p>
+                                    {row.state === 'FAILED' && platform === false && (
+                                        <div className="rounded-md bg-muted px-3 py-2 text-sm">
+                                            The room could not start. Try again in a few minutes; if it keeps happening, contact the
+                                            marketplace.
+                                        </div>
+                                    )}
                                     {row.lastError && (
                                         <div className="rounded-md bg-muted px-3 py-2 text-sm">
                                             <span className="font-medium">Last problem ({row.failureCount} so far): </span>

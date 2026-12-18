@@ -61,9 +61,17 @@ describe('BigBlueButtonPlugin wiring', () => {
         expect(serverType).not.toMatch(/\bsecret\b/);
     });
 
-    it('never grants the portal permissions to a seller Role', () => {
+    it('names BBB permissions in the seller plugin only through the contracts, never as literals (DEC-080)', () => {
         const sellerDir = join(PLUGINS_DIR, 'seller-marketplace');
-        const mentions = sourceFiles(sellerDir).filter(f => /ReadBbbServers|ManageBbbServers|ReadBbbRooms|ManageBbbAllowance/.test(readFileSync(f, 'utf8')));
+        const mentions = sourceFiles(sellerDir)
+            .filter(f => !f.includes('/test/'))
+            .filter(f => {
+                const code = readFileSync(f, 'utf8')
+                    .split('\n')
+                    .filter(line => !/^\s*(\/\/|\*|\/\*)/.test(line))
+                    .join('\n');
+                return /ReadBbbServers|ManageBbbServers|ReadBbbRooms|ManageBbbAllowance/.test(code);
+            });
         expect(mentions).toEqual([]);
     });
 
@@ -79,6 +87,20 @@ describe('BigBlueButtonPlugin wiring', () => {
             });
             expect(handlers, file).toBeGreaterThan(0);
         }
+    });
+
+    it('refuses every server handler outside the Default Channel, in addition to the permission', () => {
+        const source = readFileSync(join(PLUGIN_DIR, 'api/bbb-server-admin.resolver.ts'), 'utf8');
+        const handlers = source.match(/^\s*@(Query|Mutation)\(/gm) ?? [];
+        const guards = source.match(/await this\.scopes\.requirePlatform\(ctx\)/g) ?? [];
+        expect(handlers.length).toBeGreaterThan(0);
+        expect(guards.length).toBe(handlers.length);
+    });
+
+    it('uses the permission names from contracts, so the seller plugin and this plugin cannot drift', () => {
+        const source = readFileSync(join(PLUGIN_DIR, 'permissions.ts'), 'utf8');
+        expect(source).toContain('BBB_PERMISSION_NAMES');
+        expect(source).not.toMatch(/name: '(Read|Manage)Bbb/);
     });
 
     it('registers its Dashboard extension and keeps it to portal-only menu items', () => {
