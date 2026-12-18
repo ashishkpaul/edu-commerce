@@ -81,6 +81,7 @@ describe.skipIf(!adminUrl)('BBB tables on PostgreSQL', () => {
             'bbb_allowance_grant',
             'bbb_meeting',
             'bbb_room',
+            'bbb_room_invite',
             'bbb_server',
             'bbb_usage_adjustment',
             'bbb_usage_ledger',
@@ -92,6 +93,7 @@ describe.skipIf(!adminUrl)('BBB tables on PostgreSQL', () => {
         expect(idx['IDX_bbb_room_uid']).toMatch(/UNIQUE INDEX .*\("roomUid"\)/);
         expect(idx['IDX_bbb_allowance_grant_meeting']).toMatch(/UNIQUE INDEX .*\("meetingId"\)/);
         expect(idx['IDX_bbb_usage_ledger_unique']).toMatch(/UNIQUE INDEX .*\("meetingId", "grantId", kind\)/);
+        expect(idx['IDX_bbb_room_invite_token']).toMatch(/UNIQUE INDEX .*\("tokenHash"\)/);
         expect(idx['IDX_bbb_server_name']).toMatch(/UNIQUE INDEX .*\("?name"?\)/);
     });
 
@@ -187,12 +189,15 @@ describe.skipIf(!adminUrl)('BBB tables on PostgreSQL', () => {
     it('rolls back to nothing with down and comes back with up', async () => {
         const names = async () =>
             (await db.query(`select table_name from information_schema.tables where table_name like 'bbb_%' order by 1`)).map((r: any) => r.table_name);
-        // The allowance migration is the newest: undoing it leaves the three tables of the first one.
+        // The invite migration is the newest, then the allowance one, which leaves the three tables of the first.
+        await db.undoLastMigration({ transaction: 'each' });
+        expect(await names()).toHaveLength(6);
+        expect(await names()).not.toContain('bbb_room_invite');
         await db.undoLastMigration({ transaction: 'each' });
         expect(await names()).toEqual(['bbb_meeting', 'bbb_room', 'bbb_server']);
         await db.undoLastMigration({ transaction: 'each' });
         expect(await names()).toEqual([]);
         await db.runMigrations({ transaction: 'each' });
-        expect(await names()).toHaveLength(6);
+        expect(await names()).toHaveLength(7);
     });
 });

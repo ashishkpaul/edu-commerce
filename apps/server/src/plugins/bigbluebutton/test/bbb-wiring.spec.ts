@@ -7,6 +7,7 @@ import { bbbAdminApiSchema } from '../api/bbb-schema';
 import {
     bbbPermissions,
     manageBbbAllowancePermission,
+    manageBbbRoomPermission,
     manageBbbServersPermission,
     readBbbRoomsPermission,
     readBbbServersPermission,
@@ -38,13 +39,15 @@ describe('BigBlueButtonPlugin wiring', () => {
         expect(offenders).toEqual([]);
     });
 
-    it('registers the four portal permissions with the plugin', () => {
+    it('registers the five BBB permissions with the plugin', () => {
         expect(bbbPermissions.map(p => p.Permission)).toEqual([
             readBbbServersPermission.Permission,
             manageBbbServersPermission.Permission,
             readBbbRoomsPermission.Permission,
+            manageBbbRoomPermission.Permission,
             manageBbbAllowancePermission.Permission,
         ]);
+        expect(manageBbbRoomPermission.Permission).toBe('ManageBbbRoom');
         expect(readBbbServersPermission.Permission).toBe('ReadBbbServers');
         expect(manageBbbServersPermission.Permission).toBe('ManageBbbServers');
         expect(readBbbRoomsPermission.Permission).toBe('ReadBbbRooms');
@@ -70,20 +73,20 @@ describe('BigBlueButtonPlugin wiring', () => {
                     .split('\n')
                     .filter(line => !/^\s*(\/\/|\*|\/\*)/.test(line))
                     .join('\n');
-                return /ReadBbbServers|ManageBbbServers|ReadBbbRooms|ManageBbbAllowance/.test(code);
+                return /ReadBbbServers|ManageBbbServers|ReadBbbRooms|ManageBbbRoom|ManageBbbAllowance/.test(code);
             });
         expect(mentions).toEqual([]);
     });
 
-    it('guards every Admin API query, mutation and field of the plugin with a portal permission', () => {
-        for (const file of ['bbb-server-admin.resolver.ts', 'bbb-operations-admin.resolver.ts']) {
+    it('guards every Admin API query, mutation and field of the plugin with a BBB permission', () => {
+        for (const file of ['bbb-server-admin.resolver.ts', 'bbb-operations-admin.resolver.ts', 'bbb-room-access-admin.resolver.ts']) {
             const lines = readFileSync(join(PLUGIN_DIR, 'api', file), 'utf8').split('\n');
             let handlers = 0;
             lines.forEach((line, index) => {
                 if (!/^\s*@(Query|Mutation|ResolveField)\(/.test(line)) return;
                 handlers += 1;
                 const nearby = lines.slice(Math.max(0, index - 3), index + 4).join('\n');
-                expect(nearby, `${file}:${index + 1}`).toMatch(/@Allow\((read|manage)Bbb(Servers|Rooms|Allowance)Permission\.Permission\)/);
+                expect(nearby, `${file}:${index + 1}`).toMatch(/@Allow\((read|manage)Bbb(Servers|Rooms|Room|Allowance)Permission\.Permission\)/);
             });
             expect(handlers, file).toBeGreaterThan(0);
         }
@@ -118,5 +121,43 @@ describe('BigBlueButtonPlugin wiring', () => {
                 }
             }
         }
+    });
+
+    it('guards every Shop API handler as Public and gives it no way to start a meeting (DEC-084)', () => {
+        const source = readFileSync(join(PLUGIN_DIR, 'api/bbb-room-access-shop.resolver.ts'), 'utf8');
+        const handlers = source.match(/^\s*@(Query|Mutation)\(/gm) ?? [];
+        expect(handlers.length).toBe(2);
+        expect(source.match(/@Allow\(Permission\.Public\)/g)).toHaveLength(2);
+        expect(source).not.toMatch(/startMeeting|reserve\(|joinModerator|createInvite/);
+    });
+
+    it('lets only the room-access service reserve a meeting, so the policy and the seller gate cannot be bypassed', () => {
+        const callers = sourceFiles(PLUGIN_DIR)
+            .filter(f => !f.includes('/test/'))
+            .filter(f => /\.reserve\(/.test(readFileSync(f, 'utf8')))
+            .map(f => f.slice(PLUGIN_DIR.length + 1));
+        expect(callers).toEqual(['access/bbb-room-access.service.ts']);
+    });
+
+    it('reaches the seller plugin only through the contract port', () => {
+        const source = readFileSync(join(PLUGIN_DIR, 'access/bbb-seller-gate.service.ts'), 'utf8');
+        expect(source).toContain('SELLER_READINESS_PORT');
+        expect(source).toContain('{ strict: false }');
+        expect(source).not.toMatch(/seller-marketplace/);
+    });
+
+    it('never logs or stores a join URL', () => {
+        const service = readFileSync(join(PLUGIN_DIR, 'access/bbb-room-access.service.ts'), 'utf8');
+        expect(service).not.toMatch(/Logger\.[a-z]+\([^)]*url/i);
+        const invite = readFileSync(join(PLUGIN_DIR, 'entities/bbb-room-invite.entity.ts'), 'utf8');
+        expect(invite).not.toMatch(/\burl\b|token:/i);
+    });
+
+    it('shows Start, Join and Invite only to a seller with ManageBbbRoom, and keeps no join link in the page (DEC-084)', () => {
+        const page = readFileSync(join(PLUGIN_DIR, 'dashboard/pages/free-rooms/BbbFreeRoomsPage.tsx'), 'utf8');
+        expect(page).toMatch(/hasPermissions\(\['ManageBbbRoom'\]\) && platform === false/);
+        const controls = readFileSync(join(PLUGIN_DIR, 'dashboard/pages/free-rooms/BbbRoomControls.tsx'), 'utf8');
+        expect(controls).not.toMatch(/useState<string[^>]*>\([^)]*url/i);
+        expect(controls).not.toMatch(/localStorage|sessionStorage|console\./);
     });
 });

@@ -84,6 +84,8 @@ Release 1.0 builds two of the three workspaces, using one set of pages that chan
 
 A suspended seller has no BBB access in the Dashboard because suspension already detaches its Roles and deletes its sessions (DEC-083); BBB adds no Role handling of its own, but the join and meeting-start paths check the seller's status in the service layer.
 
+Task 14.4 adds a Meeting card to the seller's free room: Start meeting, Join meeting and Create invite link, shown only with `ManageBbbRoom` on a seller Channel (DEC-084). The Dashboard only displays what the server's access policy returns; the platform view never shows it.
+
 Enforcement is in the resolvers and services (`BbbScopeService`), never only in the menu. A seller's own Channel is always used; a Channel id sent by the client is ignored. The Restricted Trainer workspace (item 7) is not built: only an owner Role exists. In 1.0 a trainer would see the same read-only card and own meetings; description, history, attendance and statistics are 1.1.
 
 ---
