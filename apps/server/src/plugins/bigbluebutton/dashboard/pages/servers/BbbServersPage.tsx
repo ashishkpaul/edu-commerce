@@ -57,7 +57,28 @@ type Editor =
 const ALGORITHMS = ['sha256', 'sha1', 'sha512'];
 const MIN_SECRET_LENGTH = 16;
 
+/** Server settings are platform operations (DEC-080). A seller who types the URL gets a plain notice, not API errors. */
 export function BbbServersPage() {
+    const { hasPermissions } = usePermissions();
+    if (!hasPermissions(['ReadBbbServers'])) {
+        return (
+            <Page pageId="bigbluebutton-servers">
+                <PageTitle>BigBlueButton servers</PageTitle>
+                <PageLayout>
+                    <PageBlock column="full" blockId="bbb-servers-unavailable" layout="bare">
+                        <p className="text-sm text-muted-foreground">
+                            Server settings are managed by the marketplace. Your free room and meetings are under
+                            BigBlueButton in the menu.
+                        </p>
+                    </PageBlock>
+                </PageLayout>
+            </Page>
+        );
+    }
+    return <BbbServersContent />;
+}
+
+function BbbServersContent() {
     const { hasPermissions } = usePermissions();
     const canManage = hasPermissions(['ManageBbbServers']);
 

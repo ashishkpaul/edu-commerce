@@ -1,27 +1,33 @@
 import { PermissionDefinition } from '@vendure/core';
 
+import { BBB_PERMISSION_NAMES } from '../../contracts/permissions/bbb-permissions';
+
 /**
- * Portal permissions (ADR-007). None of them is ever granted to a seller Role: BBB servers, the all-seller room
- * list and allowance corrections are platform operations. A seller will read its own room through a seller-scoped
- * API that arrives with the join task (AI-GUIDE Task 14.4).
+ * BBB permissions (ADR-007, DEC-080). Four names, one seller permission:
+ *
+ * - `ReadBbbRooms` is granted to the seller owner Role by name (see `contracts`). It shows a seller only its own
+ *   Channel: the resolvers scope every read to the active Channel unless it is the Default Channel.
+ * - `ReadBbbServers`, `ManageBbbServers` and `ManageBbbAllowance` are portal only. They are never granted to a
+ *   seller Role, and the resolvers also refuse them outside the Default Channel.
  */
 export const readBbbServersPermission = new PermissionDefinition({
-    name: 'ReadBbbServers',
+    name: BBB_PERMISSION_NAMES.readServers,
     description: 'Portal permission to list BigBlueButton servers (the secret is never returned)',
 });
 
 export const manageBbbServersPermission = new PermissionDefinition({
-    name: 'ManageBbbServers',
+    name: BBB_PERMISSION_NAMES.manageServers,
     description: 'Portal permission to add, change, disable and re-key BigBlueButton servers',
 });
 
 export const readBbbRoomsPermission = new PermissionDefinition({
-    name: 'ReadBbbRooms',
-    description: 'Portal permission to list every seller free room, its meetings and its allowance use',
+    name: BBB_PERMISSION_NAMES.readRooms,
+    description:
+        'Read the free room, its allowance and its meetings. A seller sees only its own Channel; the Default Channel sees every seller',
 });
 
 export const manageBbbAllowancePermission = new PermissionDefinition({
-    name: 'ManageBbbAllowance',
+    name: BBB_PERMISSION_NAMES.manageAllowance,
     description: 'Portal permission to credit or add free-room minutes for a seller Channel (an audited correction)',
 });
 

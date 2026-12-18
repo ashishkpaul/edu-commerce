@@ -25,6 +25,7 @@ import { BbbMeeting } from './entities/bbb-meeting.entity';
 import { BbbRoom } from './entities/bbb-room.entity';
 import { BbbServer } from './entities/bbb-server.entity';
 import { bbbPermissions } from './permissions';
+import { BbbScopeService } from './services/bbb-scope.service';
 import { BbbChannelLabelReader, BbbOperationsService } from './services/bbb-operations.service';
 import { BbbSecretCipherService } from './services/bbb-secret-cipher.service';
 import { BbbServerService } from './services/bbb-server.service';
@@ -68,6 +69,7 @@ import { BbbStateService } from './services/bbb-state.service';
         BbbMeetingProvisionerService,
         SellerProvisionedFreeRoomSubscriber,
         BbbChannelLabelReader,
+        BbbScopeService,
         BbbOperationsService,
     ],
     adminApiExtensions: {

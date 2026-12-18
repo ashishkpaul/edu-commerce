@@ -113,3 +113,12 @@ export const ADJUST_BBB_ALLOWANCE_MUTATION = /* GraphQL */ `
         }
     }
 `;
+
+export const BBB_VIEW_SCOPE_QUERY = /* GraphQL */ `
+    query BbbViewScope {
+        bbbViewScope {
+            platform
+            channelId
+        }
+    }
+`;

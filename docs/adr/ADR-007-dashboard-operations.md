@@ -71,6 +71,21 @@ Verify against installed Vendure version:
 
 ---
 
+## Amendment — 18 December 2026 (DEC-080)
+
+Release 1.0 builds two of the three workspaces, using one set of pages that changes with the Channel:
+
+| | Platform (Default Channel) | Seller Channel |
+|---|---|---|
+| Free rooms | every Channel's room, filters, audited allowance correction (`ManageBbbAllowance`) | "Your free room": state, today and month use, how long a new meeting could run |
+| Meetings | every Channel, server, tries, last problem | "Your meetings": this Channel only, no server or technical error text |
+| Servers | list, add, edit, enable, replace secret (`ReadBbbServers`, `ManageBbbServers`) | not available (menu hidden, resolvers `FORBIDDEN`) |
+| Permission | portal Roles | seller owner Role holds `ReadBbbRooms` only |
+
+Enforcement is in the resolvers and services (`BbbScopeService`), never only in the menu. A seller's own Channel is always used; a Channel id sent by the client is ignored. The Restricted Trainer workspace (item 7) is not built: only an owner Role exists. In 1.0 a trainer would see the same read-only card and own meetings; description, history, attendance and statistics are 1.1.
+
+---
+
 ## Open gates
 
 - Exact Dashboard extension API version compatibility

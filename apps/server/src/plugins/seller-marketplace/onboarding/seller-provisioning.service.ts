@@ -52,6 +52,10 @@ import {
 import { ResolvedSellerMarketplacePluginOptions } from '../seller-marketplace.options';
 import { ContactTokenService } from './contact-token.service';
 import { SellerRegistrationEvent, SellerProvisionedEvent } from '../../../contracts/events/seller-events';
+import {
+    BBB_PORTAL_ONLY_PERMISSION_NAMES,
+    BBB_SELLER_PERMISSION_NAMES,
+} from '../../../contracts/permissions/bbb-permissions';
 import { REVIEW_PERMISSION_NAMES } from '../../../contracts/permissions/review-permissions';
 import { encryptVerificationToken } from '../../../email/configuration/email.token-encryption';
 
@@ -109,9 +113,12 @@ export const SELLER_OWNER_BASE_PERMISSIONS: string[] = [
     REVIEW_PERMISSION_NAMES.read,
     REVIEW_PERMISSION_NAMES.moderate,
     REVIEW_PERMISSION_NAMES.reply,
+    // The seller's own free room, allowance and meetings, read only (DEC-080). Granted by name, so this plugin does
+    // not import BigBlueButtonPlugin. Servers and allowance corrections are portal only (below).
+    ...BBB_SELLER_PERMISSION_NAMES,
 ];
 
-const PORTAL_ONLY_PERMISSIONS = new Set<string>([
+export const PORTAL_ONLY_PERMISSIONS = new Set<string>([
     Permission.SuperAdmin,
     Permission.CreateCatalog,
     Permission.UpdateCatalog,
@@ -133,6 +140,7 @@ const PORTAL_ONLY_PERMISSIONS = new Set<string>([
     Permission.DeleteAdministrator,
     manageSellerVerificationPermission.Permission,
     reviewPostpaidCompletionDisputesPermission.Permission,
+    ...BBB_PORTAL_ONLY_PERMISSION_NAMES,
 ]);
 
 @Injectable()
@@ -783,7 +791,14 @@ export class SellerProvisioningService {
     }
 
     private resolveSellerOwnerPermissions(): string[] {
-        const registered = new Set(this.roleService.getAllPermissions());
+        // RoleService.getAllPermissions() lists only the core Permission enum; custom permissions registered by
+        // plugins (ReadBbbRooms, review, enquiry, ...) live in authOptions.customPermissions and must be added.
+        const registered = new Set<string>([
+            ...this.roleService.getAllPermissions(),
+            ...(this.configService.authOptions?.customPermissions ?? []).flatMap(definition =>
+                definition.getMetadata().map(metadata => metadata.name),
+            ),
+        ]);
         return SELLER_OWNER_BASE_PERMISSIONS.filter(
             permission => registered.has(permission) && !PORTAL_ONLY_PERMISSIONS.has(permission),
         );

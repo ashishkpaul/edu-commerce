@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Channel, ID, RequestContext, TransactionalConnection, UserInputError } from '@vendure/core';
+import { Channel, ForbiddenError, ID, RequestContext, TransactionalConnection, UserInputError } from '@vendure/core';
 import { In } from 'typeorm';
 
 import { BbbAllowanceService } from '../allowance/bbb-allowance.service';
@@ -10,6 +10,7 @@ import { BbbMeeting } from '../entities/bbb-meeting.entity';
 import { BbbRoom } from '../entities/bbb-room.entity';
 import { BbbUsageAdjustment } from '../entities/bbb-usage-adjustment.entity';
 import { BbbUsageKind, BbbUsageLedgerEntry } from '../entities/bbb-usage-ledger-entry.entity';
+import { BbbScopeService, BbbViewScope } from './bbb-scope.service';
 
 export const MAX_OPERATIONS_PAGE_SIZE = 50;
 /** One correction moves at most one day, so a typo cannot hand a seller weeks of free time. */
@@ -86,16 +87,25 @@ export class BbbOperationsService {
         private readonly connection: TransactionalConnection,
         private readonly allowance: BbbAllowanceService,
         private readonly labels: BbbChannelLabelReader,
+        private readonly scopes: BbbScopeService,
     ) {}
+
+    /** What this request may see, for the Dashboard to shape its pages. */
+    viewScope(ctx: RequestContext): Promise<BbbViewScope> {
+        return this.scopes.scope(ctx);
+    }
 
     async freeRooms(
         ctx: RequestContext,
         options: PageOptions & { state?: BbbRoomState | null; channelId?: ID | null } = {},
     ): Promise<PagedResult<BbbFreeRoomSummary>> {
         const { skip, take } = this.page(options);
+        const scope = await this.scopes.scope(ctx);
         const where: Record<string, unknown> = { kind: BbbRoomKind.FREE };
         if (options.state) where.state = options.state;
-        if (options.channelId) where.channelId = options.channelId;
+        // A seller Channel always reads its own Channel; a client-supplied id never widens that.
+        const channelId = scope.platform ? options.channelId : scope.channelId;
+        if (channelId) where.channelId = channelId;
         const [rooms, totalItems] = await this.connection
             .getRepository(ctx, BbbRoom)
             .findAndCount({ where, order: { updatedAt: 'DESC', id: 'DESC' }, skip, take });
@@ -103,7 +113,7 @@ export class BbbOperationsService {
             this.labels.labels(ctx, rooms.map(room => room.channelId)),
             this.openMeetings(ctx, rooms.map(room => room.id)),
         ]);
-        const summaries = await this.summaries(ctx, [...open.values()]);
+        const summaries = await this.summaries(ctx, [...open.values()], scope);
         return {
             totalItems,
             items: rooms.map(room => ({
@@ -113,7 +123,8 @@ export class BbbOperationsService {
                 sellerName: labels.get(String(room.channelId))?.sellerName ?? null,
                 name: room.name,
                 state: room.state,
-                lastError: room.lastError,
+                // Error text can name infrastructure, so a seller sees the state and not the detail.
+                lastError: scope.platform ? room.lastError : null,
                 failureCount: room.failureCount,
                 updatedAt: room.updatedAt,
                 openMeeting: open.has(String(room.id)) ? (summaries.get(String(open.get(String(room.id))!.id)) ?? null) : null,
@@ -126,23 +137,32 @@ export class BbbOperationsService {
         options: PageOptions & { state?: BbbMeetingState | null; channelId?: ID | null; roomId?: ID | null } = {},
     ): Promise<PagedResult<BbbMeetingSummary>> {
         const { skip, take } = this.page(options);
+        const scope = await this.scopes.scope(ctx);
         const where: Record<string, unknown> = {};
         if (options.state) where.state = options.state;
-        if (options.channelId) where.channelId = options.channelId;
+        const channelId = scope.platform ? options.channelId : scope.channelId;
+        if (channelId) where.channelId = channelId;
+        // A room id from another Channel simply matches nothing, because the Channel filter above still applies.
         if (options.roomId) where.roomId = options.roomId;
         const [meetings, totalItems] = await this.connection
             .getRepository(ctx, BbbMeeting)
             .findAndCount({ where, order: { createdAt: 'DESC', id: 'DESC' }, skip, take });
-        const summaries = await this.summaries(ctx, meetings);
+        const summaries = await this.summaries(ctx, meetings, scope);
         return { totalItems, items: meetings.map(meeting => summaries.get(String(meeting.id))!) };
     }
 
-    /** The allowance of one Channel, the same numbers a reservation uses. */
-    allowanceFor(ctx: RequestContext, channelId: ID) {
+    /** The allowance of one Channel, the same numbers a reservation uses. A seller can read only its own. */
+    async allowanceFor(ctx: RequestContext, channelId: ID) {
+        const scope = await this.scopes.scope(ctx);
+        if (!scope.platform && String(channelId) !== String(scope.channelId)) {
+            throw new ForbiddenError();
+        }
         return this.allowance.status(ctx, channelId);
     }
 
+    /** Correction history carries internal reasons, so it is for platform operations only. */
     async adjustments(ctx: RequestContext, channelId: ID, take?: number | null): Promise<BbbUsageAdjustment[]> {
+        await this.scopes.requirePlatform(ctx);
         return this.connection.getRepository(ctx, BbbUsageAdjustment).find({
             where: { channelId },
             order: { createdAt: 'DESC', id: 'DESC' },
@@ -159,6 +179,7 @@ export class BbbOperationsService {
         input: { channelId: ID; dayKey?: string | null; deltaMinutes: number; reason: string },
         actorAdministratorId: ID | null,
     ): Promise<BbbUsageAdjustment> {
+        await this.scopes.requirePlatform(ctx);
         if (!Number.isInteger(input.deltaMinutes) || input.deltaMinutes === 0 || Math.abs(input.deltaMinutes) > MAX_ADJUSTMENT_MINUTES) {
             throw new UserInputError(`The adjustment must be a non-zero whole number of minutes, at most ${MAX_ADJUSTMENT_MINUTES}.`);
         }
@@ -198,7 +219,11 @@ export class BbbOperationsService {
         return out;
     }
 
-    private async summaries(ctx: RequestContext, meetings: BbbMeeting[]): Promise<Map<string, BbbMeetingSummary>> {
+    private async summaries(
+        ctx: RequestContext,
+        meetings: BbbMeeting[],
+        scope: BbbViewScope,
+    ): Promise<Map<string, BbbMeetingSummary>> {
         const out = new Map<string, BbbMeetingSummary>();
         if (meetings.length === 0) {
             return out;
@@ -218,13 +243,14 @@ export class BbbOperationsService {
                 createdAt: meeting.createdAt,
                 roomId: meeting.roomId,
                 channelId: meeting.channelId,
-                serverId: meeting.serverId,
+                // Which server ran it, and why it failed, are platform details.
+                serverId: scope.platform ? meeting.serverId : null,
                 state: meeting.state,
                 scheduledEndAt: meeting.scheduledEndAt,
                 startedAt: meeting.startedAt,
                 endedAt: meeting.endedAt,
                 attemptCount: meeting.attemptCount,
-                lastError: meeting.lastError,
+                lastError: scope.platform ? meeting.lastError : null,
                 reservedSeconds: reserved.get(String(meeting.id)) ?? null,
                 usedSeconds: used.get(String(meeting.id)) ?? null,
             });
