@@ -12,7 +12,7 @@
 
 The buyer pays once against the Default Channel aggregate Order. After payment, core's `OrderSplitter` creates one seller Order per seller and the settlement to each seller is based on that seller's Order.
 
-Vendure v3.8.2 behaviour (`packages/core/src/service/helpers/order-splitter/order-splitter.ts`). *Re-checked on 15 Dec 2026: the installed 3.8.3 `order-splitter.js` is byte-identical to 3.8.2, so the points below still hold (this was a file comparison, not a new checkout run).*
+Vendure v3.8.2 behaviour (`packages/core/src/service/helpers/order-splitter/order-splitter.ts`). *Re-checked on 15 Dec 2026: the installed 3.8.3 `order-splitter.js` is byte-identical to 3.8.2, so the points below still hold (this was a file comparison, not a new checkout run). Re-checked again on 19 Dec 2026 for 3.9.0: the splitter differs from 3.8.3 only by copying two new nullable line columns (`quotedLinePrice`, `quotedQuantity`) that we never set; its split, shipping and promotion logic is unchanged. The calculator's new code only handles absolute tax amounts from a custom tax strategy, which we do not use.*
 
 - Seller Orders are built from **copies** of the aggregate's lines and shipping lines, and then repriced with `applyPriceAdjustments(sellerCtx, ..., { recalculateShipping: false, recalculateShippingPromotions: true })` in the **seller Channel's** context. Promotions are therefore resolved from the seller Channel, not the Default Channel (fix for Vendure issue #4117, released in 3.7.3 on 2026-09-01).
 - Shipping line prices and tax lines are copied, not recalculated. Aggregate-Channel discounts on shipping are not carried over; only shipping promotions of the seller Channel are applied.

@@ -1,6 +1,6 @@
 # Vendure alignment map
 
-**Date:** 9 December 2026 · **Checked against:** Vendure `master` source (`packages/core`, `dashboard`, `email-plugin`, multivendor example plugin) and docs.vendure.io. Re-confirm against the installed 3.8.3 types when coding.
+**Date:** 9 December 2026 · **Checked against:** Vendure `master` source (`packages/core`, `dashboard`, `email-plugin`, multivendor example plugin) and docs.vendure.io. Re-confirm against the installed 3.9.0 types when coding.
 
 Purpose: say, for each part of Saa9vi, how it lands on Vendure at ground level, so nobody mistakes project policy or custom code for Vendure standard.
 
@@ -56,7 +56,7 @@ Purpose: say, for each part of Saa9vi, how it lands on Vendure at ground level, 
 ## 4. Not verified here (treat as assumptions)
 
 - Razorpay Route / linked-account behaviour, terms and regulatory fit (Finance/Legal gate).
-- Splitter behaviour in ADR-021/022 was read against Vendure v3.8.2 source on 12 Dec 2026; re-check on every Vendure upgrade (ADR-022 gate). Gate re-run for 3.8.3 on 15 Dec 2026: `order-splitter.js`, `default-order-seller-strategy.js`, `default-stock-allocation-strategy.js`, `order-state-machine.js`, `order-calculator.js` byte-identical to 3.8.2; `OrderService.mergeOrders`, `setShippingMethod` unchanged. Not re-read: the `OrderSellerStrategy` type definitions themselves.
+- Splitter behaviour in ADR-021/022 was read against Vendure v3.8.2 source on 12 Dec 2026; re-check on every Vendure upgrade (ADR-022 gate). Gate re-run for 3.8.3 on 15 Dec 2026: `order-splitter.js`, `default-order-seller-strategy.js`, `default-stock-allocation-strategy.js`, `order-state-machine.js`, `order-calculator.js` byte-identical to 3.8.2; `OrderService.mergeOrders`, `setShippingMethod` unchanged. Not re-read: the `OrderSellerStrategy` type definitions themselves. Gate re-run for 3.9.0 on 19 Dec 2026 (compared with the 3.8.3 package): order-splitter.js now also copies two new nullable columns, `quotedLinePrice` and `quotedQuantity`, when it duplicates lines (used only by the new exact-price feature; we leave them null). `order-calculator.js` gained handling for absolute tax amounts from a custom `TaxLineCalculationStrategy`; we use the default strategy, so that code path does not run for us. The default seller and stock-allocation strategies, the `OrderSellerStrategy` type file, the order state machine and the order merger are byte-identical to 3.8.3. This was a file comparison plus the full test suite, not a new checkout run.
 - Razorpay Route fee, refund-reversal and transfer-lane behaviour: measured by [RAZORPAY-ROUTE-SPIKE](../implementation/RAZORPAY-ROUTE-SPIKE.md), not assumed.
 - RUNBOOK's `DashboardPlugin` health-check and proxy behaviour.
 - Dashboard login extension actually completing a social sign-in (ADR-010 spike).

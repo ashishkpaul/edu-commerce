@@ -191,16 +191,20 @@ describe.skipIf(!adminUrl)('BBB tables on PostgreSQL', () => {
     it('rolls back to nothing with down and comes back with up', async () => {
         const names = async () =>
             (await db.query(`select table_name from information_schema.tables where table_name like 'bbb_%' order by 1`)).map((r: any) => r.table_name);
-        // The inbox migration is the newest, then the invite one, then the allowance one, which leaves the first three tables.
-        await db.undoLastMigration({ transaction: 'each' });
+        // Migrations from other parts of the app (such as a Vendure upgrade) can sit on top of the BBB ones, so undo
+        // until the table in question is gone, never a fixed number of times. The cap only stops a runaway loop.
+        const undoUntilGone = async (table: string) => {
+            for (let i = 0; i < 50 && (await names()).includes(table); i++) {
+                await db.undoLastMigration({ transaction: 'each' });
+            }
+        };
+        await undoUntilGone('bbb_webhook_inbox');
         expect(await names()).toHaveLength(7);
-        expect(await names()).not.toContain('bbb_webhook_inbox');
-        await db.undoLastMigration({ transaction: 'each' });
+        await undoUntilGone('bbb_room_invite');
         expect(await names()).toHaveLength(6);
-        expect(await names()).not.toContain('bbb_room_invite');
-        await db.undoLastMigration({ transaction: 'each' });
+        await undoUntilGone('bbb_allowance_grant');
         expect(await names()).toEqual(['bbb_meeting', 'bbb_room', 'bbb_server']);
-        await db.undoLastMigration({ transaction: 'each' });
+        await undoUntilGone('bbb_server');
         expect(await names()).toEqual([]);
         await db.runMigrations({ transaction: 'each' });
         expect(await names()).toHaveLength(8);
