@@ -328,7 +328,7 @@ Conditional on technical spike:
 **Room grants**
 - `BbbRoomGrant`: prepaid, fixed-term, non-auto-renewing
 - Proposed 30-day term (pricing/tax pending approval)
-- Five active persistent rooms per Channel ceiling
+- Persistent rooms per Channel: the plan grant's `roomSlots`, bounded by the `maxBbbRoomsPerSeller` safety ceiling (replaces the former fixed five-room ceiling; ADR-006 amendment, DEC-088)
 - Grant expiry blocks new meetings; preserves history
 
 **Capacity**
@@ -408,7 +408,7 @@ Status: `Planned → Implemented → Tested → Production`
 | Minor/guardian consent and DPDP responsibilities | 1.0 | Legal |
 | Option B platform purchase identity spike | 1.1 | Engineering |
 | Room grant term, price, tax, refund policy | 1.1 | Finance/Legal |
-| Five-room and 100+5 capacity load testing | 1.1 | Engineering/Operations |
+| BBB capacity load tests: one meeting, one Channel's meetings together, several Channels (100+5 is an untested future ceiling; ADR-006, DEC-088) | 1.1 | Engineering/Operations |
 | Recording consent, playback, retention | 1.1 | Security/Legal |
 | Room asset limits and retention | 1.2 | Security/Operations |
 | Dashboard SLOs and metrics retention | 1.2 | Engineering |

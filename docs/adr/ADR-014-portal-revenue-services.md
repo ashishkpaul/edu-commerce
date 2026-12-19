@@ -7,7 +7,7 @@
 **Scheduling note (12 Dec 2026, DEC-064):** reach, ads, hosting plans and the Elasticsearch community plugin are built after the 1.0 payments, reviews and free-room scope  
 **Reference (study only):** BuyLits (`ashishkpaul/buylits`), not a dependency  
 **Amended by:** [ADR-015](ADR-015-seller-compliance-and-operational-standards.md) §3 — local reach is by **serviceable pin codes**, not a radius. Where this ADR says radius, coordinates, geocoding or distance, ADR-015 §3 governs  
-**Proposed amendment (19 Dec 2026, DEC-088, not accepted):** §2a BBB plan tiers. Nothing in §2a authorises code until it is accepted  
+**Amended (19 Dec 2026, DEC-088, accepted as direction; implementation gated):** §2a BBB plan tiers. Acceptance does not authorise payment work (`PORTAL_SERVICE` needs the owner's separate approval), Finance or Legal sign-off, or a production release  
 **Related:** ADR-002 (zero commission), ADR-005/006 (BBB), ADR-007 (Dashboard), ADR-011 (physical goods), ADR-012 (taxonomy), ADR-013 (storefronts and checkout)
 
 ---
@@ -97,9 +97,22 @@ This is the existing `BbbRoomGrant` of ADR-006 (30-day term, paid platform Order
 - A renewal reminder notification goes out before expiry (ADR-009 pattern). It is a reminder, not an auto-charge.
 - Auto-renewal is **not** introduced. It would need Razorpay recurring mandates and an amendment of ADR-002's rejected alternative.
 
-#### 2a. BBB plan tiers *(Proposed amendment, 19 Dec 2026, DEC-088, revised the same day after review; not accepted)*
+#### 2a. BBB plan tiers *(Amendment, 19 Dec 2026, DEC-088, accepted as direction; implementation gated)*
 
-This section refines the proposal. It does **not** authorise implementation, and it does not authorise the payments change it names (the `PORTAL_SERVICE` purpose below needs the owner's separate approval).
+The direction below is accepted. The seat limits, prices and tax treatment in it are **provisional**, and it does **not** authorise the payments change it names (the `PORTAL_SERVICE` purpose needs the owner's separate approval).
+
+| Accepted architectural direction | Still gated, not authorised |
+|---|---|
+| Shared Channel seat pool and per-meeting limits | Actual safe seat limits and load-test results |
+| Channel and server reservation model | The exact multi-server lock and candidate scheme |
+| BBB-owned operational grant | Event durability check and the reconciliation implementation |
+| `ProductVariant` as the only price source | Actual plan prices, GST and cost validation |
+| One effective plan per Channel | Launch approval |
+| Immediate expiry and a retention-only window | Production readiness |
+| One moderator per meeting at launch | BBB moderator-count verification |
+| A platform-owned payment route, in principle | `PORTAL_SERVICE` implementation and its separate approval |
+
+Each implementation task names the gates it needs and closes them before coding that capability.
 
 Service A sells a **plan** instead of one room slot. Unchanged from §2: 30 days prepaid, extension rule, no auto-renewal, platform Razorpay merchant, entitlement issued when the Order reaches `PaymentSettled`.
 
@@ -128,7 +141,7 @@ Service A sells a **plan** instead of one room slot. Unchanged from §2: 30 days
 - Higher plan: becomes effective at settlement and replaces the lower grant, which is kept as history. What happens to unused days is a Finance decision; D8 (no refund of unused time, audited manual credit for a platform fault) stands until then.
 - Lower plan while a higher one is running: queued, and it becomes effective **at the moment the higher term ends**, with no gap. The retention window below applies only when nothing is bought.
 
-**Room ceiling and the sale.** `maxBbbRoomsPerSeller` stays a platform safety ceiling (runtime default 1, range 1 to 50, DEC-081; five is ADR-006's release 1.1 figure, not the setting's default). A plan is **not sold** while the ceiling is below its `roomSlots`, so nobody pays for seven rooms and receives five. Lowering the ceiling later never reduces a grant already bought; it only blocks new sales of plans above it.
+**Room ceiling and the sale.** `maxBbbRoomsPerSeller` stays a platform safety ceiling (runtime default 1, range 1 to 50, DEC-081; the fixed five-room ceiling of ADR-006 is replaced by this setting). A plan is **not sold** while the ceiling is below its `roomSlots`, so nobody pays for seven rooms and receives five. Lowering the ceiling later never reduces a grant already bought; it only blocks new sales of plans above it.
 
 **End of term.** At `endsAt` new paid meetings are refused immediately and running meetings finish. For a **three-day renewal retention window** (a setting) the seller's room configuration and slot assignments are kept, and a verified renewal restores them. No meeting access is given in that window. After it the rooms stay (nothing is deleted), the slots are released, and a later purchase lets the seller choose which rooms to activate. Rooms above a smaller plan's slot count are made inactive the same way.
 

@@ -82,7 +82,7 @@ curl -s http://127.0.0.1:3002/admin-api -H 'Content-Type: application/json' \
 ## Before you code
 
 1. Find the governing ADR (`docs/adr/README.md`), including its cross-ADR amendments.
-2. Check status. **Proposed** ADRs do not authorise coding. **Accepted (direction)** ADRs can still have open gates.
+2. Check status. **Proposed** ADRs do not authorise coding. **Accepted (direction)** ADRs can still have open gates: before coding a capability, name the gates that apply to it (the ADR's "Open gates" and DECISION-REGISTER §3) and close them for that task. Acceptance never authorises payment implementation (the owner approves it separately, item 5), the Finance, Legal or operations approvals an ADR names, or a production release.
 3. Check what is already built: status notes in `docs/implementation/AI-GUIDE.md` and `docs/governance/DECISION-REGISTER.md`. Task prompts there are historical and may be superseded.
 4. When docs and code disagree, report it. Do not silently pick one.
 5. For provisioning, auth, payments or tenancy, propose a plan and wait for approval.
