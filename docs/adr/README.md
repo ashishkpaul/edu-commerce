@@ -38,6 +38,7 @@ Where one ADR changes or extends a section of another. Read the later ADR for th
 |---|---|---|
 | ADR-014 | Zero percentage commission plus optional seller fees and services | ADR-002 decisions 3 and 8 |
 | ADR-014 | Entitlements, reminders, portal admin | ADR-006, ADR-007 |
+| ADR-014 §2a (DEC-088, accepted as direction, implementation gated) | Plan-defined `roomSlots`, bounded by the `maxBbbRoomsPerSeller` safety ceiling, replace ADR-006's fixed five-room ceiling; adds a shared Channel `seatPool` and `perMeetingSeats`; BBB owns its plan grant | ADR-006 (room grants, capacity, open gates) |
 | ADR-015 | Reach by serviceable pin codes instead of a radius | ADR-014 §4 |
 | ADR-015 | Seller tax profile as a listing-readiness requirement; service-area rows are not seller-editable | ADR-011 §6 and §9, ADR-012 |
 | ADR-016 | Zone-based delivery promise replaces seller-level delivery and dispatch values | ADR-015 §3.2 and §4.1 |
