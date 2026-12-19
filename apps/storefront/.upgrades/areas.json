@@ -1,6 +1,7 @@
 [
   "account",
   "authentication",
+  "bbb-join",
   "cart",
   "checkout",
   "collections",
@@ -9,6 +10,8 @@
   "pricing",
   "products",
   "search",
+  "seller-registration",
+  "seller-verification",
   "platform.i18n",
   "platform.next",
   "platform.vendure",
