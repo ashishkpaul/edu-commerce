@@ -24,6 +24,7 @@ declare global {
             BBB_JOIN_GRACE_SECONDS?: string;
             BBB_POLL_INTERVAL_SECONDS?: string;
             BBB_END_BUFFER_SECONDS?: string;
+            BBB_CALLBACK_BASE_URL?: string;
         }
     }
 }

@@ -82,6 +82,7 @@ All quota numbers are **runtime settings managed from the superadmin dashboard**
 ## Open gates
 
 - Free room poll interval, join grace, end buffer, tolerated overrun
+  - *Built 19 Dec 2026 (DEC-085): meetings are completed by BBB's end callback or by a one-minute reconciliation that acts only when BBB confirms the end; billed time is capped at the reservation, and a meeting BBB still reports as running 5 minutes after its scheduled end is asked to end. These numbers (90 s minimum age, 5 minutes, 50 meetings per run) are proposed values.*
 - Global free-room caps
 - One attendee admitted in the free room (1:1) — confirmed; no open gate
   - *Built 19 Dec 2026 (DEC-084): the seller creates one invite link per room (token shown once, only its hash stored); the invited person joins without an account; BBB's seat limit of 2 is the backstop.*

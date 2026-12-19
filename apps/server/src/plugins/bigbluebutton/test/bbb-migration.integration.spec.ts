@@ -85,6 +85,7 @@ describe.skipIf(!adminUrl)('BBB tables on PostgreSQL', () => {
             'bbb_server',
             'bbb_usage_adjustment',
             'bbb_usage_ledger',
+            'bbb_webhook_inbox',
         ]);
         const idx = Object.fromEntries((await db.query(`select indexname, indexdef from pg_indexes where tablename like 'bbb_%'`)).map((r: any) => [r.indexname, r.indexdef as string]));
         expect(idx['IDX_bbb_room_one_free_per_channel']).toMatch(/UNIQUE INDEX .*\("channelId"\) WHERE .*'FREE'/);
@@ -94,6 +95,7 @@ describe.skipIf(!adminUrl)('BBB tables on PostgreSQL', () => {
         expect(idx['IDX_bbb_allowance_grant_meeting']).toMatch(/UNIQUE INDEX .*\("meetingId"\)/);
         expect(idx['IDX_bbb_usage_ledger_unique']).toMatch(/UNIQUE INDEX .*\("meetingId", "grantId", kind\)/);
         expect(idx['IDX_bbb_room_invite_token']).toMatch(/UNIQUE INDEX .*\("tokenHash"\)/);
+        expect(idx['IDX_bbb_webhook_inbox_meeting']).toMatch(/UNIQUE INDEX .*\("bbbMeetingId"\)/);
         expect(idx['IDX_bbb_server_name']).toMatch(/UNIQUE INDEX .*\("?name"?\)/);
     });
 
@@ -189,7 +191,10 @@ describe.skipIf(!adminUrl)('BBB tables on PostgreSQL', () => {
     it('rolls back to nothing with down and comes back with up', async () => {
         const names = async () =>
             (await db.query(`select table_name from information_schema.tables where table_name like 'bbb_%' order by 1`)).map((r: any) => r.table_name);
-        // The invite migration is the newest, then the allowance one, which leaves the three tables of the first.
+        // The inbox migration is the newest, then the invite one, then the allowance one, which leaves the first three tables.
+        await db.undoLastMigration({ transaction: 'each' });
+        expect(await names()).toHaveLength(7);
+        expect(await names()).not.toContain('bbb_webhook_inbox');
         await db.undoLastMigration({ transaction: 'each' });
         expect(await names()).toHaveLength(6);
         expect(await names()).not.toContain('bbb_room_invite');
@@ -198,6 +203,6 @@ describe.skipIf(!adminUrl)('BBB tables on PostgreSQL', () => {
         await db.undoLastMigration({ transaction: 'each' });
         expect(await names()).toEqual([]);
         await db.runMigrations({ transaction: 'each' });
-        expect(await names()).toHaveLength(7);
+        expect(await names()).toHaveLength(8);
     });
 });

@@ -16,7 +16,8 @@ import { BbbMeetingState, BbbRoomState } from '../bbb.types';
 import { BbbApiClient, BbbApiError, BbbUnavailableError } from '../client/bbb-api.client';
 import { FREE_ROOM_MAX_PARTICIPANTS, bbbMeetingName, recordFlagFor } from '../bbb-meeting-params';
 import { BbbMeetingReservedEvent } from '../bbb-events';
-import { BBB_PLUGIN_OPTIONS, BBB_PROVISIONING_QUEUE, loggerCtx } from '../constants';
+import { buildMeetingEndedUrl, bbbCallbackToken } from '../callback/bbb-callback-token';
+import { BBB_MEETING_ENDED_PATH, BBB_PLUGIN_OPTIONS, BBB_PROVISIONING_QUEUE, loggerCtx } from '../constants';
 import { ResolvedBigBlueButtonPluginOptions } from '../bigbluebutton.options';
 import { BbbAllowanceGrant } from '../entities/bbb-allowance-grant.entity';
 import { BbbMeeting } from '../entities/bbb-meeting.entity';
@@ -130,6 +131,13 @@ export class BbbMeetingProvisionerService implements OnModuleInit {
                 duration: durationMinutes,
                 maxParticipants: FREE_ROOM_MAX_PARTICIPANTS,
                 record: recordFlagFor(room.kind),
+                meetingEndedURL: this.options.callbackBaseUrl
+                    ? buildMeetingEndedUrl(
+                          this.options.callbackBaseUrl,
+                          BBB_MEETING_ENDED_PATH,
+                          bbbCallbackToken(credentials.secret, meeting.bbbMeetingId),
+                      )
+                    : undefined,
             });
             await this.activate(ctx, meeting, created.internalMeetingID);
             return 'activated';
@@ -160,7 +168,7 @@ export class BbbMeetingProvisionerService implements OnModuleInit {
     }
 
     /**
-     * Safety net for a lost job or a crash (Task 14.5 adds the reconciliation of running meetings): queue
+     * Safety net for a lost job or a crash (running meetings are reconciled by `BbbReconciliationService`): queue
      * meetings that sat in PENDING or PROVISIONING too long, and give back the reservation of failed meetings
      * that were never settled.
      */

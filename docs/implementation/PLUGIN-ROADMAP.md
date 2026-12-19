@@ -145,7 +145,8 @@ Not part of this task and not decided: guest favorites merged on login, and pric
 | 1.2 | Operations UX, pools, attendance history, alerts |
 
 **Status (16 Dec 2026, DEC-077):** the data model, state machines, server secret encryption and the portal server API are built (AI-GUIDE Task 14.1). The free-room caps were already built in `SellerMarketplacePlugin` as the `marketplaceQuotas.*` settings, so this plugin reads them and defines none. 
-**Status (17 Dec 2026, DEC-078):** the BBB client, the free room (created after the provisioning commit by event, with a scheduled backfill), the derived allowance and ledger, and the queued meeting creation are built (AI-GUIDE Tasks 14.2 and 14.3), tested against a fake BBB server only. B2, B7 and B11 are met; B9 (reconciliation) belongs to Task 14.5. The plugin must publish `ServiceSessionAttendedEvent` (DEC-076) from its completion path in Task 14.5.
+**Status (17 Dec 2026, DEC-078):** the BBB client, the free room (created after the provisioning commit by event, with a scheduled backfill), the derived allowance and ledger, and the queued meeting creation are built (AI-GUIDE Tasks 14.2 and 14.3), tested against a fake BBB server only. B2, B7 and B11 are met; B9 (reconciliation) belongs to Task 14.5.
+**Status (19 Dec 2026, DEC-085):** B4, B8 and B9 are built (Task 14.5): one completion function, a token-checked end callback saved before it is processed, and a reconciliation job that closes a meeting only when BBB confirms the end. `ServiceSessionAttendedEvent` (DEC-076) is not published by the free room, which has no buyer or order line; the prepaid rooms of release 1.1 publish it from the completion function.
 
 Open gates: free-room polling and grace values, five-room and 100+5 capacity testing, recording consent and retention, grant term, price and refund policy (ARCHITECTURE §12). Build in release order and keep services modular. AI-GUIDE Phase 14 holds the task prompts, release 1.0 first.
 
