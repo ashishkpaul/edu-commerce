@@ -3,6 +3,7 @@ import nextTypescript from "eslint-config-next/typescript";
 const featureNames = [
   "account",
   "authentication",
+  "bbb-join",
   "cart",
   "checkout",
   "collections",
@@ -11,6 +12,8 @@ const featureNames = [
   "pricing",
   "products",
   "search",
+  "seller-registration",
+  "seller-verification",
 ];
 
 function privateFeatureImportPattern(owner) {

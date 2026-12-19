@@ -281,7 +281,7 @@ export function BbbFreeRoomsPage() {
                                         </CardTitle>
                                         <div className="flex flex-wrap items-center gap-2">
                                             <Badge variant={stateVariant(row.state)}>{row.state}</Badge>
-                                            {row.allowance.allowedSeconds < 60 && <Badge variant="warning">No time left</Badge>}
+                                            {!row.openMeeting && row.allowance.allowedSeconds < 60 && <Badge variant="warning">No time left</Badge>}
                                         </div>
                                     </div>
                                     <CardDescription>
@@ -303,9 +303,16 @@ export function BbbFreeRoomsPage() {
                                             cap={row.allowance.monthlyCapSeconds}
                                         />
                                     </div>
-                                    <p className="text-sm">
-                                        A new meeting could run for <span className="font-medium">{minutes(row.allowance.allowedSeconds)}</span>.
-                                    </p>
+                                    {row.openMeeting ? (
+                                        <p className="text-sm text-muted-foreground">
+                                            A meeting is open. Its whole allowance is set aside while it runs, and the time you do not use
+                                            is given back when it ends.
+                                        </p>
+                                    ) : (
+                                        <p className="text-sm">
+                                            A new meeting could run for <span className="font-medium">{minutes(row.allowance.allowedSeconds)}</span>.
+                                        </p>
+                                    )}
                                     {row.state === 'FAILED' && platform === false && (
                                         <div className="rounded-md bg-muted px-3 py-2 text-sm">
                                             The room could not start. Try again in a few minutes; if it keeps happening, contact the
