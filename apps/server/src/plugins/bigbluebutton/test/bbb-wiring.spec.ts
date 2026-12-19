@@ -160,4 +160,31 @@ describe('BigBlueButtonPlugin wiring', () => {
         expect(controls).not.toMatch(/useState<string[^>]*>\([^)]*url/i);
         expect(controls).not.toMatch(/localStorage|sessionStorage|console\./);
     });
+    it('completes a meeting only through the one completion function, called by the callback and the reconciliation (B4)', () => {
+        const callers = sourceFiles(PLUGIN_DIR)
+            .filter(f => !f.includes('/test/'))
+            .filter(f => /completion\.complete\(/.test(readFileSync(f, 'utf8')))
+            .map(f => f.slice(PLUGIN_DIR.length + 1))
+            .sort();
+        expect(callers).toEqual(['callback/bbb-callback.service.ts', 'completion/bbb-reconciliation.service.ts']);
+        // Nothing else moves a meeting to COMPLETED.
+        const movers = sourceFiles(PLUGIN_DIR)
+            .filter(f => !f.includes('/test/'))
+            .filter(f => /BbbMeetingState\.COMPLETED\s*,\s*\{|transitionMeeting\([^)]*COMPLETED/.test(readFileSync(f, 'utf8')))
+            .map(f => f.slice(PLUGIN_DIR.length + 1));
+        expect(movers).toEqual(['completion/bbb-meeting-completion.service.ts']);
+    });
+
+    it('serves the end callback on one public GET route whose path is the one BBB is given (B8)', () => {
+        const controller = readFileSync(join(PLUGIN_DIR, 'callback/bbb-callback.controller.ts'), 'utf8');
+        const constants = readFileSync(join(PLUGIN_DIR, 'constants.ts'), 'utf8');
+        expect(controller.match(/@(Get|Post|Put|Patch|Delete)\(/g)).toEqual(['@Get(']);
+        const path = /BBB_MEETING_ENDED_PATH = '([^']+)'/.exec(constants)?.[1];
+        const route = `${/@Controller\('([^']+)'\)/.exec(controller)?.[1]}/${/@Get\('([^']+)'\)/.exec(controller)?.[1]}`;
+        expect(path).toBe(route);
+        // The token is checked before anything is saved.
+        const service = readFileSync(join(PLUGIN_DIR, 'callback/bbb-callback.service.ts'), 'utf8');
+        expect(service.indexOf('verifyBbbCallbackToken(')).toBeGreaterThan(-1);
+        expect(service.indexOf('verifyBbbCallbackToken(')).toBeLessThan(service.indexOf('.insert()'));
+    });
 });

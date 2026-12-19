@@ -131,8 +131,8 @@ describe.skipIf(!adminUrl)('reviews migration on PostgreSQL', () => {
     it('`down` removes every review table, and `up` brings them back', async () => {
         const count = async (like: string) =>
             (await db.query(`select count(*)::int as n from information_schema.tables where table_name like '${like}'`))[0].n as number;
-        // The attendance migration is newer than the reviews one, so undo until both are gone.
-        for (let i = 0; i < 5 && ((await count('product_review%')) > 0 || (await count('review_attendance_evidence')) > 0); i++) {
+        // Later migrations (other plugins) sit on top of these, so undo until both are gone; the cap only stops a runaway loop.
+        for (let i = 0; i < 50 && ((await count('product_review%')) > 0 || (await count('review_attendance_evidence')) > 0); i++) {
             await db.undoLastMigration({ transaction: 'each' });
         }
         expect(await count('product_review%')).toBe(0);

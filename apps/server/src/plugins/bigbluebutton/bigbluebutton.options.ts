@@ -28,6 +28,12 @@ export interface BigBlueButtonPluginOptions {
     inviteBaseUrl?: string;
     /** Create attempts for one meeting before it is marked failed and its reservation released. Default 3. */
     maxCreateAttempts?: number;
+    /**
+     * Public origin of this server, such as `https://api.example.com`, where BBB can reach the end-of-meeting
+     * callback (Task 14.5). Read from `BBB_CALLBACK_BASE_URL` in `vendure-config.ts`. Optional: without it no
+     * callback URL is sent and the reconciliation job alone closes finished meetings, up to a minute later.
+     */
+    callbackBaseUrl?: string;
 }
 
 export interface ResolvedBigBlueButtonPluginOptions {
@@ -40,6 +46,7 @@ export interface ResolvedBigBlueButtonPluginOptions {
     requestTimeoutMs: number;
     maxCreateAttempts: number;
     inviteBaseUrl?: string;
+    callbackBaseUrl?: string;
 }
 
 function positiveInt(value: number | undefined, fallback: number, max: number): number {
@@ -61,5 +68,6 @@ export function resolveBigBlueButtonOptions(
         requestTimeoutMs: positiveInt(options.requestTimeoutMs, 10_000, 60_000),
         maxCreateAttempts: positiveInt(options.maxCreateAttempts, 3, 10),
         inviteBaseUrl: options.inviteBaseUrl?.trim() || undefined,
+        callbackBaseUrl: options.callbackBaseUrl?.trim().replace(/\/+$/, '') || undefined,
     };
 }

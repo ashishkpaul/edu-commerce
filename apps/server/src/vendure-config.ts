@@ -183,6 +183,7 @@ export const config: VendureConfig = {
             joinGraceSeconds: Number(process.env.BBB_JOIN_GRACE_SECONDS),
             pollIntervalSeconds: Number(process.env.BBB_POLL_INTERVAL_SECONDS),
             endBufferSeconds: Number(process.env.BBB_END_BUFFER_SECONDS),
+            callbackBaseUrl: process.env.BBB_CALLBACK_BASE_URL,
             // The invite link for the one invited person is this page plus the token (DEC-084). The storefront page
             // that calls the Shop API is a follow-up; until it exists the Dashboard still shows the token.
             inviteBaseUrl: process.env.STOREFRONT_URL ? `${process.env.STOREFRONT_URL.replace(/\/+$/, '')}/bbb/join` : undefined,

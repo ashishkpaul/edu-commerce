@@ -39,6 +39,8 @@ export interface BbbCreateParams {
     maxParticipants: number;
     record: boolean;
     logoutURL?: string;
+    /** BBB calls this with GET when the meeting ends and adds `meetingID` and `recordingmarks` to it (Task 14.5). */
+    meetingEndedURL?: string;
     meta?: Record<string, string>;
 }
 
@@ -84,6 +86,7 @@ export class BbbApiClient {
             maxParticipants: params.maxParticipants,
             record: params.record,
             logoutURL: params.logoutURL,
+            meetingEndedURL: params.meetingEndedURL,
             ...Object.fromEntries(Object.entries(params.meta ?? {}).map(([k, v]) => [`meta_${k}`, v])),
         });
         this.assertSuccess(response);

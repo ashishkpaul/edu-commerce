@@ -13,3 +13,18 @@ export class BbbMeetingReservedEvent extends VendureEvent {
         super();
     }
 }
+
+/**
+ * Published after a meeting was completed and its usage settled (Task 14.5). Carries ids only. Published once per
+ * meeting: the completion function publishes it only when it actually changed something.
+ */
+export class BbbMeetingCompletedEvent extends VendureEvent {
+    constructor(
+        public readonly ctx: RequestContext,
+        public readonly meetingId: ID,
+        public readonly channelId: ID,
+        public readonly billedSeconds: number,
+    ) {
+        super();
+    }
+}

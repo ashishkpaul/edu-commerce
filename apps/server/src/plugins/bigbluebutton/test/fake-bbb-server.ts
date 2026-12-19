@@ -12,7 +12,7 @@ export type FakeBbbMode = 'ok' | 'refuse' | 'down' | 'drop-after-create' | 'garb
 export class FakeBbbServer {
     mode: FakeBbbMode = 'ok';
     readonly calls: Array<{ call: string; params: Record<string, string> }> = [];
-    readonly meetings = new Map<string, { internalMeetingID: string; createTime: number }>();
+    readonly meetings = new Map<string, { internalMeetingID: string; createTime: number; endTime?: number }>();
     private server!: Server;
     private seq = 0;
 
@@ -30,6 +30,17 @@ export class FakeBbbServer {
         this.calls.length = 0;
         this.meetings.clear();
         this.seq = 0;
+    }
+
+    /** The meeting ended on the server but is still queryable, with the end time BBB reports (ms). */
+    markEnded(meetingID: string, endTime: number): void {
+        const meeting = this.meetings.get(meetingID);
+        if (meeting) meeting.endTime = endTime;
+    }
+
+    /** BBB cleaned the meeting up: it is no longer known. */
+    forget(meetingID: string): void {
+        this.meetings.delete(meetingID);
     }
 
     callsTo(name: string) {
@@ -101,7 +112,7 @@ export class FakeBbbServer {
             if (!meeting) return this.fail(res, 'notFound', 'A meeting with that ID does not exist');
             return this.xml(
                 res,
-                `<returncode>SUCCESS</returncode><meetingID>${params.meetingID}</meetingID><internalMeetingID>${meeting.internalMeetingID}</internalMeetingID><createTime>${meeting.createTime}</createTime><running>true</running><participantCount>2</participantCount><moderatorCount>1</moderatorCount><startTime>1700000000000</startTime><endTime>0</endTime><attendees><attendee><userID>u1</userID><fullName>Asha K</fullName><role>MODERATOR</role></attendee><attendee><userID>u2</userID><fullName>Ravi S</fullName><role>VIEWER</role></attendee></attendees>`,
+                `<returncode>SUCCESS</returncode><meetingID>${params.meetingID}</meetingID><internalMeetingID>${meeting.internalMeetingID}</internalMeetingID><createTime>${meeting.createTime}</createTime><running>${meeting.endTime ? 'false' : 'true'}</running><participantCount>2</participantCount><moderatorCount>1</moderatorCount><startTime>1700000000000</startTime><endTime>${meeting.endTime ?? 0}</endTime><attendees><attendee><userID>u1</userID><fullName>Asha K</fullName><role>MODERATOR</role></attendee><attendee><userID>u2</userID><fullName>Ravi S</fullName><role>VIEWER</role></attendee></attendees>`,
             );
         }
         if (callName === 'end') {
