@@ -17,7 +17,7 @@ Saa9vi's marketplace has two buyer interactions:
 
 No earlier ADR decided whether an unauthenticated buyer may pay at marketplace checkout. It was excluded only by a Saa9vi design rule for the payment handler: gateway-order creation requires an authenticated user who owns the Order (PLUGIN-ROADMAP §3.2, rule P2). That is **our rule, not a Razorpay limitation**; Razorpay orders do not require a customer account.
 
-What Vendure does natively (checked against v3.8.2 source; `mergeOrders` re-compared on 15 Dec 2026 and unchanged in 3.8.3):
+What Vendure does natively (checked against v3.8.2 source; `mergeOrders` re-compared on 15 Dec 2026 and unchanged in 3.8.3 and again in 3.9.0, checked 19 Dec 2026 by file comparison):
 
 - Vendure supports guest checkout: an Order can have a Customer attached with `setCustomerForOrder` and no User.
 - When a guest logs in, `SessionService` calls `OrderService.mergeOrders` and the configured `OrderMergeStrategy` (default `MergeOrdersStrategy`) adopts or merges the guest cart into the customer's cart. **Guest carts are not lost on login.**

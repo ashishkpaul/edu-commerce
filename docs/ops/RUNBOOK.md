@@ -124,9 +124,19 @@ Each provisioned seller Channel receives a unique generated token at provisionin
 
 ## Vendure upgrades
 
-Current version: **3.8.3** (upgraded 15 December 2026 from 3.8.2). All nine `@vendure/*` packages in `apps/server/package.json` move together; the lockfile must resolve a single `@vendure/core`.
+Current version: **3.9.0** (upgraded 19 December 2026 from 3.8.3; 3.8.3 came on 15 December 2026 from 3.8.2). **3.9.0 changes the database schema: after `git pull` run `npm install` at the root, then `npx vendure migrate -r` in `apps/server` before starting the server.** All nine `@vendure/*` packages in `apps/server/package.json` move together; the lockfile must resolve a single `@vendure/core`.
 
 Upgrade steps: bump the packages, `npm install`, then `npx tsc -p apps/server/tsconfig.json`, the vitest suite, and `npx vendure migrate -g <name> -o <scratch dir>` against a PostgreSQL database built from the repo migrations. An empty `up()` means the upgrade changes no schema. Re-run the ADR-022 gate (compare `order-splitter`, seller and stock strategies, state machine, calculator against the previous version) and note the date in VENDURE-ALIGNMENT.
+
+**3.9.0 (19 December 2026)**
+
+- Migration `1797674207084-vendure-3-9-0.ts`, generated with `npx vendure migrate -g vendure-3-9-0` and not edited. It adds nullable columns to `administrator` (`invitedAt`, `invitedById` with a foreign key), `order_line` (`quotedQuantity`, `quotedLinePrice`) and `order_line_reference` (`pricedExactly`, `price`, `priceWithTax`); creates an index on `job_record (queueName, state, createdAt)`; drops the `job_record.createdAt` index and the `stock_level.productVariantId` index. It matches the Vendure changelog and nothing else. A second `migrate -g` against the migrated database found no further changes. `down()` was run by the migration rollback test.
+- Job queue: production uses BullMQ (Redis), so the `job_record` index change only touches a table that exists and stays unused there.
+- `createAdministrator` without a password now sends an invitation and fails if no authentication strategy can invite. Seller provisioning always passes a password (checked before it calls Vendure), so it is not affected. We have not turned on admin invites for any flow.
+- MCP plugin: tool outputs for Product, ProductVariant, Customer, Order, OrderLine, ShippingMethod and PaymentMethod now include readable custom fields. Fields marked `internal` and fields whose `requiresPermission` the caller lacks are left out. Our Order `paymentPurpose` and `razorpaySettlementStatus` are `internal`; ProductVariant `digitalAssetReference` needs `manageSellerDigitalDownloads`. MCP stays off in production unless `ENABLE_MCP_IN_PROD=true`. Product `ownerChannelId` is hidden from the Shop API (`public: false`) but has no permission requirement, so MCP callers who can read products will now see it (it is a channel id, not a secret).
+- Refunds: no deprecations in the release; `PaymentMethodHandler` signatures are unchanged; the new refund helpers (`getRefundLineTotal`, `previewRefundLineTotal`) are `@internal`. The fix for refunding exactly priced lines does not apply, because we set no exact line prices. Our Razorpay refund code was not changed.
+- The release was about one day old when we upgraded (3.8.3 was 11 December). All nine packages had npm `latest` = 3.9.0 on 19 December.
+- Verified: type checks, 482 tests, lint, Dashboard build, and a booted server answering the Admin and Shop APIs. Not exercised: the new admin invite flow, exact-price orders, the LISTEN/NOTIFY job wake-up (not used with BullMQ).
 
 **3.8.3 security fixes**
 
