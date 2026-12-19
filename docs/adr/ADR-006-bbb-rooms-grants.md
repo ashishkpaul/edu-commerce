@@ -41,6 +41,7 @@ Sellers who need group teaching require reusable rooms and higher capacity. Saa9
 - BBB `maxParticipants=105` as backstop
 - Load testing required for production caps
 - *Qualification (19 Dec 2026, DEC-088, accepted as direction):* the 100 + 5 figure is an untested technical ceiling for later multi-moderator work, **not** a launch plan entitlement. DEC-088 sets one moderator per meeting at launch and per-plan limits (`perMeetingSeats`, ADR-014 §2a). Whether BBB counts moderators in `maxParticipants` must be tested on the installed server before the mapping is final.
+- *Ground truth from the BigBlueButton FAQ (read 19 Dec 2026):* the FAQ states no fixed per-meeting user or webcam cap and ties capacity to server hardware. Its rule of thumb is that a server meeting the minimum requirements supports about 200 simultaneous users **in total**; since BBB 2.5 it recommends against single sessions of around 200 users; and audio starts to degrade once CPU reaches 80%. Outgoing webcam bandwidth is proportional to `W × (U − 1)` (W webcams shared, U users), so with everyone on camera it grows roughly with the square of the users. It strongly recommends stress testing your own server and taking any stress-test figure with caution. *Our reading, not the FAQ's:* a 175-seat Channel could take most of one minimum-spec server's rule-of-thumb capacity, which is why the platform-wide admission check and the three load tests are gates. See [how many users](https://docs.bigbluebutton.org/support/faq/#how-many-simultaneous-users-can-bigbluebutton-support) and [bandwidth](https://docs.bigbluebutton.org/support/faq/#what-are-the-bandwidth-requirements-for-running-a-bigbluebutton-server)
 
 ### Server pools
 
@@ -132,3 +133,10 @@ The lock order is always Channel first, then server, so two Channels cannot over
 - Capacity via the three load tests of the plan amendment (one meeting; one Channel's meetings together; several Channels at once). The 100 + 5 figure is a separate, untested future technical ceiling, not a launch entitlement
 - Server placement policy, global concurrency, load balancer choice
 - Consent UX, protected playback, retention, deletion approval
+
+---
+
+## References
+
+- [BigBlueButton FAQ](https://docs.bigbluebutton.org/support/faq/), read 19 Dec 2026: the source for meetings existing only after the API `create` call (BBB is stateless about them, [scheduling](https://docs.bigbluebutton.org/support/faq/#where-do-i-schedule-a-meeting-in-bigbluebutton)), recording requested by the `record` flag at create ([record button](https://docs.bigbluebutton.org/support/faq/#where-is-the-record-button)), and the capacity guidance and stress-test advice above. The FAQ also says presenters have no recording button; that may predate current versions, so the moderator stop and start of PLUGIN-ROADMAP rule B11 is checked on our installed version before it is relied on.
+- [BigBlueButton API reference](https://docs.bigbluebutton.org/development/api/), read 19 Dec 2026: the create parameters used in the plan amendment (`maxParticipants`, `duration`, the two meeting-expiry parameters, `meetingCameraCap`, `userCameraCap`). It does not say whether `maxParticipants` counts moderators.
