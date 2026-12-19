@@ -148,7 +148,7 @@ Not part of this task and not decided: guest favorites merged on login, and pric
 **Status (17 Dec 2026, DEC-078):** the BBB client, the free room (created after the provisioning commit by event, with a scheduled backfill), the derived allowance and ledger, and the queued meeting creation are built (AI-GUIDE Tasks 14.2 and 14.3), tested against a fake BBB server only. B2, B7 and B11 are met; B9 (reconciliation) belongs to Task 14.5.
 **Status (19 Dec 2026, DEC-085):** B4, B8 and B9 are built (Task 14.5): one completion function, a token-checked end callback saved before it is processed, and a reconciliation job that closes a meeting only when BBB confirms the end. `ServiceSessionAttendedEvent` (DEC-076) is not published by the free room, which has no buyer or order line; the prepaid rooms of release 1.1 publish it from the completion function.
 
-**Proposed (19 Dec 2026, DEC-088, not accepted):** paid plans with a seat pool shared by a Channel's rooms (ADR-006 amendment, ADR-014 §2a). "Scheduled" means reminder emails, never auto-start. Do not build until accepted.
+**Proposed (19 Dec 2026, DEC-088, revised after review, not accepted):** paid plans with a seat pool shared by a Channel's rooms (ADR-006 amendment, ADR-014 §2a). Implementation stays blocked until DEC-088 is accepted, and the `PORTAL_SERVICE` payment purpose also needs the owner's separate approval. Scheduled sessions are unchanged and separate from plans; there is no auto-start.
 
 Open gates: free-room polling and grace values, five-room and 100+5 capacity testing, recording consent and retention, grant term, price and refund policy (ARCHITECTURE §12). Build in release order and keep services modular. AI-GUIDE Phase 14 holds the task prompts, release 1.0 first.
 
@@ -183,7 +183,7 @@ Provider interface, handlers, `DispatchRequest`, signed inbox, transition worker
 
 ### 3.7 `PortalServicesPlugin`
 
-Rate card, per-seller overrides, append-only ledger, invoices, entitlements for BBB capacity, reach and ads, hosting plans (ADR-014, AI-GUIDE Phase 7). Last, because it sells things plugins 2 and 4 provide, and every price is blank until Finance signs off (DEC-053).
+Rate card, per-seller overrides, append-only ledger, invoices, entitlements for BBB capacity, reach and ads, hosting plans (ADR-014, AI-GUIDE Phase 7). Last, because it sells things plugins 2 and 4 provide, and every price is blank until Finance signs off (DEC-053). `PortalServicesPlugin` owns the commercial records (purchase, payment, entitlement); each capability plugin owns its own operational grant and enforcement state, filled from versioned events and repaired by reconciliation. No plugin reads another plugin's entities or repositories.
 
 ### 3.8 Reference plugins (study only)
 

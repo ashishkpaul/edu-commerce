@@ -92,44 +92,63 @@ Because portal purchases use their own billing Channel and flow, they never ente
 
 This is the existing `BbbRoomGrant` of ADR-006 (30-day term, paid platform Order, no auto-renew). Additions:
 
-- Super Admin sets price and plan variants in the rate card (e.g. capacity tiers), not in code.
+- Super Admin sets price and plan variants in the rate card (e.g. capacity tiers), not in code. *(Proposed, §2a: for plans the `ProductVariant` is the only price and the rate card is not used for them.)*
 - Buying while a grant is active **extends** it: new term starts at `max(now, current endsAt)`.
 - A renewal reminder notification goes out before expiry (ADR-009 pattern). It is a reminder, not an auto-charge.
 - Auto-renewal is **not** introduced. It would need Razorpay recurring mandates and an amendment of ADR-002's rejected alternative.
 
-#### 2a. BBB plan tiers *(Proposed amendment, 19 Dec 2026, DEC-088; not accepted, no implementation PR until it is)*
+#### 2a. BBB plan tiers *(Proposed amendment, 19 Dec 2026, DEC-088, revised the same day after review; not accepted)*
 
-Service A sells a **plan** instead of one room slot. The purchase mechanics above do not change: separate billing flow, platform Razorpay merchant, entitlement issued by the `FulfillmentHandler` when the Order reaches `PaymentSettled`, 30-day prepaid term, extension at `max(now, endsAt)`, renewal reminder, **no auto-renewal**. ADR-002 is not amended by this (see "What stays" below).
+This section refines the proposal. It does **not** authorise implementation, and it does not authorise the payments change it names (the `PORTAL_SERVICE` purpose below needs the owner's separate approval).
 
-**A plan is data.** It is a rate-card variant (`PortalPrice` plan code) that carries three BBB attributes, edited by Super Admin and never written in code:
+Service A sells a **plan** instead of one room slot. Unchanged from §2: 30 days prepaid, extension rule, no auto-renewal, platform Razorpay merchant, entitlement issued when the Order reaches `PaymentSettled`.
+
+**Plan specification and price are different things.**
+
+| Thing | Authoritative for | Notes |
+|---|---|---|
+| `ProductVariant` in the platform billing Channel | The customer-facing price | The only editable price. `PortalPrice` is **not** used for plans (it still serves the other services). Variants stay unpriced and disabled until Finance signs off (D9) |
+| Plan specification (name to be settled in the task plan so it is not confused with the rate card; it holds no price) | `roomSlots`, `seatPool`, `perMeetingSeats`, `webcamCap`, term in days | Edited by Super Admin, keyed to the variant. Where it is stored is decided in the task plan |
+| Purchased grant | What this Channel actually bought | Immutable snapshot of the specification, the price actually paid and the tax details, plus the Order line it came from |
 
 | Attribute | Meaning |
 |---|---|
 | `roomSlots` | Persistent paid rooms the Channel may keep active |
-| `seatPool` | Attendees who can be in the Channel's paid meetings at the same moment, **all rooms together** (moderators are not counted) |
-| `perMeetingSeats` | The most attendees one meeting may have. It cannot exceed the single-meeting size that load testing proves (ADR-006) |
+| `seatPool` | Attendees in the Channel's paid meetings at the same moment, all rooms together. Moderators are not counted |
+| `perMeetingSeats` | The most attendees one meeting may have. Proposed 100 for the two largest plans, pending load testing; never larger than the single-meeting size the load test proves |
+| `webcamCap` | Most webcams at once in one meeting |
 
-- The `PortalEntitlement` stores a **snapshot** of these attributes and of the price paid. Editing the rate card never changes an entitlement that is already running; the next purchase picks up the new values.
-- The free room (ADR-005) is separate. It does not use a slot or seats from a plan, and a plan never changes the free allowance.
-- Renewal reminders (proposed 7, 3 and 1 days before the end) go out through the email event handler (ADR-009 pattern). A reminder is not a charge.
-- **When the term ends:** meetings already running finish. A short grace period (proposed 3 days, a setting) still lets the seller start paid meetings and renew. After it, new paid meetings are refused. Rooms, invite links and meeting history are kept; nothing is deleted.
-- **Upgrade:** buying a higher plan starts a term at the higher plan. What happens to unused days of the lower plan is a Finance decision; D8 (no refund of unused time, audited manual credit for a platform fault) stands until then.
-- **Downgrade or lapse:** rooms above the new slot count become inactive, not deleted, and the seller chooses which stay active.
+**Delivery contract.** `PortalServicesPlugin` issues the entitlement as in §1 and publishes a **versioned event** (ids and plain values only, ADR-019 event rules) carrying the plan attributes and the Order line id. `BigBlueButtonPlugin` consumes that event and creates **its own** plan grant, idempotent on the Order line id. The `PortalEntitlement` stays the commercial record; the BBB grant is the operational record that room and seat enforcement trust. BBB never reads another plugin's entity or repository, and it enforces its own grant invariants. Lost or late events and the reconciliation that repairs them are in ADR-006.
 
-**What stays.** ADR-002 item 7 and its rejected alternative already say "prepaid, fixed-term, non-auto-renewing". Plans keep that, so ADR-002 does not change. Only a later move to auto-debit (UPI AutoPay or card mandates, which carry RBI e-mandate rules to confirm with Razorpay) would amend ADR-002, and only if renewal data shows sellers lapsing by forgetting.
+**Payment prerequisite (named, not authorised).** The Razorpay plugin knows two purposes, `MARKETPLACE_AGGREGATE` and `SELLER_DIRECT`, and treats every non-Default Channel Order as `SELLER_DIRECT` with the seller's credentials (checked 19 Dec 2026 in `razorpay-checkout.service.ts`). A billing-Channel Order would therefore be charged to the wrong merchant. Plans need a third purpose, **`PORTAL_SERVICE`**, that routes to the platform merchant and keeps the billing Channel's Order context. It must reuse the existing Razorpay webhook inbox and its recovery process; a second inbox is not allowed. This, with the billing-Channel spike in the gates, is a prerequisite for plans and needs its own approval.
 
-**Why this should keep customers (to be tested, not assumed).** One predictable price per plan; a seller's rooms, invite links and history make leaving costly; reminders prompt renewal before a lapse; the free room gives a path from trying to paying. The risk is that manual renewal loses sellers who forget. The pilot must therefore measure: free-to-paid conversion, the 30-day renewal rate and how many renew after a reminder, peak-hour seat use against `seatPool`, and cost per seat-hour. Finance and Product set the pass marks before launch; none is set here.
+**One effective plan per Channel.** Capacities from different purchases are never added together; every purchase stays as an immutable historical grant.
 
-**Illustrative starting point for Finance (not a decision; D9 keeps every price blank).** Planning figures from the 19 Dec discussion, all tax treatment and amounts unvalidated:
+- Same plan again: extends, starting at `max(now, current endsAt)`.
+- Higher plan: becomes effective at settlement and replaces the lower grant, which is kept as history. What happens to unused days is a Finance decision; D8 (no refund of unused time, audited manual credit for a platform fault) stands until then.
+- Lower plan while a higher one is running: queued, and it becomes effective **at the moment the higher term ends**, with no gap. The retention window below applies only when nothing is bought.
 
-| Plan | Rooms | `seatPool` | Illustrative monthly price |
-|---|---:|---:|---:|
-| Tutor | 1 | 25 | ₹399 |
-| Small academy | 3 | 75 | ₹1,099 |
-| Academy | 5 | 125 | ₹1,799 to ₹1,999 |
-| Institute | 7 | 175 | ₹2,499 to ₹2,799 |
+**Room ceiling and the sale.** `maxBbbRoomsPerSeller` stays a platform safety ceiling (runtime default 1, range 1 to 50, DEC-081; five is ADR-006's release 1.1 figure, not the setting's default). A plan is **not sold** while the ceiling is below its `roomSlots`, so nobody pays for seven rooms and receives five. Lowering the ceiling later never reduces a grant already bought; it only blocks new sales of plans above it.
 
-These work out at about ₹14 to ₹16 per seat, nearly linear, so only the low end of each range gives larger plans a real discount. Whether a price includes GST (18% would leave about ₹338 of ₹399) must be settled first. A 175-seat figure is a commercial target, not something the current BBB server is known to sustain.
+**End of term.** At `endsAt` new paid meetings are refused immediately and running meetings finish. For a **three-day renewal retention window** (a setting) the seller's room configuration and slot assignments are kept, and a verified renewal restores them. No meeting access is given in that window. After it the rooms stay (nothing is deleted), the slots are released, and a later purchase lets the seller choose which rooms to activate. Rooms above a smaller plan's slot count are made inactive the same way.
+
+**Reminders** (proposed 7, 3 and 1 days before `endsAt`) go to the seller administrator's verified email through the email event handler. Attendee email is not part of plans.
+
+**What stays.** ADR-002 item 7 and its rejected alternative already say "prepaid, fixed-term, non-auto-renewing", so ADR-002 does not change. Only a later move to auto-debit (UPI AutoPay or card mandates; RBI e-mandate rules to confirm with Razorpay) would amend it.
+
+**Why this should keep customers (to be tested, not assumed).** One predictable price; rooms, invite links and history make leaving costly; reminders come before the lapse; the retention window protects a seller's setup without giving away infrastructure; the free room leads to paying. The risk is sellers who forget to renew. The pilot must measure free-to-paid conversion, the 30-day renewal rate, renewals after a reminder, peak-hour seat use against `seatPool`, and cost per seat-hour. Finance and Product set the pass marks; none is set here.
+
+**Illustrative starting point for Finance (not a decision; D9 keeps every price blank).** Lower end of each earlier range; GST treatment, cost and margin are unvalidated:
+
+| Plan | Rooms | `seatPool` | `perMeetingSeats` | Illustrative monthly price |
+|---|---:|---:|---:|---:|
+| *Free: the existing ADR-005 allowance, not a plan and not part of any seat pool* | 1 free | n/a | n/a | ₹0 |
+| Tutor | 1 | 25 | 25 | ₹399 |
+| Small academy | 3 | 75 | 75 | ₹1,099 |
+| Academy | 5 | 125 | 100 | ₹1,799 |
+| Institute | 7 | 175 | 100 | ₹2,499 |
+
+That is about ₹14 to ₹16 per seat. A 175-seat pool is a commercial target, not a promise: it does not allow a 175-person meeting, and no figure here is a tested guarantee. Whether a price includes GST (18% would leave about ₹338 of ₹399) must be settled first.
 
 ### 3. Service B: fixed per-order marketplace fee, charged to the seller
 
@@ -361,5 +380,7 @@ Sellers see their own statements, entitlements, campaigns and hosting in the sel
 | Elasticsearch community plugin API against Vendure 3.8.2; cluster hosting | Engineering / Operations | Reach phase |
 | Pin-code reference dataset licence and refresh (ADR-015) | Engineering / Legal | Reach phase |
 | Hosting: edge/certificate product | Operations | Hosting go-live |
-| *(§2a, proposed)* BBB seats per server and the largest single meeting, measured with webcams, audio and screen sharing at 25, 75, 125 and 175 | Operations / Engineering | Publishing any plan, and `perMeetingSeats` above 105 |
-| *(§2a, proposed)* Cost per seat-hour, price including or excluding GST, upgrade credit for unused days, grace length | Finance / Product | Entering plan prices |
+| *(§2a, proposed)* Three separate load tests: one meeting at 25, 75 and 100 attendees; several meetings of one Channel at 75, 125 and 175 together; several Channels at once, with webcams, audio and screen sharing | Operations / Engineering | Publishing any plan |
+| *(§2a, proposed)* Cost per seat-hour, price including or excluding GST, upgrade credit for unused days, length of the retention window | Finance / Product | Entering plan prices |
+| *(§2a, proposed)* `PORTAL_SERVICE` payment purpose on the existing Razorpay inbox, plus the billing-Channel purchase spike | Architecture / Engineering, **owner approval** | Selling any plan |
+| *(§2a, proposed)* Does BBB `maxParticipants` count moderators on our installed server (the API docs do not say)? | Engineering | The seat-to-limit mapping |
