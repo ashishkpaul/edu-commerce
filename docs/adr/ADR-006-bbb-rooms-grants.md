@@ -4,7 +4,7 @@
 **Date:** 2 December 2026  
 **Owners:** Product / Architecture / Finance / Security / Legal / Operations  
 **Releases:** 1.1+  
-**Proposed amendment (19 Dec 2026, DEC-088, not accepted):** the section "Proposed amendment: plan grants and shared seats" below. Nothing in it authorises code until it is accepted  
+**Amended (19 Dec 2026, DEC-088, accepted as direction; implementation gated):** the section "Amendment: plan grants and shared seats" below. Accepting it does not authorise payment work, a production release or any capability whose gates are open  
 **Scheduling note (12 Dec 2026, DEC-064):** built after the 1.0 payments, reviews and free-room scope; nothing here changes
 
 ---
@@ -26,7 +26,7 @@ Sellers who need group teaching require reusable rooms and higher capacity. Saa9
 - Grant issuance follows verified Saa9vi platform payment (never browser redirect alone)
 - Uses Saa9vi's Razorpay merchant, not seller credentials
 - No recurring auto-renewal or mandatory subscription
-- Five active persistent rooms per Channel ceiling (technical cap, not lifetime purchase limit)
+- Persistent rooms per Channel: the number comes from the plan grant (`roomSlots`), bounded by the configurable safety ceiling `maxBbbRoomsPerSeller` (DEC-081: runtime default 1, range 1 to 50). *This replaces the earlier fixed ceiling of five rooms (DEC-088, accepted 19 Dec 2026).* A plan is sold only while the ceiling supports its `roomSlots`, and a later ceiling change never reduces a purchase already made
 
 ### Room/session/meeting
 
@@ -40,7 +40,7 @@ Sellers who need group teaching require reusable rooms and higher capacity. Saa9
 - Proposed: ≤100 attendees + ≤5 moderators
 - BBB `maxParticipants=105` as backstop
 - Load testing required for production caps
-- *Qualification (19 Dec 2026, DEC-088, proposed):* the 100 + 5 figure is an untested technical ceiling for later multi-moderator work, **not** a launch plan entitlement. DEC-088 proposes one moderator per meeting and per-plan limits (`perMeetingSeats`, ADR-014 §2a). Whether BBB counts moderators in `maxParticipants` must be tested on the installed server before the mapping is final.
+- *Qualification (19 Dec 2026, DEC-088, accepted as direction):* the 100 + 5 figure is an untested technical ceiling for later multi-moderator work, **not** a launch plan entitlement. DEC-088 sets one moderator per meeting at launch and per-plan limits (`perMeetingSeats`, ADR-014 §2a). Whether BBB counts moderators in `maxParticipants` must be tested on the installed server before the mapping is final.
 
 ### Server pools
 
@@ -60,13 +60,27 @@ Sellers who need group teaching require reusable rooms and higher capacity. Saa9
 
 ---
 
-## Proposed amendment: plan grants and shared seats (19 Dec 2026, DEC-088, revised the same day after review; not accepted)
+## Amendment: plan grants and shared seats (19 Dec 2026, DEC-088, accepted as direction; implementation gated)
 
-This is the BBB side of ADR-014 §2a, which defines the plan, the price source and the purchase. The accepted text above stays in force until this is accepted. Nothing here authorises implementation.
+This is the BBB side of ADR-014 §2a, which defines the plan, the price source and the purchase. Where this section and the text above differ, this section governs (the fixed five-room ceiling is replaced). **Acceptance covers the direction below, not any capability whose gates are open.**
+
+| Accepted architectural direction | Still gated, not authorised |
+|---|---|
+| Shared Channel seat pool and per-meeting limits | Actual safe seat limits (three load tests) |
+| Channel capacity row, then server capacity row, rechecked, fixed lock order | The exact lock and candidate scheme when several servers are tried; paid server allocation and global admission control |
+| BBB-owned operational grant, created from a published event | Verifying the event-bus crash assumption; building and testing the reconciliation |
+| Seats released only once BBB is known to hold no live meeting | The recovery step for a FAILED paid meeting with unknown remote state |
+| One effective plan per Channel | Launch approval |
+| Immediate expiry and a retention-only window | Production readiness |
+| One moderator per meeting at launch | Testing whether BBB counts moderators in `maxParticipants` |
+| A platform-owned payment route, in principle | `PORTAL_SERVICE` implementation and the billing-Channel spike, each needing the owner's separate approval |
+| Plan prices come from the `ProductVariant` only | Actual prices, GST and cost per seat-hour (Finance) |
+
+Each implementation task names the gates it needs and closes them before coding that capability. Accepting this does not authorise a production release.
 
 **Grant ownership.** The purchase, its payment and the `PortalEntitlement` are the **commercial record** and belong to `PortalServicesPlugin` (the authority for "was it paid and issued"). The **plan grant** is BBB's own **operational record** and the authority for room and seat enforcement. `BigBlueButtonPlugin` owns it and the room claims on it, creates it from the published plan event of ADR-014 §2a (stable ids, versioned payload), idempotent on the Order line id, and never reads another plugin's entity. A repeated event creates nothing new. A delayed or lost event is repaired by a **reconciliation**: BBB periodically asks a published contract port for settled plan purchases it has not recorded yet (the pattern of `SELLER_READINESS_PORT`) and creates the missing grants. Vendure's event bus is in-process, so the event alone is not relied on (to be re-verified when built). An event that cannot be consumed raises an alert; the seller's payment is never lost. The grant is an immutable snapshot (`roomSlots`, `seatPool`, `perMeetingSeats`, `webcamCap`, `startsAt`, `endsAt`, price paid, tax details). Complimentary, promotional and migrated grants use the same record. Each persistent room claims one slot. There is one effective grant per Channel; overlapping purchases extend, replace or queue as ADR-014 §2a says, and capacities are never summed.
 
-**Rooms.** A Channel keeps `roomSlots` rooms active. `maxBbbRoomsPerSeller` is the safety ceiling and gates the sale; it never trims a grant already bought (DEC-081: default 1, five is this ADR's 1.1 figure). The free room is separate and uses no slot and no seats.
+**Rooms.** A Channel keeps `roomSlots` rooms active. `maxBbbRoomsPerSeller` is the safety ceiling and gates the sale; it never trims a grant already bought (DEC-081: runtime default 1; the former fixed five-room ceiling is replaced). The free room is separate and uses no slot and no seats.
 
 **Seat reservation, in this order, in one short transaction** (committed before asynchronous BBB provisioning; the queued job carries identifiers only, ADR-019):
 
@@ -115,6 +129,6 @@ The lock order is always Channel first, then server, so two Channels cannot over
 ## Open gates
 
 - Room grant term, INR price, GST/SAC, refund policy
-- Five-room and 100+5 capacity via load tests
+- Capacity via the three load tests of the plan amendment (one meeting; one Channel's meetings together; several Channels at once). The 100 + 5 figure is a separate, untested future technical ceiling, not a launch entitlement
 - Server placement policy, global concurrency, load balancer choice
 - Consent UX, protected playback, retention, deletion approval
