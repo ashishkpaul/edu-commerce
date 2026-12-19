@@ -118,7 +118,7 @@ Service A sells a **plan** instead of one room slot. Unchanged from §2: 30 days
 | `perMeetingSeats` | The most attendees one meeting may have. Proposed 100 for the two largest plans, pending load testing; never larger than the single-meeting size the load test proves |
 | `webcamCap` | Most webcams at once in one meeting |
 
-**Delivery contract.** `PortalServicesPlugin` issues the entitlement as in §1 and publishes a **versioned event** (ids and plain values only, ADR-019 event rules) carrying the plan attributes and the Order line id. `BigBlueButtonPlugin` consumes that event and creates **its own** plan grant, idempotent on the Order line id. BBB never reads another plugin's entity or repository, and it enforces its own grant invariants (ADR-006).
+**Delivery contract.** `PortalServicesPlugin` issues the entitlement as in §1 and publishes a **versioned event** (ids and plain values only, ADR-019 event rules) carrying the plan attributes and the Order line id. `BigBlueButtonPlugin` consumes that event and creates **its own** plan grant, idempotent on the Order line id. The `PortalEntitlement` stays the commercial record; the BBB grant is the operational record that room and seat enforcement trust. BBB never reads another plugin's entity or repository, and it enforces its own grant invariants. Lost or late events and the reconciliation that repairs them are in ADR-006.
 
 **Payment prerequisite (named, not authorised).** The Razorpay plugin knows two purposes, `MARKETPLACE_AGGREGATE` and `SELLER_DIRECT`, and treats every non-Default Channel Order as `SELLER_DIRECT` with the seller's credentials (checked 19 Dec 2026 in `razorpay-checkout.service.ts`). A billing-Channel Order would therefore be charged to the wrong merchant. Plans need a third purpose, **`PORTAL_SERVICE`**, that routes to the platform merchant and keeps the billing Channel's Order context. It must reuse the existing Razorpay webhook inbox and its recovery process; a second inbox is not allowed. This, with the billing-Channel spike in the gates, is a prerequisite for plans and needs its own approval.
 
@@ -126,7 +126,7 @@ Service A sells a **plan** instead of one room slot. Unchanged from §2: 30 days
 
 - Same plan again: extends, starting at `max(now, current endsAt)`.
 - Higher plan: becomes effective at settlement and replaces the lower grant, which is kept as history. What happens to unused days is a Finance decision; D8 (no refund of unused time, audited manual credit for a platform fault) stands until then.
-- Lower plan while a higher one is running: queued, effective when the current term ends.
+- Lower plan while a higher one is running: queued, and it becomes effective **at the moment the higher term ends**, with no gap. The retention window below applies only when nothing is bought.
 
 **Room ceiling and the sale.** `maxBbbRoomsPerSeller` stays a platform safety ceiling (runtime default 1, range 1 to 50, DEC-081; five is ADR-006's release 1.1 figure, not the setting's default). A plan is **not sold** while the ceiling is below its `roomSlots`, so nobody pays for seven rooms and receives five. Lowering the ceiling later never reduces a grant already bought; it only blocks new sales of plans above it.
 
@@ -142,7 +142,7 @@ Service A sells a **plan** instead of one room slot. Unchanged from §2: 30 days
 
 | Plan | Rooms | `seatPool` | `perMeetingSeats` | Illustrative monthly price |
 |---|---:|---:|---:|---:|
-| Free (separate, ADR-005) | 1 free | 1 attendee + 1 moderator | 1 | ₹0 |
+| *Free: the existing ADR-005 allowance, not a plan and not part of any seat pool* | 1 free | n/a | n/a | ₹0 |
 | Tutor | 1 | 25 | 25 | ₹399 |
 | Small academy | 3 | 75 | 75 | ₹1,099 |
 | Academy | 5 | 125 | 100 | ₹1,799 |

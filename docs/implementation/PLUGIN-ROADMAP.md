@@ -183,7 +183,7 @@ Provider interface, handlers, `DispatchRequest`, signed inbox, transition worker
 
 ### 3.7 `PortalServicesPlugin`
 
-Rate card, per-seller overrides, append-only ledger, invoices, entitlements for BBB capacity, reach and ads, hosting plans (ADR-014, AI-GUIDE Phase 7). Last, because it sells things plugins 2 and 4 provide, and every price is blank until Finance signs off (DEC-053).
+Rate card, per-seller overrides, append-only ledger, invoices, entitlements for BBB capacity, reach and ads, hosting plans (ADR-014, AI-GUIDE Phase 7). Last, because it sells things plugins 2 and 4 provide, and every price is blank until Finance signs off (DEC-053). `PortalServicesPlugin` owns the commercial records (purchase, payment, entitlement); each capability plugin owns its own operational grant and enforcement state, filled from versioned events and repaired by reconciliation. No plugin reads another plugin's entities or repositories.
 
 ### 3.8 Reference plugins (study only)
 

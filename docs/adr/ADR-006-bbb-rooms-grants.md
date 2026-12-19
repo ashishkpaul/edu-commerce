@@ -40,6 +40,7 @@ Sellers who need group teaching require reusable rooms and higher capacity. Saa9
 - Proposed: ≤100 attendees + ≤5 moderators
 - BBB `maxParticipants=105` as backstop
 - Load testing required for production caps
+- *Qualification (19 Dec 2026, DEC-088, proposed):* the 100 + 5 figure is an untested technical ceiling for later multi-moderator work, **not** a launch plan entitlement. DEC-088 proposes one moderator per meeting and per-plan limits (`perMeetingSeats`, ADR-014 §2a). Whether BBB counts moderators in `maxParticipants` must be tested on the installed server before the mapping is final.
 
 ### Server pools
 
@@ -63,20 +64,22 @@ Sellers who need group teaching require reusable rooms and higher capacity. Saa9
 
 This is the BBB side of ADR-014 §2a, which defines the plan, the price source and the purchase. The accepted text above stays in force until this is accepted. Nothing here authorises implementation.
 
-**Grant ownership.** `BigBlueButtonPlugin` owns its **plan grant** and the room claims on it. It creates the grant from the published plan event of ADR-014 §2a, idempotent on the Order line id, and never reads another plugin's entity. The grant is an immutable snapshot (`roomSlots`, `seatPool`, `perMeetingSeats`, `webcamCap`, `startsAt`, `endsAt`, price paid, tax details). Complimentary, promotional and migrated grants use the same record. Each persistent room claims one slot. There is one effective grant per Channel; overlapping purchases extend, replace or queue as ADR-014 §2a says, and capacities are never summed.
+**Grant ownership.** The purchase, its payment and the `PortalEntitlement` are the **commercial record** and belong to `PortalServicesPlugin` (the authority for "was it paid and issued"). The **plan grant** is BBB's own **operational record** and the authority for room and seat enforcement. `BigBlueButtonPlugin` owns it and the room claims on it, creates it from the published plan event of ADR-014 §2a (stable ids, versioned payload), idempotent on the Order line id, and never reads another plugin's entity. A repeated event creates nothing new. A delayed or lost event is repaired by a **reconciliation**: BBB periodically asks a published contract port for settled plan purchases it has not recorded yet (the pattern of `SELLER_READINESS_PORT`) and creates the missing grants. Vendure's event bus is in-process, so the event alone is not relied on (to be re-verified when built). An event that cannot be consumed raises an alert; the seller's payment is never lost. The grant is an immutable snapshot (`roomSlots`, `seatPool`, `perMeetingSeats`, `webcamCap`, `startsAt`, `endsAt`, price paid, tax details). Complimentary, promotional and migrated grants use the same record. Each persistent room claims one slot. There is one effective grant per Channel; overlapping purchases extend, replace or queue as ADR-014 §2a says, and capacities are never summed.
 
 **Rooms.** A Channel keeps `roomSlots` rooms active. `maxBbbRoomsPerSeller` is the safety ceiling and gates the sale; it never trims a grant already bought (DEC-081: default 1, five is this ADR's 1.1 figure). The free room is separate and uses no slot and no seats.
 
 **Seat reservation, in this order, in one short transaction** (committed before asynchronous BBB provisioning; the queued job carries identifiers only, ADR-019):
 
 1. Lock the Channel's capacity row (`BbbChannelCapacity`, one row per Channel). Do not use the existing per-room lock; two rooms would take two locks and both read the same free seats.
-2. Choose the server (B10 ranking), then lock that server's capacity row (`BbbServerCapacity`, one row per server; its seat capacity comes from load testing and is a setting). If candidates are tried in turn they are locked in ascending id order. The exact scheme is fixed in the task plan.
-3. **Recheck both** inside the transaction: reserved seats = `min(perMeetingSeats, the Channel's free seats)`, and the server must have room for them plus moderators.
-4. Save the reservation on the meeting (reserved seats and server), then commit.
+2. Choose the server (B10 ranking), then lock that server's capacity row (`BbbServerCapacity`, one row per server). Its capacity is counted in **BBB participants, moderators included**, comes from load testing and is a setting. Paid-room placement is **future work** (release 1.0 has one server, DEC-077; pools are 1.1) and must be built and tested before any plan launches. If candidates are tried in turn they are locked in ascending id order. The exact scheme is fixed in the task plan.
+3. **Recheck both** inside the transaction. The request names the **attendee seats wanted** (the start form pre-fills the plan's `perMeetingSeats`). It must be no more than `perMeetingSeats` and no more than the Channel's free seats, and the server must have room for it plus the moderator. If any check fails, **refuse with a clear capacity message; never start a smaller meeting silently.**
+4. Save the reservation on the meeting (the requested seats and the server), then commit.
 
-The lock order is always Channel first, then server, so two Channels cannot overbook a server and two requests cannot deadlock. The one completion function (B4) releases both reservations, and so does a failed provisioning. If either check fails, refuse with a clear message (fail closed).
+The lock order is always Channel first, then server, so two Channels cannot overbook a server and two requests cannot deadlock. If either check fails, refuse with a clear message (fail closed).
 
-**BBB limit.** `maxParticipants` = reserved attendee seats + the number of moderators. At launch that is **one moderator per meeting**: only the seller owner gets a moderator join (no staff Role exists), and BBB has no parameter that caps moderators, so the rule is enforced by who we issue moderator joins to. The earlier "100 attendees + 5 moderators = 105" stays the largest tested ceiling for later multi-moderator work and is not offered to sellers. Whether BBB counts moderators in `maxParticipants` is unconfirmed (the API docs are silent), so until it is tested on our server assume it does. BBB then enforces the limit itself; seats do not move between meetings while they run, and live join and leave tracking is not proposed.
+**Releasing seats.** The one completion function (B4) releases both reservations. A meeting that **failed to provision** releases them only once it is established that no live BBB meeting exists: BBB answered that the meeting is not found, or reconciliation confirmed the end. An ambiguous create timeout asks the original server before any retry (this ADR's server-pool rule), and a retryable job failure releases nothing. This differs from the free room: today `BbbMeetingProvisionerService` releases the free allowance when BBB is unreachable on the last attempt, which costs only free minutes. For paid seats that would let a Channel overbook while a meeting may exist remotely, and the current reconciliation looks only at ACTIVE meetings, so a FAILED meeting with unknown remote state needs a new recovery step.
+
+**BBB limit.** `maxParticipants` = reserved attendee seats + the number of moderators. At launch that is **one moderator per meeting**: only the seller owner gets a moderator join (no staff Role exists), and BBB has no parameter that caps moderators, so the rule is enforced by who we issue moderator joins to. The earlier "100 attendees + 5 moderators = 105" is an untested ceiling for later multi-moderator work and is not offered to sellers. Whether BBB counts moderators in `maxParticipants` is unconfirmed (the API docs are silent), so until it is tested on our server assume it does. BBB then enforces the limit itself; seats do not move between meetings while they run, and live join and leave tracking is not proposed.
 
 **Fair-use limits for paid meetings.** `duration`, `meetingExpireIfNoUserJoinedInMinutes`, `meetingExpireWhenLastUserLeftInMinutes`, `meetingCameraCap` and `userCameraCap` exist in the official BBB create API (checked 19 Dec 2026; confirm against the installed version when built). Moderator "Lock viewers" settings are a convenience, not a limit, because a moderator can undo them.
 
@@ -86,7 +89,7 @@ The lock order is always Channel first, then server, so two Channels cannot over
 
 **Recording** stays off for plans at launch; it remains the consent-gated option described above.
 
-**New open gates:** the three load tests and the moderator-count check of ADR-014 §2a; the `PORTAL_SERVICE` payment route (owner approval); the exact lock scheme for trying several servers.
+**New open gates:** the three load tests and the moderator-count check of ADR-014 §2a; the `PORTAL_SERVICE` payment route (owner approval); the exact lock scheme for trying several servers; the recovery step for a FAILED paid meeting whose remote state is unknown; the contract port and reconciliation for plan purchases whose event was lost.
 
 ---
 
