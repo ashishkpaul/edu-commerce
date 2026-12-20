@@ -77,7 +77,7 @@ The runbook gains a section covering: Redis memory against its limit (with `noev
 
 ### 5. Configuration and environment
 
-`validateRequiredProdEnv()` additionally requires `REDIS_HOST` (and `REDIS_PASSWORD` unless the network is private by policy) and the S3 variables in section 2. Values are passed into the plugins through `init()` options, read in `vendure-config.ts` only, as the project rules require.
+The production environment check (`assertProdEnv()` in `infrastructure/production-env.ts`, DEC-093) additionally requires `REDIS_HOST` (and `REDIS_PASSWORD` unless the network is private by policy). It does **not** yet require the S3 variables in section 2, because the S3 storage strategy is not built; add them to the check in the same change that builds it (a mandatory launch gate, 20 Dec 2026). Values are passed into the plugins through `init()` options, read in `vendure-config.ts` only, as the project rules require.
 
 ---
 

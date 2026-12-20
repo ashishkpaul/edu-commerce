@@ -32,7 +32,7 @@ const FORBIDDEN_PREFIXES = new Set(['bull']);
 const PREFIX_PATTERN = /^[A-Za-z0-9][A-Za-z0-9:_-]{1,62}$/;
 
 /**
- * Names of required Redis variables that are missing or invalid, for `validateRequiredProdEnv()`.
+ * Names of required Redis variables that are missing or invalid, for `assertProdEnv()` (production-env.ts).
  * Returns an empty list in dev, where Redis is optional.
  */
 export function getMissingRedisEnv(env: EnvVars, isDev: boolean): string[] {

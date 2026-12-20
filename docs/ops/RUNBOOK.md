@@ -30,8 +30,8 @@
 curl -sf http://127.0.0.1:3000/health
 curl -sf http://127.0.0.1:3002/health
 
-# Shop API + default channel token (local SQLite dev token: dz9zzxfkxn2ejnim09do):
-curl -s -H "vendure-token: dz9zzxfkxn2ejnim09do" \
+# Shop API + default channel token (use your own database's token, shown on the Dashboard Channels page):
+curl -s -H "vendure-token: <default-channel-token>" \
   -H 'Content-Type: application/json' \
   -d '{"query":"{ activeChannel { id code token } }"}' \
   http://127.0.0.1:3000/shop-api
@@ -39,38 +39,38 @@ curl -s -H "vendure-token: dz9zzxfkxn2ejnim09do" \
 
 ## Database modes
 
-- **Local preview / SQLite:** Used automatically when `DB_TYPE=better-sqlite3` or `!DB_HOST` (`apps/server/vendure.sqlite` with `enableWAL: true` and `synchronize: true`).
-- **PostgreSQL (staging / production):** Set `DB_TYPE=postgres`, `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_SCHEMA`, `DB_USERNAME`, `DB_PASSWORD`. Uses `synchronize: false` with migrations under `apps/server/src/migrations/` (run `npx vendure migrate -r`, including `1796500000000-seller-application-hardening.ts`).
+- **PostgreSQL only (local, staging, production):** set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_SCHEMA` (optional), `DB_USERNAME`, `DB_PASSWORD`. There is no SQLite mode.
+- Schema changes go through migrations only (`synchronize: false`): run `npx vendure migrate -r` from `apps/server` after every pull. Never set `synchronize: true`.
 
 ## Environment variables
 
 **Rules:**
 - Platform secrets are resolved from server `process.env` only (`vendure-config.ts` / `email.config.ts`) — never persisted in DB handler args or exposed to browser code.
-- In production (`APP_ENV` !== `'dev'`), `validateRequiredProdEnv()` fails fast at startup if required keys are missing or still set to placeholders (`my-shop.com`), and `createEmailPluginConfig()` requires `EMAIL_TRANSPORT=smtp` or `ses` (never silently falling back to `/mailbox` file transport).
+- In production (`APP_ENV` !== `'dev'`), `assertProdEnv()` (`apps/server/src/infrastructure/production-env.ts`) fails fast at startup and names **every** missing or invalid variable in one error (names only, never values): the secrets, the five `DB_*` connection variables (`DB_PORT` must be a whole number from 1 to 65535), `DASHBOARD_URL`, `STOREFRONT_URL` and `ASSET_URL_PREFIX` (each must be an http or https URL, and the asset prefix must not use `my-shop.com`), `EMAIL_FROM_ADDRESS`, `SELLER_NOTIFICATION_RECIPIENTS` (at least one email address), `OTP_HMAC_SECRET` (must differ from `COOKIE_SECRET`) and the Redis variables. `createEmailPluginConfig()` separately requires `EMAIL_TRANSPORT=smtp` or `ses` (never silently falling back to `/mailbox` file transport).
 
 ### Server (`apps/server/.env`)
 
 | Variable | Purpose | Status |
 |---|---|---|
 | `APP_ENV` | Set `dev` for local dev; any non-`dev` value enables strict production validation, `HardenPlugin` prod mode, `csrfPrevention`, `secure` cookies, and disables `GraphiqlPlugin` & `dummyPaymentHandler` | required |
-| `VENDURE_SERVER_PORT` | Vendure HTTP port (combined root `npm run dev` uses `3002`) | optional (default `3000`) |
-| `TRUST_PROXY_HOPS` | Express `trust proxy` hop count for accurate client IPs behind Cloudflare/Next.js proxy | optional (default `1`) |
-| `DB_TYPE` / `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_SCHEMA` / `DB_USERNAME` / `DB_PASSWORD` | PostgreSQL connection (omitting `DB_HOST` or setting `DB_TYPE=better-sqlite3` selects local SQLite) | required in prod |
+| `VENDURE_SERVER_PORT` / `PORT` | Vendure HTTP port. The server default is `3000`, but the storefront rewrites to `VENDURE_INTERNAL_PORT` (default `3002`); the two defaults match only in the root `npm run dev` script. **In production set both explicitly to the same port** | set explicitly in prod |
+| `TRUST_PROXY_HOPS` | Express `trust proxy` hop count, so per-client limits see the real client IP. Unset **or blank** means `1`; `0` means no proxy; anything but a whole number from 0 to 10 stops startup. Count every proxy between the browser and Vendure (for example Cloudflare, then Next.js rewrites, may be `2`) and check it once against a logged client IP | optional (default `1`) |
+| `DB_HOST` / `DB_PORT` / `DB_NAME` / `DB_SCHEMA` / `DB_USERNAME` / `DB_PASSWORD` | PostgreSQL connection. Only PostgreSQL is supported; there is no SQLite mode and no `DB_TYPE`. `DB_SCHEMA` is optional (PostgreSQL's default schema when blank) | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` required in prod |
 | `COOKIE_SECRET` | Session cookie signing key & HMAC fallback | required in prod |
-| `OTP_HMAC_SECRET` | Dedicated HMAC-SHA256 secret for OTP & `publicToken` hashing (falls back to `COOKIE_SECRET` if unset) | recommended in prod |
+| `OTP_HMAC_SECRET` | Dedicated HMAC-SHA256 secret for OTP & `publicToken` hashing. Required in production and must differ from `COOKIE_SECRET` (the fallback to `COOKIE_SECRET` exists for development only, so rotating the cookie secret never invalidates OTP hashes) | required in prod |
 | `EMAIL_TOKEN_ENCRYPTION_KEY` | 64-hex AES-256-GCM key for encrypting tokens & OTPs in queued email job payloads | required in prod |
 | `SUPERADMIN_USERNAME` / `SUPERADMIN_PASSWORD` | Break-glass superadmin credentials (never keep `superadmin` in prod) | required in prod |
 | `CORS_ORIGINS` | Comma-separated origin allow-list (ignored in `APP_ENV=dev`, enforced in prod) | required in prod |
 | `ASSET_URL_PREFIX` | Public CDN/asset origin prefix (must not contain `my-shop.com`) | required in prod |
 | `SESSION_DURATION` | Vendure session lifetime | optional (default `7d`) |
-| `DASHBOARD_PUBLIC_HOST` / `DASHBOARD_URL` | Public dashboard host & link base URL | required in prod |
+| `DASHBOARD_PUBLIC_HOST` / `DASHBOARD_URL` | Public dashboard host & link base URL. `DASHBOARD_URL` is required in production because its default is `localhost`, which would put broken links in seller emails | required in prod |
 | `STOREFRONT_URL` | Base storefront URL used in emails & redirects | required |
 | `RECAPTCHA_SECRET_KEY` | Google reCAPTCHA v3 secret for server-side `siteverify` (skipped only when `APP_ENV=dev` and unset) | required in prod |
 | `RECAPTCHA_MIN_SCORE` | Minimum reCAPTCHA v3 score threshold (`0.5` default) | optional |
 | `RECAPTCHA_ALLOWED_HOSTNAMES` | Comma-separated expected reCAPTCHA verification hostnames | optional |
 | `EMAIL_TRANSPORT` | `file` (dev only), `smtp` (`SMTP_HOST/PORT/SECURE/USER/PASS`), or `ses` (`AWS_ACCESS_KEY_ID/SECRET/REGION/SES_SENDING_RATE`) | required in prod (`smtp` or `ses`) |
-| `EMAIL_FROM_ADDRESS` | Sender address for outbound emails | required |
-| `SELLER_NOTIFICATION_RECIPIENTS` | Ops mailing list for `SellerProvisionedEvent` notifications (ADR-009) | required before launch |
+| `EMAIL_FROM_ADDRESS` | Sender address for outbound emails, for example `"Saa9vi" <noreply@saa9vi.com>`. Required in production so a default is never sent by accident | required in prod |
+| `SELLER_NOTIFICATION_RECIPIENTS` | Comma-separated ops email addresses for `SellerProvisionedEvent` notifications (ADR-009). Seller applications are always on, so at least one address is required; without it the notice is skipped with only a log warning | required in prod |
 | `REVIEWS_REPORT_HIDE_THRESHOLD` | Number of distinct buyer reports that hides an approved review until a moderator decides (default `1`; ADR-004, DEC-074) | optional |
 | `REVIEWS_CUSTOMER_DELETION_POLICY` | `ANONYMISE` (default: keep text and rating, drop name and link) or `DELETE` when a Customer is deleted; retention is a Legal decision (DEC-074) | optional |
 | `REVIEWS_FULFILLMENT_BACKED_CLASSIFICATIONS` | Comma list of Product classifications reviewable after delivery (default `PHYSICAL_GOODS`; `DIGITAL_DOWNLOAD` stays off until its completion rule is decided, see ADR-004). Prepaid services are attendance-based and not listed here | optional |
@@ -82,12 +82,12 @@ curl -s -H "vendure-token: dz9zzxfkxn2ejnim09do" \
 | `BBB_CALLBACK_BASE_URL` | Public origin of this API server, such as `https://api.saa9vi.com`, where BigBlueButton can send its end-of-meeting call (`GET /webhooks/bbb/meeting-ended`, Task 14.5, DEC-085). Optional: without it no callback is requested and the one-minute reconciliation job closes finished meetings instead | optional |
 | `BBB_END_BUFFER_SECONDS` | Seconds added so BBB's own timer never ends a meeting before ours (default `120`; DEC-078, proposed value) | optional |
 | `SELLER_REVIEW_RECIPIENTS` | Removed with `SellerReviewRequiredHandler` (ADR-009); the server no longer reads it, so it can be deleted from deployments. Use `SELLER_NOTIFICATION_RECIPIENTS` | removed |
-| `MCP_TOKEN_SECRET` / `MCP_ISSUER` / `ENABLE_MCP_IN_PROD` | MCP plugin OAuth secret/issuer (`McpPlugin` disabled in prod unless `ENABLE_MCP_IN_PROD=true`) | required in prod only if MCP enabled |
+| `MCP_TOKEN_SECRET` / `MCP_ISSUER` / `ENABLE_MCP_IN_PROD` | MCP plugin OAuth secret/issuer (`McpPlugin` disabled in prod unless `ENABLE_MCP_IN_PROD=true`). `MCP_TOKEN_SECRET` is **always required** (the server refuses to start without it, even when MCP is off); `MCP_ISSUER` defaults to `localhost` and must be set when MCP is enabled | `MCP_TOKEN_SECRET` required in prod |
 | `SMS_PROVIDER` / `TWILIO_*` | Phone OTP SMS transport | deferred (ADR-008) |
 | `GOOGLE_OAUTH_CLIENT_ID` | Google Identity Services client ID for Admin social login (ADR-010) | planned (after Phase 2) |
 | `RAZORPAY_*` | Platform Razorpay keys & webhook secrets | planned (1.1) |
-| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_TLS` / `REDIS_PREFIX` | BullMQ job queue connection (ADR-019); Redis must use `maxmemory-policy noeviction` and AOF | planned: required in prod |
-| `S3_BUCKET` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` / `S3_REGION` / `S3_ENDPOINT` / `S3_FORCE_PATH_STYLE` | S3-compatible asset storage (ADR-019); `S3_ENDPOINT` and `S3_FORCE_PATH_STYLE` only for non-AWS providers | planned: required in prod |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` / `REDIS_DB` / `REDIS_TLS` / `REDIS_QUEUE_PREFIX` / `REDIS_ALLOW_NO_PASSWORD` | BullMQ job queue connection (ADR-019, DEC-068). Production requires `REDIS_HOST`, `REDIS_QUEUE_PREFIX` (2 to 63 characters, never `bull`) and `REDIS_PASSWORD` unless `REDIS_ALLOW_NO_PASSWORD=true` for a private network. Redis must use `maxmemory-policy noeviction` and AOF | required in prod (enforced at startup) |
+| `S3_BUCKET` / `S3_ACCESS_KEY_ID` / `S3_SECRET_ACCESS_KEY` / `S3_REGION` / `S3_ENDPOINT` / `S3_FORCE_PATH_STYLE` | S3-compatible asset storage (ADR-019); `S3_ENDPOINT` and `S3_FORCE_PATH_STYLE` only for non-AWS providers. **Not built yet:** the server uses `AssetServerPlugin` with local disk (`apps/server/static/assets`), which is lost on redeploy and not shared between instances. Persistent storage is a mandatory pre-launch gate (see the checklist) | planned: **mandatory before launch** |
 
 ### Storefront (`apps/storefront/.env.local`)
 
@@ -96,7 +96,7 @@ curl -s -H "vendure-token: dz9zzxfkxn2ejnim09do" \
 | `NEXT_PUBLIC_SITE_NAME` / `NEXT_PUBLIC_SITE_URL` | Public storefront brand name and URL |
 | `NEXT_PUBLIC_VENDURE_SHOP_API_URL` / `VENDURE_SHOP_API_URL` | Shop API URL (e.g. `http://localhost:3000/shop-api` via rewrite, or `https://core.saa9vi.com/shop-api`) |
 | `VENDURE_INTERNAL_PORT` | Internal Vendure port used by Next.js `rewrites()` (default `3002`) |
-| `VENDURE_CHANNEL_TOKEN` | Default marketplace channel token (local SQLite dev: `dz9zzxfkxn2ejnim09do`; prod: generated channel token). *(Proposed, ADR-013)* honoured only when `STOREFRONT_MODE=marketplace`; **must not be set** on the seller deployment |
+| `VENDURE_CHANNEL_TOKEN` | Default marketplace channel token (read it from your own database's Channels page; it differs per database). *(Proposed, ADR-013)* honoured only when `STOREFRONT_MODE=marketplace`; **must not be set** on the seller deployment |
 | `STOREFRONT_MODE` *(Proposed, ADR-013)* | `marketplace` or `seller` |
 | `SELLER_HOST_MAP_FILE` *(Proposed, ADR-013)* | Path to the server-side host → Channel allow-list (JSON: `host`, `channelCode`, `channelToken`, `sellerCode`, `enabled`). Deployment config; never committed with real tokens, never exposed to the browser |
 | `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` | Google reCAPTCHA v3 public site key |
@@ -154,7 +154,7 @@ Other 3.8.3 notes: `formatMoney` in `order-confirmation/body.hbs` is unaffected 
 
 ## Pre-launch checklist
 
-- [x] **Fail-fast production env guard**: `validateRequiredProdEnv()` enforces all critical secrets, `CORS_ORIGINS`, and `ASSET_URL_PREFIX` when `APP_ENV !== 'dev'`
+- [x] **Fail-fast production env guard**: `assertProdEnv()` enforces the secrets, all five `DB_*` variables, `DASHBOARD_URL`, `EMAIL_FROM_ADDRESS`, `SELLER_NOTIFICATION_RECIPIENTS`, `OTP_HMAC_SECRET`, `CORS_ORIGINS`, `ASSET_URL_PREFIX` and the Redis variables when `APP_ENV !== 'dev'` (DEC-093)
 - [x] **GraphQL & auth hardening**: `HardenPlugin` (`maxQueryComplexity: 5000`, `hideFieldSuggestions: !IS_DEV`), `csrfPrevention: !IS_DEV`, strict `CORS_ORIGINS`, `httpOnly`/`SameSite=Lax`/`secure` cookies, `IS_DEV`-gated `GraphiqlPlugin` and `dummyPaymentHandler`, and server-side password complexity policy
 - [x] **Block `/mailbox` in production**: `createEmailPluginConfig()` throws on startup if `EMAIL_TRANSPORT` is not `smtp` or `ses` when `APP_ENV !== 'dev'`
 - [x] **Seller onboarding hardening**: No step-1 password capture, `publicToken` + `httpOnly` cookie session, persisted OTP attempt lockout (`rawConnection.transaction`), AES-256-GCM OTP encryption, atomic single-transaction provisioning, legacy registration disabled (`enableLegacySellerRegistration: false`), and hourly expiry/purge cron (`applicationExpiryScheduledTask`)
@@ -172,6 +172,9 @@ Other 3.8.3 notes: `formatMoney` in `order-confirmation/body.hbs` is unaffected 
 - [ ] Re-run `npm --workspace=apps/server exec -- vitest run --exclude '**/otp-concurrency.integration.spec.ts'` and record the actual pass count as release evidence
 - [ ] Run a reconcile report: any Seller with more than one Channel (should be none)
 - [ ] **Reviews (DEC-072):** run the `buyer-engagement-reviews` and `review-attendance-evidence` migrations, then the `reconcileSellerOwnerRoles` mutation so already-provisioned seller-owner Roles receive `ReadProductReviews`, `ModerateProductReviews` and `ReplyToProductReviews` (new sellers get them at provisioning). Decide DEC-074 (moderation scope, report threshold, deletion retention) before enabling the storefront review UI
+- [ ] **Persistent asset storage (mandatory launch gate):** build and test S3-compatible asset storage (ADR-019 §2) before launch; until then uploaded images live on the server's local disk and are lost on redeploy. Test upload, read through `ASSET_URL_PREFIX`, redeploy, and restore
+- [ ] **Real BBB completion evidence (mandatory launch gate):** one real BBB server must have answered `meetingEndedURL` and `getMeetingInfo` (the `notFound` case) from this code, and the result recorded in the decision register (DEC-085)
+- [ ] **Ports and proxy:** `VENDURE_SERVER_PORT` (server) equals `VENDURE_INTERNAL_PORT` (storefront rewrites), and `TRUST_PROXY_HOPS` matches the real number of proxies (check one logged client IP)
 - [ ] **Production runtime (ADR-019):** Redis provisioned with `noeviction` and AOF, server and worker run as separate processes, S3-compatible bucket created and credential limited to that bucket, existing assets copied under the same keys, old database job queue drained before the BullMQ cutover, alerts on Redis memory, queue depth, oldest waiting job, failed jobs and bucket errors, and a restore drill for Redis and the bucket
 - [ ] Decide and document suspension behaviour: today it sets status + audit only (no session revocation / Role disabling)
 
