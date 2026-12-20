@@ -78,7 +78,7 @@ curl -s http://127.0.0.1:3002/admin-api -H 'Content-Type: application/json' \
 ## Production
 
 - Build: `npm run build`. Start server, worker and storefront: `npm run start`.
-- Set `APP_ENV` to a value other than `dev`. `validateRequiredProdEnv()` in `vendure-config.ts` lists required variables; add new required ones there. `MCP_TOKEN_SECRET` is required in dev too.
+- Set `APP_ENV` to a value other than `dev`. `REQUIRED_PROD_ENV` in `apps/server/src/infrastructure/production-env.ts` lists required variables (`vendure-config.ts` calls `assertProdEnv`); add new required ones there and a case in `test/production-env.spec.ts`. `MCP_TOKEN_SECRET` is required in dev too.
 - Production needs PostgreSQL, Redis, SMTP or SES, and a separate worker process. GraphiQL and the dummy payment handler are off.
 - Storefront: `next.config.ts` sets `output: 'standalone'`, while its `start` script runs `next start`. Confirm which one deployment uses before changing either.
 - `VENDURE_INTERNAL_PORT` (rewrite target, default `3002`) and `NEXT_PUBLIC_*` variables are fixed at build time.

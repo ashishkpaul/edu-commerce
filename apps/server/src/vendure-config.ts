@@ -26,7 +26,8 @@ import {
     MarketplaceChannelAssignmentStrategy,
     SellerMarketplacePlugin,
 } from './plugins/seller-marketplace';
-import { createJobQueuePlugin, getMissingRedisEnv } from './infrastructure/job-queue.config';
+import { createJobQueuePlugin } from './infrastructure/job-queue.config';
+import { assertProdEnv, resolveTrustProxyHops } from './infrastructure/production-env';
 import { createEmailPluginConfig } from './email/configuration/email.config';
 import { marketplaceNotificationDispatcher } from './notifications/marketplace-notification.dispatcher';
 
@@ -34,47 +35,16 @@ const IS_DEV = process.env.APP_ENV === 'dev';
 // Prefer explicit VENDURE_SERVER_PORT in dev, falling back to hosting PORT or 3000.
 const serverPort = +process.env.VENDURE_SERVER_PORT || +process.env.PORT || 3000;
 
-function validateRequiredProdEnv(): void {
-    if (IS_DEV) {
-        return;
-    }
-    const required = [
-        'COOKIE_SECRET',
-        'SUPERADMIN_USERNAME',
-        'SUPERADMIN_PASSWORD',
-        'CORS_ORIGINS',
-        'STOREFRONT_URL',
-        'RECAPTCHA_SECRET_KEY',
-        'EMAIL_TOKEN_ENCRYPTION_KEY',
-        'MCP_TOKEN_SECRET',
-        'ASSET_URL_PREFIX',
-        'RAZORPAY_CREDENTIAL_ENCRYPTION_KEY',
-        'BBB_SERVER_SECRET_ENCRYPTION_KEY',
-    ];
-    const missing = [
-        ...required.filter(name => !process.env[name]?.trim()),
-        ...getMissingRedisEnv(process.env, IS_DEV),
-    ];
-    if (missing.length > 0) {
-        throw new Error(
-            `Missing required production environment variables: ${missing.join(', ')}`,
-        );
-    }
-    if (process.env.ASSET_URL_PREFIX?.includes('my-shop.com')) {
-        throw new Error('ASSET_URL_PREFIX must not use placeholder domain my-shop.com');
-    }
-}
-
-validateRequiredProdEnv();
+// Fails fast with every problem named (variable names only, never values). See infrastructure/production-env.ts.
+assertProdEnv(process.env, IS_DEV);
 
 const mcpTokenSecret = process.env.MCP_TOKEN_SECRET;
 if (!mcpTokenSecret) {
     throw new Error('MCP_TOKEN_SECRET is not set');
 }
 
-const trustProxyHops = Number.isFinite(Number(process.env.TRUST_PROXY_HOPS))
-    ? Number(process.env.TRUST_PROXY_HOPS)
-    : 1;
+// Unset or blank is 1; see resolveTrustProxyHops for why a blank value must not become 0.
+const trustProxyHops = resolveTrustProxyHops(process.env);
 
 const parsedCorsOrigins =
     process.env.CORS_ORIGINS?.split(',')
@@ -227,6 +197,7 @@ export const config: VendureConfig = {
             enableLegacySellerRegistration: false,
             enableSellerApplications: true,
             requirePhoneVerification: false,
+            // Production requires OTP_HMAC_SECRET (and refuses it equal to COOKIE_SECRET); the fallback is for dev only.
             otpHmacSecret: process.env.OTP_HMAC_SECRET || process.env.COOKIE_SECRET,
             otpTtlMinutes: 10,
             otpMaxAttempts: 5,

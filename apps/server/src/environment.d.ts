@@ -12,6 +12,13 @@ declare global {
             SUPERADMIN_USERNAME: string;
             SUPERADMIN_PASSWORD: string;
             CORS_ORIGINS?: string;
+            /** Required outside dev (DEC-093); production checks live in infrastructure/production-env.ts. */
+            OTP_HMAC_SECRET?: string;
+            DASHBOARD_URL?: string;
+            EMAIL_FROM_ADDRESS?: string;
+            SELLER_NOTIFICATION_RECIPIENTS?: string;
+            /** Unset or blank means 1 (DEC-093). */
+            TRUST_PROXY_HOPS?: string;
             DB_HOST: string;
             DB_PORT: number;
             DB_NAME: string;
