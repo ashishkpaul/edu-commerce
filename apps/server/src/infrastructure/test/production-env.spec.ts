@@ -69,6 +69,41 @@ describe('production environment checks', () => {
         ).toMatch(/my-shop\.com/);
     });
 
+    it('requires full origins in CORS_ORIGINS', () => {
+        expect(getMissingProdEnv({ ...goodEnv, CORS_ORIGINS: 'https://a.example.com,http://localhost:3000' }, false)).toEqual([]);
+        for (const bad of ['core.saa9vi.com', 'https://core.saa9vi.com/', 'https://core.saa9vi.com/path', 'https://a.example.com,b.example.com']) {
+            const problems = getMissingProdEnv({ ...goodEnv, CORS_ORIGINS: bad }, false);
+            expect(problems).toHaveLength(1);
+            expect(problems[0]).toMatch(/^CORS_ORIGINS/);
+        }
+    });
+
+    it('requires ASSET_URL_PREFIX to end with a slash', () => {
+        const problems = getMissingProdEnv({ ...goodEnv, ASSET_URL_PREFIX: 'https://core.saa9vi.com' }, false);
+        expect(problems).toHaveLength(1);
+        expect(problems[0]).toMatch(/^ASSET_URL_PREFIX \(must end with/);
+    });
+
+    it('accepts bare reCAPTCHA hostnames and none at all, and refuses URLs', () => {
+        expect(getMissingProdEnv({ ...goodEnv, RECAPTCHA_ALLOWED_HOSTNAMES: 'storefront.saa9vi.com, saa9vi.com' }, false)).toEqual([]);
+        expect(getMissingProdEnv({ ...goodEnv, RECAPTCHA_ALLOWED_HOSTNAMES: '' }, false)).toEqual([]);
+        for (const bad of ['https://storefront.saa9vi.com', 'storefront.saa9vi.com/', 'storefront.saa9vi.com:3000']) {
+            const problems = getMissingProdEnv({ ...goodEnv, RECAPTCHA_ALLOWED_HOSTNAMES: bad }, false);
+            expect(problems).toHaveLength(1);
+            expect(problems[0]).toMatch(/^RECAPTCHA_ALLOWED_HOSTNAMES/);
+        }
+    });
+
+    it('needs a public https MCP_ISSUER only when MCP is enabled in production', () => {
+        expect(getMissingProdEnv({ ...goodEnv, MCP_ISSUER: 'http://localhost:3000' }, false)).toEqual([]);
+        for (const issuer of [undefined, '', 'http://localhost:3000', 'https://localhost:3000', 'http://core.saa9vi.com', 'not a url']) {
+            const problems = getMissingProdEnv({ ...goodEnv, ENABLE_MCP_IN_PROD: 'true', MCP_ISSUER: issuer }, false);
+            expect(problems).toHaveLength(1);
+            expect(problems[0]).toMatch(/^MCP_ISSUER/);
+        }
+        expect(getMissingProdEnv({ ...goodEnv, ENABLE_MCP_IN_PROD: 'true', MCP_ISSUER: 'https://core.saa9vi.com' }, false)).toEqual([]);
+    });
+
     it('refuses an OTP secret equal to the cookie secret', () => {
         const problems = getMissingProdEnv({ ...goodEnv, OTP_HMAC_SECRET: goodEnv.COOKIE_SECRET }, false);
         expect(problems).toEqual(['OTP_HMAC_SECRET (must differ from COOKIE_SECRET)']);
