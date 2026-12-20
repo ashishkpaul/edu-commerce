@@ -15,6 +15,8 @@ interface RoomAccess {
     message?: string | null;
     meetingState?: string | null;
     allowedMinutes: number;
+    availableFrom?: string | null;
+    availableUntil?: string | null;
 }
 
 interface Invite {

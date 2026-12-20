@@ -25,6 +25,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 
 import { ERROR_BOX, NOTICE_BOX, dateTime, minutes, stateVariant } from '../../format.js';
 import { useBbbViewScope } from '../../useBbbViewScope.js';
+import { BbbRoomAvailability } from './BbbRoomAvailability.js';
 import { BbbRoomControls } from './BbbRoomControls.js';
 import {
     ADJUST_BBB_ALLOWANCE_MUTATION,
@@ -260,6 +261,7 @@ export function BbbFreeRoomsPage() {
                             </p>
                         )}
                         {canUseRoom && rows.length > 0 && <BbbRoomControls onChanged={() => void load()} />}
+                        {canUseRoom && rows.length > 0 && <BbbRoomAvailability />}
                         {!loading && rows.length === 0 && (
                             <Card>
                                 <CardContent className="py-8 text-center text-sm text-muted-foreground">

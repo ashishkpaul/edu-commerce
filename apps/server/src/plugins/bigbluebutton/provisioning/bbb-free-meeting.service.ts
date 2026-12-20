@@ -5,7 +5,7 @@ import { In } from 'typeorm';
 
 import { BbbAllowanceService } from '../allowance/bbb-allowance.service';
 import { BbbMeetingState, BbbRoomKind, BbbRoomState, OPEN_MEETING_STATES } from '../bbb.types';
-import { BbbAllowanceExhaustedError, BbbNoServerAvailableError } from '../bbb-errors';
+import { BbbAllowanceExhaustedError, BbbNoServerAvailableError, BbbRoomWindowError } from '../bbb-errors';
 import { BbbMeetingReservedEvent } from '../bbb-events';
 import { BBB_PLUGIN_OPTIONS } from '../constants';
 import { ResolvedBigBlueButtonPluginOptions } from '../bigbluebutton.options';
@@ -74,6 +74,19 @@ export class BbbFreeMeetingService {
             throw new Error(`Room ${String(room.id)} is ${room.state} but has no open meeting.`);
         }
 
+        // The availability window is read under the same row lock as everything else, so a window edited a moment
+        // ago cannot be missed. `windowSeconds` is how long a meeting started now may run, or null without a window.
+        let windowSeconds: number | null = null;
+        if (room.availableFrom && now.getTime() < room.availableFrom.getTime()) {
+            throw new BbbRoomWindowError('NOT_OPEN_YET');
+        }
+        if (room.availableUntil) {
+            windowSeconds = Math.floor((room.availableUntil.getTime() - now.getTime()) / 1000);
+            if (windowSeconds < MIN_MEETING_SECONDS) {
+                throw new BbbRoomWindowError('WINDOW_CLOSED');
+            }
+        }
+
         const server = await this.servers.pickServerForNewMeeting(txCtx);
         if (!server) {
             throw new BbbNoServerAvailableError();
@@ -83,10 +96,14 @@ export class BbbFreeMeetingService {
         if (status.allowedSeconds < MIN_MEETING_SECONDS) {
             throw new BbbAllowanceExhaustedError();
         }
+        // A meeting cannot outlast the window, so it never reserves more allowance than the window can use.
+        const reservedSeconds = windowSeconds === null ? status.allowedSeconds : Math.min(status.allowedSeconds, windowSeconds);
 
-        // BBB's `duration` covers the allowance plus join grace, poll interval and end buffer (ADR-005).
-        const durationSeconds =
-            status.allowedSeconds + this.options.joinGraceSeconds + this.options.pollIntervalSeconds + this.options.endBufferSeconds;
+        // BBB's `duration` covers the allowance plus join grace, poll interval and end buffer (ADR-005), and never
+        // runs past the end of the availability window: BBB itself ends the meeting there.
+        const unclampedDuration =
+            reservedSeconds + this.options.joinGraceSeconds + this.options.pollIntervalSeconds + this.options.endBufferSeconds;
+        const durationSeconds = windowSeconds === null ? unclampedDuration : Math.min(unclampedDuration, windowSeconds);
         const meeting = await meetingRepo.save(
             new BbbMeeting({
                 roomId: room.id,
@@ -100,7 +117,7 @@ export class BbbFreeMeetingService {
         await this.allowance.createGrant(txCtx, {
             channelId: room.channelId,
             meetingId: meeting.id,
-            reservedSeconds: status.allowedSeconds,
+            reservedSeconds,
             now,
         });
         const movedRoom = await this.state.transitionRoom(txCtx, room.id, BbbRoomState.PROVISIONING, {

@@ -25,6 +25,10 @@ export type RoomDenyReason =
     | 'ALLOWANCE_EXHAUSTED'
     | 'NO_SERVER'
     | 'NOT_STARTED'
+    /** The seller's availability window has not opened yet. */
+    | 'NOT_OPEN_YET'
+    /** The seller's availability window has ended (or too little of it is left to run a meeting). */
+    | 'WINDOW_CLOSED'
     | 'MEETING_ENDED'
     | 'INVITE_INVALID';
 
@@ -34,7 +38,7 @@ export interface RoomAccessFacts {
     platformView: boolean;
     /** The seller's readiness says it may use BBB. Unknown or unreadable means false (fail closed). */
     sellerCanUseBbb: boolean;
-    room: { state: BbbRoomState } | null;
+    room: { state: BbbRoomState; availableFrom?: Date | null; availableUntil?: Date | null } | null;
     /** The open meeting of the room, if any. */
     meeting: { state: BbbMeetingState; scheduledEndAt: Date | null } | null;
     /** Attendee only: the invite is known, not expired, not revoked and not used up. */
@@ -76,10 +80,24 @@ function joinOrWait(facts: RoomAccessFacts, canStart: boolean): RoomAccessDecisi
         }
         return allow(meeting.state === BbbMeetingState.ACTIVE ? 'JOIN' : 'WAIT');
     }
+    // The availability window only gates a meeting that does not exist yet. A running meeting is ended by BBB at
+    // `availableUntil` (the start clamps its length), so it needs no check here.
+    const window = windowDenial(facts);
+    if (window) return deny(window);
     if (!canStart) return deny('NOT_STARTED');
     if (!facts.serverAvailable) return deny('NO_SERVER');
     if (facts.allowedSeconds < facts.minMeetingSeconds) return deny('ALLOWANCE_EXHAUSTED');
     return allow('START');
+}
+
+function windowDenial(facts: RoomAccessFacts): 'NOT_OPEN_YET' | 'WINDOW_CLOSED' | null {
+    const from = facts.room?.availableFrom ?? null;
+    const until = facts.room?.availableUntil ?? null;
+    const now = facts.now.getTime();
+    if (from && now < from.getTime()) return 'NOT_OPEN_YET';
+    // Too little of the window is left to run even the shortest meeting: treat it as closed.
+    if (until && until.getTime() - now < facts.minMeetingSeconds * 1000) return 'WINDOW_CLOSED';
+    return null;
 }
 
 /**
@@ -94,12 +112,18 @@ export function canManageInvites(facts: Pick<RoomAccessFacts, 'platformView' | '
 }
 
 /** What an attendee may be told. A suspended seller looks the same as a room that is not there. */
-export function attendeeSafeReason(reason: RoomDenyReason): 'INVITE_INVALID' | 'NOT_STARTED' | 'NOT_AVAILABLE' {
+export function attendeeSafeReason(
+    reason: RoomDenyReason,
+): 'INVITE_INVALID' | 'NOT_STARTED' | 'NOT_OPEN_YET' | 'CLOSED' | 'NOT_AVAILABLE' {
     switch (reason) {
         case 'INVITE_INVALID':
             return 'INVITE_INVALID';
         case 'NOT_STARTED':
             return 'NOT_STARTED';
+        case 'NOT_OPEN_YET':
+            return 'NOT_OPEN_YET';
+        case 'WINDOW_CLOSED':
+            return 'CLOSED';
         default:
             return 'NOT_AVAILABLE';
     }

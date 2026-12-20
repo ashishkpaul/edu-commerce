@@ -15,6 +15,21 @@ import {DISPLAY_NAME_MAX, DISPLAY_NAME_MIN, cleanDisplayName} from '../../displa
  */
 const POLL_MS = 20_000;
 const MAX_POLLS = 30;
+/** A room that opens further away than this is not polled; the page tells the visitor to come back then. */
+const OPENS_SOON_MS = 10 * 60_000;
+
+/** The opening time in the visitor's own time zone, with the zone named so there is no doubt. */
+function formatOpensAt(iso: string): string {
+    return new Intl.DateTimeFormat(undefined, {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        timeZoneName: 'short',
+    }).format(new Date(iso));
+}
 
 type View = InviteState | {kind: 'checking'} | {kind: 'joining'} | {kind: 'opening'} | {kind: 'gave-up'};
 
@@ -44,7 +59,8 @@ export function BbbJoinContent({params}: {params: Promise<{token: string}>}) {
 
     // Wait for the teacher, then look again.
     useEffect(() => {
-        if (view.kind !== 'wait') return;
+        const soon = view.kind === 'opens' && new Date(view.opensAt).getTime() - Date.now() <= OPENS_SOON_MS;
+        if (view.kind !== 'wait' && !soon) return;
         if (polls.current >= MAX_POLLS) {
             setView({kind: 'gave-up'});
             return;
@@ -78,7 +94,7 @@ export function BbbJoinContent({params}: {params: Promise<{token: string}>}) {
             setView({kind: 'join'});
             return;
         }
-        setView({kind: result.kind});
+        setView(result);
     }
 
     if (view.kind === 'checking' || view.kind === 'opening') {
@@ -131,6 +147,45 @@ export function BbbJoinContent({params}: {params: Promise<{token: string}>}) {
                             </Button>
                         </>
                     )}
+                </CardContent>
+            </Card>
+        );
+    }
+
+    if (view.kind === 'opens') {
+        const soon = new Date(view.opensAt).getTime() - Date.now() <= OPENS_SOON_MS;
+        return (
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        <Clock className="h-6 w-6 text-muted-foreground" />
+                        This session is not open yet
+                    </CardTitle>
+                    <CardDescription>It opens on {formatOpensAt(view.opensAt)}.</CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <p className="text-sm text-muted-foreground">
+                        {soon
+                            ? 'Keep this page open. It checks again every few seconds and shows the join form once your teacher starts.'
+                            : 'Come back to this same link then. Your teacher still has to start the session.'}
+                    </p>
+                </CardContent>
+            </Card>
+        );
+    }
+
+    if (view.kind === 'closed') {
+        return (
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        <XCircle className="h-6 w-6 text-muted-foreground" />
+                        This session has closed
+                    </CardTitle>
+                    <CardDescription>The time set for this room is over.</CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <p className="text-sm text-muted-foreground">Ask your teacher when the next session is.</p>
                 </CardContent>
             </Card>
         );

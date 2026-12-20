@@ -157,6 +157,10 @@ export const bbbAdminApiSchema = gql`
         ALLOWANCE_EXHAUSTED
         NO_SERVER
         NOT_STARTED
+        "The seller's availability window has not opened yet."
+        NOT_OPEN_YET
+        "The seller's availability window has ended."
+        WINDOW_CLOSED
         MEETING_ENDED
         INVITE_INVALID
     }
@@ -170,6 +174,15 @@ export const bbbAdminApiSchema = gql`
         meetingState: BbbMeetingState
         "Minutes a new meeting could run."
         allowedMinutes: Int!
+        "The room's availability window (UTC). Both null means always available."
+        availableFrom: DateTime
+        availableUntil: DateTime
+    }
+
+    "Empty values clear that side of the window. A window never starts a meeting."
+    input SetBbbRoomAvailabilityInput {
+        availableFrom: DateTime
+        availableUntil: DateTime
     }
 
     "The moderator join. The link is built per request, opens the meeting and is never stored."
@@ -205,6 +218,7 @@ export const bbbAdminApiSchema = gql`
         startBbbFreeMeeting: BbbRoomAccess!
         joinBbbFreeMeeting: BbbModeratorJoin!
         createBbbInvite: BbbInvite!
+        setBbbRoomAvailability(input: SetBbbRoomAvailabilityInput!): BbbRoomAccess!
     }
 `;
 
@@ -223,17 +237,24 @@ export const bbbShopApiSchema = gql`
     enum BbbAttendeeReason {
         INVITE_INVALID
         NOT_STARTED
+        "The seller's availability window has not opened yet; see opensAt."
+        NOT_OPEN_YET
+        "The seller's availability window has ended."
+        CLOSED
         NOT_AVAILABLE
     }
 
     type BbbAttendeeAccess {
         outcome: BbbAttendeeOutcome!
         reason: BbbAttendeeReason
+        "Only with NOT_OPEN_YET."
+        opensAt: DateTime
     }
 
     type BbbAttendeeJoin {
         outcome: BbbAttendeeOutcome!
         reason: BbbAttendeeReason
+        opensAt: DateTime
         url: String
     }
 
