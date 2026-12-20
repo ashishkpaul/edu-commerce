@@ -60,14 +60,14 @@ curl -s -H "vendure-token: <default-channel-token>" \
 | `OTP_HMAC_SECRET` | Dedicated HMAC-SHA256 secret for OTP & `publicToken` hashing. Required in production and must differ from `COOKIE_SECRET` (the fallback to `COOKIE_SECRET` exists for development only, so rotating the cookie secret never invalidates OTP hashes) | required in prod |
 | `EMAIL_TOKEN_ENCRYPTION_KEY` | 64-hex AES-256-GCM key for encrypting tokens & OTPs in queued email job payloads | required in prod |
 | `SUPERADMIN_USERNAME` / `SUPERADMIN_PASSWORD` | Break-glass superadmin credentials (never keep `superadmin` in prod) | required in prod |
-| `CORS_ORIGINS` | Comma-separated origin allow-list (ignored in `APP_ENV=dev`, enforced in prod) | required in prod |
-| `ASSET_URL_PREFIX` | Public CDN/asset origin prefix (must not contain `my-shop.com`) | required in prod |
+| `CORS_ORIGINS` | Comma-separated list of full origins, each exactly as a browser sends it: scheme and host (and port), with no path and no trailing slash, for example `https://core.saa9vi.com,https://storefront.saa9vi.com`. Ignored in `APP_ENV=dev`, enforced in prod; a bare hostname never matches and stops startup | required in prod |
+| `ASSET_URL_PREFIX` | Public prefix of uploaded files; the file path is appended directly, so it **must end with `/`**, for example `https://core.saa9vi.com/assets/` (it must not contain `my-shop.com`) | required in prod |
 | `SESSION_DURATION` | Vendure session lifetime | optional (default `7d`) |
 | `DASHBOARD_PUBLIC_HOST` / `DASHBOARD_URL` | Public dashboard host & link base URL. `DASHBOARD_URL` is required in production because its default is `localhost`, which would put broken links in seller emails | required in prod |
 | `STOREFRONT_URL` | Base storefront URL used in emails & redirects | required |
 | `RECAPTCHA_SECRET_KEY` | Google reCAPTCHA v3 secret for server-side `siteverify` (skipped only when `APP_ENV=dev` and unset) | required in prod |
 | `RECAPTCHA_MIN_SCORE` | Minimum reCAPTCHA v3 score threshold (`0.5` default) | optional |
-| `RECAPTCHA_ALLOWED_HOSTNAMES` | Comma-separated expected reCAPTCHA verification hostnames | optional |
+| `RECAPTCHA_ALLOWED_HOSTNAMES` | Comma-separated **bare hostnames** that Google reports for a verified token, such as `storefront.saa9vi.com` (no `https://`, path or port). A URL here never matches and would reject every seller application, so startup refuses it | optional |
 | `EMAIL_TRANSPORT` | `file` (dev only), `smtp` (`SMTP_HOST/PORT/SECURE/USER/PASS`), or `ses` (`AWS_ACCESS_KEY_ID/SECRET/REGION/SES_SENDING_RATE`) | required in prod (`smtp` or `ses`) |
 | `EMAIL_FROM_ADDRESS` | Sender address for outbound emails, for example `"Saa9vi" <noreply@saa9vi.com>`. Required in production so a default is never sent by accident | required in prod |
 | `SELLER_NOTIFICATION_RECIPIENTS` | Comma-separated ops email addresses for `SellerProvisionedEvent` notifications (ADR-009). Seller applications are always on, so at least one address is required; without it the notice is skipped with only a log warning | required in prod |
@@ -82,7 +82,7 @@ curl -s -H "vendure-token: <default-channel-token>" \
 | `BBB_CALLBACK_BASE_URL` | Public origin of this API server, such as `https://api.saa9vi.com`, where BigBlueButton can send its end-of-meeting call (`GET /webhooks/bbb/meeting-ended`, Task 14.5, DEC-085). Optional: without it no callback is requested and the one-minute reconciliation job closes finished meetings instead | optional |
 | `BBB_END_BUFFER_SECONDS` | Seconds added so BBB's own timer never ends a meeting before ours (default `120`; DEC-078, proposed value) | optional |
 | `SELLER_REVIEW_RECIPIENTS` | Removed with `SellerReviewRequiredHandler` (ADR-009); the server no longer reads it, so it can be deleted from deployments. Use `SELLER_NOTIFICATION_RECIPIENTS` | removed |
-| `MCP_TOKEN_SECRET` / `MCP_ISSUER` / `ENABLE_MCP_IN_PROD` | MCP plugin OAuth secret/issuer (`McpPlugin` disabled in prod unless `ENABLE_MCP_IN_PROD=true`). `MCP_TOKEN_SECRET` is **always required** (the server refuses to start without it, even when MCP is off); `MCP_ISSUER` defaults to `localhost` and must be set when MCP is enabled | `MCP_TOKEN_SECRET` required in prod |
+| `MCP_TOKEN_SECRET` / `MCP_ISSUER` / `ENABLE_MCP_IN_PROD` | MCP plugin OAuth secret/issuer (`McpPlugin` disabled in prod unless `ENABLE_MCP_IN_PROD=true`). `MCP_TOKEN_SECRET` is **always required** (the server refuses to start without it, even when MCP is off); `MCP_ISSUER` defaults to `localhost`; with `ENABLE_MCP_IN_PROD=true` it is required and must be a public https URL (not localhost), or startup stops | `MCP_TOKEN_SECRET` required in prod |
 | `SMS_PROVIDER` / `TWILIO_*` | Phone OTP SMS transport | deferred (ADR-008) |
 | `GOOGLE_OAUTH_CLIENT_ID` | Google Identity Services client ID for Admin social login (ADR-010) | planned (after Phase 2) |
 | `RAZORPAY_*` | Platform Razorpay keys & webhook secrets | planned (1.1) |

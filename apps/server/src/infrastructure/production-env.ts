@@ -49,6 +49,41 @@ function isHttpUrl(value: string): boolean {
     }
 }
 
+const HOSTNAME_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/i;
+
+function splitList(value: string | undefined): string[] {
+    return (value ?? '')
+        .split(',')
+        .map(entry => entry.trim())
+        .filter(Boolean);
+}
+
+/** True for `https://host` or `http://host:port` exactly as a browser sends it in the Origin header. */
+function isHttpOrigin(value: string): boolean {
+    try {
+        const url = new URL(value);
+        return (url.protocol === 'https:' || url.protocol === 'http:') && url.origin === value;
+    } catch {
+        return false;
+    }
+}
+
+function isPublicHttpsUrl(value: string): boolean {
+    try {
+        const url = new URL(value);
+        const host = url.hostname.toLowerCase();
+        return (
+            url.protocol === 'https:' &&
+            host !== 'localhost' &&
+            !host.endsWith('.localhost') &&
+            host !== '127.0.0.1' &&
+            host !== '[::1]'
+        );
+    } catch {
+        return false;
+    }
+}
+
 /**
  * Problems with the production environment, one readable entry per problem. Empty in development
  * (`isDev`) and when everything is in order. Never includes a value, only variable names.
@@ -72,6 +107,35 @@ export function getMissingProdEnv(env: EnvVars, isDev: boolean): string[] {
     }
     if (env.ASSET_URL_PREFIX?.includes('my-shop.com')) {
         problems.push('ASSET_URL_PREFIX (must not use placeholder domain my-shop.com)');
+    }
+
+    // CORS_ORIGINS: a browser sends `Origin: https://host` (no path, no trailing slash), and the list is compared as text.
+    for (const entry of splitList(env.CORS_ORIGINS)) {
+        if (!isHttpOrigin(entry)) {
+            problems.push('CORS_ORIGINS (every entry must be a full origin such as https://core.saa9vi.com, with no path or trailing slash)');
+            break;
+        }
+    }
+
+    // The public asset URL is the prefix plus the file path, joined without a separator.
+    if (!isBlank(env.ASSET_URL_PREFIX) && isHttpUrl(env.ASSET_URL_PREFIX as string) && !env.ASSET_URL_PREFIX!.trim().endsWith('/')) {
+        problems.push('ASSET_URL_PREFIX (must end with "/", for example https://core.saa9vi.com/assets/)');
+    }
+
+    // Google reports the bare hostname, so a scheme, path or port in this list can never match and would reject every captcha.
+    for (const entry of splitList(env.RECAPTCHA_ALLOWED_HOSTNAMES)) {
+        if (!HOSTNAME_PATTERN.test(entry)) {
+            problems.push('RECAPTCHA_ALLOWED_HOSTNAMES (bare hostnames only, such as storefront.saa9vi.com)');
+            break;
+        }
+    }
+
+    // MCP in production needs a public issuer; the localhost default would hand out unusable OAuth metadata.
+    if (env.ENABLE_MCP_IN_PROD === 'true') {
+        const issuer = env.MCP_ISSUER?.trim();
+        if (!issuer || !isPublicHttpsUrl(issuer)) {
+            problems.push('MCP_ISSUER (required when ENABLE_MCP_IN_PROD=true, and must be a public https URL, not localhost)');
+        }
     }
 
     // OTP hashes must survive a cookie-secret rotation, and one leaked secret must not open both.
