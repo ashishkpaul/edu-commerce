@@ -31,6 +31,7 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 
 import { ERROR_BOX, NOTICE_BOX, dateTime } from '../../format.js';
+import { useBbbViewScope } from '../../useBbbViewScope.js';
 import {
     BBB_SERVERS_QUERY,
     CREATE_BBB_SERVER_MUTATION,
@@ -60,6 +61,30 @@ const MIN_SECRET_LENGTH = 16;
 /** Server settings are platform operations (DEC-080). A seller who types the URL gets a plain notice, not API errors. */
 export function BbbServersPage() {
     const { hasPermissions } = usePermissions();
+    const { platform } = useBbbViewScope();
+    // Servers are platform-wide. A Super Admin working inside a seller Channel holds the permission but the API
+    // refuses the list there, so the page waits for the scope and asks them to switch Channel instead of failing.
+    if (hasPermissions(['ReadBbbServers']) && platform === undefined) {
+        return (
+            <Page pageId="bigbluebutton-servers">
+                <PageTitle>BigBlueButton servers</PageTitle>
+            </Page>
+        );
+    }
+    if (hasPermissions(['ReadBbbServers']) && platform === false) {
+        return (
+            <Page pageId="bigbluebutton-servers">
+                <PageTitle>BigBlueButton servers</PageTitle>
+                <PageLayout>
+                    <PageBlock column="full" blockId="bbb-servers-wrong-channel" layout="bare">
+                        <p className="text-sm text-muted-foreground">
+                            Servers are set up for the whole marketplace. Switch to the Default channel to see and change them.
+                        </p>
+                    </PageBlock>
+                </PageLayout>
+            </Page>
+        );
+    }
     if (!hasPermissions(['ReadBbbServers'])) {
         return (
             <Page pageId="bigbluebutton-servers">
@@ -203,7 +228,7 @@ function BbbServersContent() {
                     <div className="space-y-4">
                         {errorMessage && <div className={ERROR_BOX}>{errorMessage}</div>}
                         {notice && <div className={NOTICE_BOX}>{notice}</div>}
-                        {!loading && enabledServers.length === 0 && (
+                        {!loading && !errorMessage && enabledServers.length === 0 && (
                             <div className={ERROR_BOX}>
                                 No enabled server has a shared secret. Every free-room request is refused until one is added.
                             </div>
@@ -223,7 +248,7 @@ function BbbServersContent() {
                                 </CardDescription>
                             </CardHeader>
                             <CardContent>
-                                {servers.length === 0 && !loading ? (
+                                {servers.length === 0 && !loading && !errorMessage ? (
                                     <p className="py-6 text-center text-sm text-muted-foreground">No servers yet.</p>
                                 ) : (
                                     <div className="overflow-x-auto">

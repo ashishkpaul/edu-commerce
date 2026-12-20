@@ -4,6 +4,15 @@ export function minutes(seconds: number | null | undefined): string {
     return `${Math.round(seconds / 60)} min`;
 }
 
+/**
+ * Whole minutes rounded down, for what a new meeting may run. A promise is never rounded up: 42 min 40 s left is
+ * "42 min", the same as the Start card's `allowedMinutes`.
+ */
+export function minutesDown(seconds: number | null | undefined): string {
+    if (seconds === null || seconds === undefined) return '-';
+    return `${Math.floor(seconds / 60)} min`;
+}
+
 export function dateTime(value: string | null | undefined): string {
     return value ? new Date(value).toLocaleString() : '-';
 }
