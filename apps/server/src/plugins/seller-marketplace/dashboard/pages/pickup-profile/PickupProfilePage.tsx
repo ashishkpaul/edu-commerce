@@ -14,6 +14,7 @@ import {
   api,
 } from "@/vdb/index.js";
 import React, { useCallback, useEffect, useState } from "react";
+import { ActiveChannelBound, STALE_CHANNEL_MESSAGE, useChannelWriteGuard } from "../../channel-binding.js";
 
 import {
   MY_SELLER_PICKUP_PROFILE_QUERY,
@@ -81,7 +82,16 @@ function toForm(profile: PickupProfileView): FormState {
  * address is where riders or couriers collect parcels. The pickup point is captured only after an
  * explicit tap, from the seller's own device.
  */
+/** Starts over when the Dashboard's active Channel changes, without a browser reload. */
 export function PickupProfilePage() {
+    return (
+        <ActiveChannelBound>
+            <PickupProfilePageContent />
+        </ActiveChannelBound>
+    );
+}
+
+function PickupProfilePageContent() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [profile, setProfile] = useState<PickupProfileView | null>(null);
   const [loading, setLoading] = useState(true);
@@ -89,6 +99,7 @@ export function PickupProfilePage() {
   const [capturing, setCapturing] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const channelStillActive = useChannelWriteGuard();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -123,6 +134,10 @@ export function PickupProfilePage() {
       setForm((prev) => ({ ...prev, [key]: e.target.value }));
 
   const handleSave = async () => {
+    if (!channelStillActive()) {
+      setErrorMessage(STALE_CHANNEL_MESSAGE);
+      return;
+    }
     setSaving(true);
     setErrorMessage(null);
     setNotice(null);
@@ -151,6 +166,10 @@ export function PickupProfilePage() {
   const handleCapture = () => {
     setErrorMessage(null);
     setNotice(null);
+    if (!channelStillActive()) {
+      setErrorMessage(STALE_CHANNEL_MESSAGE);
+      return;
+    }
     if (!navigator.geolocation) {
       setErrorMessage("This browser cannot read your location.");
       return;

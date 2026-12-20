@@ -15,6 +15,7 @@ import {
     usePermissions,
 } from '@/vdb/index.js';
 import React, { useCallback, useEffect, useState } from 'react';
+import { ActiveChannelBound } from '../../channel-binding.js';
 
 import {
     MARKETPLACE_QUOTA_SETTINGS_QUERY,
@@ -29,7 +30,16 @@ interface QuotaSettingsData {
     previewCapMinutes: number;
 }
 
+/** Starts over when the Dashboard's active Channel changes, without a browser reload. */
 export function QuotaSettingsPage() {
+    return (
+        <ActiveChannelBound>
+            <QuotaSettingsPageContent />
+        </ActiveChannelBound>
+    );
+}
+
+function QuotaSettingsPageContent() {
     const { hasPermissions } = usePermissions();
     const canWriteQuotas = hasPermissions(['ManageQuotaSettings']);
 

@@ -16,6 +16,7 @@ import {
     usePermissions,
 } from '@/vdb/index.js';
 import React, { useCallback, useEffect, useState } from 'react';
+import { ActiveChannelBound, STALE_CHANNEL_MESSAGE, useChannelWriteGuard } from '../../channel-binding.js';
 
 import {
     APPROVE_SELLER_MUTATION,
@@ -76,9 +77,19 @@ function statusVariant(status: string): 'default' | 'success' | 'warning' | 'des
     }
 }
 
+/** Starts over when the Dashboard's active Channel changes, without a browser reload. */
 export function SellerVerificationPage() {
+    return (
+        <ActiveChannelBound>
+            <SellerVerificationPageContent />
+        </ActiveChannelBound>
+    );
+}
+
+function SellerVerificationPageContent() {
     const { hasPermissions } = usePermissions();
     const isPortalAdmin = hasPermissions(['ManageSellerVerification']);
+    const channelStillActive = useChannelWriteGuard();
     const canDeleteSeller = hasPermissions(['DeleteMarketplaceSeller']);
 
     const [queue, setQueue] = useState<QueueItem[]>([]);
@@ -170,6 +181,10 @@ export function SellerVerificationPage() {
     const handleSendEmailVerification = async () => {
         setErrorMessage(null);
         setNotice(null);
+        if (!channelStillActive()) {
+            setErrorMessage(STALE_CHANNEL_MESSAGE);
+            return;
+        }
         try {
             await api.mutate(INITIATE_EMAIL_VERIFICATION_MUTATION);
             setNotice('Verification email queued for delivery to your registered contact email.');
@@ -181,6 +196,10 @@ export function SellerVerificationPage() {
     const handleSendPhoneOtp = async () => {
         setErrorMessage(null);
         setNotice(null);
+        if (!channelStillActive()) {
+            setErrorMessage(STALE_CHANNEL_MESSAGE);
+            return;
+        }
         try {
             await api.mutate(INITIATE_PHONE_OTP_MUTATION, {
                 phoneNumber: phoneOverride.trim() || undefined,
@@ -197,6 +216,10 @@ export function SellerVerificationPage() {
         }
         setErrorMessage(null);
         setNotice(null);
+        if (!channelStillActive()) {
+            setErrorMessage(STALE_CHANNEL_MESSAGE);
+            return;
+        }
         try {
             await api.mutate(VERIFY_PHONE_OTP_MUTATION, { otp: otpCode.trim() });
             setOtpCode('');

@@ -88,6 +88,10 @@ Task 14.4 adds a Meeting card to the seller's free room: Start meeting, Join mee
 
 Enforcement is in the resolvers and services (`BbbScopeService`), never only in the menu. A seller's own Channel is always used; a Channel id sent by the client is ignored. The Restricted Trainer workspace (item 7) is not built: only an owner Role exists. In 1.0 a trainer would see the same read-only card and own meetings; description, history, attendance and statistics are 1.1.
 
+## Amendment — 20 December 2026 (DEC-092)
+
+The Dashboard changes Channel without reloading the browser page: it swaps the Channel token, which every API call reads at the moment it is sent, and refetches its own queries. A Dashboard page that reads or changes Channel-scoped data therefore starts over when the active Channel changes (data, view scope, open dialogs, unsaved form values), and an action that acts on "the active Channel's seller" refuses to run if the Channel it was loaded for is no longer the one API calls go to. Global data (the seller category taxonomy) and global configuration are not bound to the Channel. The server is unchanged and remains the only authority: it derives the Channel from its own request context and checks ownership, and a Channel id sent by the client is never authorisation. The rule is in `AGENTS.md`.
+
 ---
 
 ## Open gates
