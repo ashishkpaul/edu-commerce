@@ -23,7 +23,7 @@ import {
 } from '@/vdb/index.js';
 import React, { useCallback, useEffect, useState } from 'react';
 
-import { ERROR_BOX, NOTICE_BOX, dateTime, minutes, stateVariant } from '../../format.js';
+import { ERROR_BOX, NOTICE_BOX, dateTime, minutes, minutesDown, stateVariant } from '../../format.js';
 import { useBbbViewScope } from '../../useBbbViewScope.js';
 import { BbbRoomAvailability } from './BbbRoomAvailability.js';
 import { BbbRoomControls } from './BbbRoomControls.js';
@@ -312,7 +312,7 @@ export function BbbFreeRoomsPage() {
                                         </p>
                                     ) : (
                                         <p className="text-sm">
-                                            A new meeting could run for <span className="font-medium">{minutes(row.allowance.allowedSeconds)}</span>.
+                                            A new meeting could run for <span className="font-medium">{minutesDown(row.allowance.allowedSeconds)}</span>.
                                         </p>
                                     )}
                                     {row.state === 'FAILED' && platform === false && (

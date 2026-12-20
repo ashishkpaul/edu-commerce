@@ -52,12 +52,16 @@ export class BbbCallbackService {
         }
 
         // Persist before processing. The unique index keeps the first callback for a meeting.
+        // `createdAt` is written from this process's clock on purpose: it is the end time the meeting is billed to,
+        // and it is compared with `startedAt`, which this process wrote. The database default would use the
+        // database's time zone, which can differ from this process's by hours and turn the billed time into the
+        // minimum or the whole reservation.
         const inboxRepo = this.connection.getRepository(ctx, BbbWebhookInbox);
         await inboxRepo
             .createQueryBuilder()
             .insert()
             .into(BbbWebhookInbox)
-            .values({ bbbMeetingId: meetingId, status: BbbInboxStatus.RECEIVED, attempts: 0 })
+            .values({ bbbMeetingId: meetingId, status: BbbInboxStatus.RECEIVED, attempts: 0, createdAt: new Date() })
             .orIgnore()
             .execute();
         const row = await inboxRepo.findOneOrFail({ where: { bbbMeetingId: meetingId } });

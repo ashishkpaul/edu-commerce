@@ -93,7 +93,8 @@ async function activeMeeting(ranSeconds = 600) {
     const room = await freeRooms.ensureFreeRoom({} as never, ++channelSeq as never);
     const { meeting } = await reserveSvc.reserve(ctx, room.id);
     await provisioner.provision(meeting.id);
-    await db.query(`UPDATE bbb_meeting SET "startedAt" = now() - ($2 || ' seconds')::interval WHERE id = $1`, [meeting.id, String(ranSeconds)]);
+    // Written from the process clock, as the provisioner does, not from the database clock.
+    await db.query(`UPDATE bbb_meeting SET "startedAt" = $2 WHERE id = $1`, [meeting.id, new Date(Date.now() - ranSeconds * 1000)]);
     return { room, meeting: (await db.getRepository(BbbMeeting).findOneOrFail({ where: { id: meeting.id } })) as BbbMeeting };
 }
 const meetingOf = (id: unknown) => db.getRepository(BbbMeeting).findOneOrFail({ where: { id: id as never } }) as Promise<BbbMeeting>;
@@ -108,6 +109,9 @@ describe.skipIf(!adminUrl)('BBB completion, end callback and reconciliation on P
         setEntityIdStrategy(new AutoIncrementIdStrategy(), entities as never);
         admin = await new DataSource({ type: 'postgres', url: adminUrl }).initialize();
         await admin.query(`CREATE DATABASE "${dbName}"`);
+        // The database clock deliberately runs in a time zone far from this process's, as it can in a deployment.
+        // Every `createdAt` default then differs from the process clock by hours; the code must not depend on it.
+        await admin.query(`ALTER DATABASE "${dbName}" SET timezone = 'Pacific/Kiritimati'`);
         const url = new URL(adminUrl as string);
         url.pathname = `/${dbName}`;
         db = await new DataSource({ type: 'postgres', url: url.toString(), migrations: await loadMigrations(), entities }).initialize();
@@ -246,6 +250,19 @@ describe.skipIf(!adminUrl)('BBB completion, end callback and reconciliation on P
         expect(await usedToday(room.channelId)).toBe(used);
     });
 
+    it('bills a callback to the process clock even when the database time zone differs', async () => {
+        const { meeting } = await activeMeeting(300);
+        const before = Date.now();
+        await callbacks.ingest(ctx, { meetingId: meeting.bbbMeetingId, token: bbbCallbackToken(SECRET, meeting.bbbMeetingId) });
+        const [row] = await db.query(`select "createdAt" from bbb_webhook_inbox where "bbbMeetingId" = $1`, [meeting.bbbMeetingId]);
+        expect(Math.abs(new Date(row.createdAt).getTime() - before)).toBeLessThan(5_000);
+        const done = await meetingOf(meeting.id);
+        expect(done.state).toBe('COMPLETED');
+        const [ledger] = await ledgerRows(meeting.id);
+        expect(ledger.seconds).toBeGreaterThanOrEqual(300);
+        expect(ledger.seconds).toBeLessThan(306);
+    });
+
     it('a bad token is refused with 401, saves nothing and leaves usage as it was', async () => {
         const { room, meeting } = await activeMeeting();
         const before = await usedToday(room.channelId);
@@ -355,7 +372,7 @@ describe.skipIf(!adminUrl)('BBB completion, end callback and reconciliation on P
 
     it('asks BBB to end a meeting that is still running well past its scheduled end, then confirms next run', async () => {
         const { meeting } = await activeMeeting(4000);
-        await db.query(`UPDATE bbb_meeting SET "scheduledEndAt" = now() - interval '6 minutes' WHERE id = $1`, [meeting.id]);
+        await db.query(`UPDATE bbb_meeting SET "scheduledEndAt" = $2 WHERE id = $1`, [meeting.id, new Date(Date.now() - 6 * 60_000)]);
         expect((await reconciler.run(ctx)).endRequested).toBeGreaterThanOrEqual(1);
         expect(fake.callsTo('end').map(c => c.params.meetingID)).toContain(meeting.bbbMeetingId);
         expect((await meetingOf(meeting.id)).state).toBe('ACTIVE'); // not closed on our own word
@@ -368,7 +385,7 @@ describe.skipIf(!adminUrl)('BBB completion, end callback and reconciliation on P
 
     it('does not ask BBB to end a meeting that is only a little past its scheduled end', async () => {
         const { meeting } = await activeMeeting(3000);
-        await db.query(`UPDATE bbb_meeting SET "scheduledEndAt" = now() - interval '1 minute' WHERE id = $1`, [meeting.id]);
+        await db.query(`UPDATE bbb_meeting SET "scheduledEndAt" = $2 WHERE id = $1`, [meeting.id, new Date(Date.now() - 60_000)]);
         await reconciler.run(ctx);
         expect(fake.callsTo('end').filter(c => c.params.meetingID === meeting.bbbMeetingId)).toHaveLength(0);
     });
