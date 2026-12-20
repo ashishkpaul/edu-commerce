@@ -433,14 +433,17 @@ Prepaid service completion is decided (DEC-076: an attended live session, record
 
 Seller-scoped moderation and one public reply, buyer reports, cached aggregate rating invalidated on each moderation change, React Dashboard pages (`defineDashboardExtension`; no Angular), versioned `ReviewSubmitted` and `ReviewApproved` events. **Acceptance:** a seller cannot see or moderate another Channel's reviews; pending reviews never change the aggregate.
 
-### Task 13.6: Review-submission feature gate *(proposed follow-up; not approved to build; no code in the DEC-074 documentation PR)*
+### Task 13.6: Review-submission feature gate *(proposed follow-up: scope approved for planning on 20 Dec 2026; implementation not approved until the owner approves the implementation plan; no code in the DEC-074 documentation PR)*
 **Why.** DEC-074 item 3 (deletion and retention) is with Legal. Until it is decided, review submission must not be open to real customers, and today only a release gate says so: the Shop API mutations exist and no flag turns them off.
 
 **Proposed behaviour (to be confirmed by the owner before any code).**
 - A server-side option, closed by default outside development and opened explicitly by operations once Legal has decided. A new environment variable would follow the AGENTS.md rule (`environment.d.ts`, `vendure-config.ts`, RUNBOOK) and be read in `vendure-config.ts` only.
 - While closed, `submitProductReview` and `updateProductReview` are refused with a stable error code, so no new review text or author snapshot is stored. `reviewEligibility` should report a clear "submission closed" reason so a future storefront can say why.
-- Not affected: public reads of approved reviews and `Product.reviewSummary` (ADR-004), `myProductReviews`, the buyer's own `deleteProductReview` and `reportProductReview` (to be confirmed: removing one's own data and reporting are not new submissions), and all Admin API moderation and the Dashboard Product Reviews page.
-- Tests: closed gate refuses both mutations and writes no row; open gate behaves as today; reads and moderation work while closed; the default is closed in a non-dev environment.
+- Not affected (confirmed by the owner, 20 Dec 2026): public reads of approved reviews and `Product.reviewSummary` (ADR-004), `myProductReviews`, `deleteProductReview`, `reportProductReview`, and all Admin API moderation and the Dashboard Product Reviews page.
+  - `deleteProductReview` is a Customer voluntarily deleting their own review. It is separate from the unresolved DEC-074 policy for what happens when the Customer *account* is deleted. The existing ownership check stays (a review that is missing or not the Customer's removes nothing) and so does the existing `DELETED` audit event.
+  - `reportProductReview` is a Customer reporting another review. It is a moderation and safety action and must remain available.
+- Tests (explicit, with the gate closed): closed gate refuses `submitProductReview` and `updateProductReview` and writes no row; `deleteProductReview` still removes the Customer's own review, writes one `DELETED` audit row, and does not remove another Customer's review; `reportProductReview` still records a report and still applies the hide threshold; public reads, `reviewSummary` and Admin moderation work while closed; open gate behaves as today; the default is closed in a non-dev environment.
+- **Retention note (DEC-074 item 3).** The existing audit rows (`product_review_audit`) keep identifiers after a review is gone: the review id, the Channel id, the actor type and the Customer id as actor, and the review's state. This applies to a Customer deleting their own review (`DELETED`) and to account deletion (`ANONYMISED` or `DELETED`). No review text is kept in them. Whether those identifiers are kept, anonymised or purged is part of the eventual Legal retention decision, so the gate does not change them.
 - Touches no payment, order or settlement behaviour.
 
 ## Phase 14 — BigBlueButton free room (ADR-005, ADR-006, PLUGIN-ROADMAP §3.4) — release 1.0 first
