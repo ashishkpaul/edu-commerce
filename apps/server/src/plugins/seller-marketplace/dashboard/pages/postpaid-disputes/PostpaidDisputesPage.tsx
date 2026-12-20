@@ -15,6 +15,7 @@ import {
     api,
 } from '@/vdb/index.js';
 import React, { useCallback, useEffect, useState } from 'react';
+import { ActiveChannelBound } from '../../channel-binding.js';
 
 import {
     DISPUTED_POSTPAID_ENQUIRIES_QUERY,
@@ -34,7 +35,16 @@ interface DisputedEnquiryItem {
     disputeReason?: string | null;
 }
 
+/** Starts over when the Dashboard's active Channel changes, without a browser reload. */
 export function PostpaidDisputesPage() {
+    return (
+        <ActiveChannelBound>
+            <PostpaidDisputesPageContent />
+        </ActiveChannelBound>
+    );
+}
+
+function PostpaidDisputesPageContent() {
     const [items, setItems] = useState<DisputedEnquiryItem[]>([]);
     const [loading, setLoading] = useState(true);
     const [errorMessage, setErrorMessage] = useState<string | null>(null);

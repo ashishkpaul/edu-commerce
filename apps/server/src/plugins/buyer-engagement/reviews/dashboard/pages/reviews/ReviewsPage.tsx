@@ -15,6 +15,7 @@ import {
     api,
 } from '@/vdb/index.js';
 import React, { useCallback, useEffect, useState } from 'react';
+import { ActiveChannelBound } from '../../channel-binding.js';
 
 import {
     APPROVE_PRODUCT_REVIEW_MUTATION,
@@ -58,7 +59,16 @@ function stateVariant(state: ReviewState): 'success' | 'warning' | 'destructive'
     return 'warning';
 }
 
+/** Starts over when the Dashboard's active Channel changes, without a browser reload. */
 export function ReviewsPage() {
+    return (
+        <ActiveChannelBound>
+            <ReviewsPageContent />
+        </ActiveChannelBound>
+    );
+}
+
+function ReviewsPageContent() {
     const [items, setItems] = useState<ReviewItem[]>([]);
     const [totalItems, setTotalItems] = useState(0);
     const [skip, setSkip] = useState(0);

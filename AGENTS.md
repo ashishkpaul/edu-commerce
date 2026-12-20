@@ -68,6 +68,12 @@ curl -s http://127.0.0.1:3002/admin-api -H 'Content-Type: application/json' \
 - The build rewrites `src/gql/graphql-env.d.ts` from the running schema. If you changed the Admin API schema, commit that diff; if you did not, `git restore` it.
 - Tables wider than the main column: use `<PageBlock column="full" ...>` and wrap the table in `overflow-x-auto`. Check new pages in a browser at desktop width, not only with type checks.
 - Permissions are enforced in resolvers. Hiding UI is not access control.
+- **Channel isolation in Dashboard pages (DEC-092).** The Dashboard switches Channel without reloading the browser page: it swaps the Channel token (read by every API call when it is sent) and refetches its own queries, so a page that loads data in its own `useEffect` keeps showing the previous Channel's data.
+  - A page that reads or changes Channel-scoped data renders its content under a parent that reads `useChannel()` and keys the content by `activeChannel.id` (see `ActiveChannelBound` in `seller-marketplace/dashboard/channel-binding.tsx`; each plugin keeps its own small copy). The key goes on the child, not on the component that calls the hook. Unmounting also stops a late response for the old Channel from reaching the new page.
+  - Do not bind global data or configuration to the Channel (the seller category taxonomy, a strategy list). Decide per page and say which in the PR.
+  - An action that acts on "the active Channel's seller" (pickup profile, the seller's own verification) calls `useChannelWriteGuard()` first and stops with a message when it returns false, because the token changes a moment before the page restarts.
+  - Backend operations still take the Channel from `RequestContext` and check ownership. A Channel id from the client is never authorisation.
+  - A new Channel-scoped page is checked in a browser by switching Default → Seller A → Seller B → Default without reloading, including a switch with an unsaved form and a switch while a request is pending.
 
 ## Production
 

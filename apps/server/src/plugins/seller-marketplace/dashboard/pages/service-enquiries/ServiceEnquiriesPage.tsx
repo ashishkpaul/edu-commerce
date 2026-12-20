@@ -16,6 +16,7 @@ import {
     usePermissions,
 } from '@/vdb/index.js';
 import React, { useCallback, useEffect, useState } from 'react';
+import { ActiveChannelBound } from '../../channel-binding.js';
 
 import {
     ACKNOWLEDGE_ENQUIRY_MUTATION,
@@ -41,7 +42,16 @@ interface ServiceEnquiryItem {
     completionSummary?: string | null;
 }
 
+/** Starts over when the Dashboard's active Channel changes, without a browser reload. */
 export function ServiceEnquiriesPage() {
+    return (
+        <ActiveChannelBound>
+            <ServiceEnquiriesPageContent />
+        </ActiveChannelBound>
+    );
+}
+
+function ServiceEnquiriesPageContent() {
     const { hasPermissions } = usePermissions();
     const canManage = hasPermissions(['ManageSellerEnquiries']);
     const canReportCompletion = hasPermissions(['ReportPostpaidCompletion']);
