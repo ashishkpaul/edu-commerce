@@ -31,6 +31,7 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 
 import { ERROR_BOX, NOTICE_BOX, dateTime } from '../../format.js';
+import { useBbbChannelKey } from '../../useBbbChannelKey.js';
 import { useBbbViewScope } from '../../useBbbViewScope.js';
 import {
     BBB_SERVERS_QUERY,
@@ -58,8 +59,13 @@ type Editor =
 const ALGORITHMS = ['sha256', 'sha1', 'sha512'];
 const MIN_SECRET_LENGTH = 16;
 
-/** Server settings are platform operations (DEC-080). A seller who types the URL gets a plain notice, not API errors. */
+/** Starts over when the Dashboard's active Channel changes, without a browser reload. */
 export function BbbServersPage() {
+    return <BbbServersPageContent key={useBbbChannelKey()} />;
+}
+
+/** Server settings are platform operations (DEC-080). A seller who types the URL gets a plain notice, not API errors. */
+function BbbServersPageContent() {
     const { hasPermissions } = usePermissions();
     const { platform } = useBbbViewScope();
     // Servers are platform-wide. A Super Admin working inside a seller Channel holds the permission but the API

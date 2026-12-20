@@ -21,6 +21,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 
 import { ERROR_BOX, dateTime, minutes, stateVariant } from '../../format.js';
 import { BBB_MEETINGS_QUERY } from '../../gql/operations.js';
+import { useBbbChannelKey } from '../../useBbbChannelKey.js';
 import { useBbbViewScope } from '../../useBbbViewScope.js';
 
 interface MeetingRow {
@@ -49,7 +50,12 @@ const STATE_FILTERS = [
     { value: 'COMPLETED', label: 'Completed' },
 ];
 
+/** Starts over when the Dashboard's active Channel changes, without a browser reload. */
 export function BbbMeetingsPage() {
+    return <BbbMeetingsPageContent key={useBbbChannelKey()} />;
+}
+
+function BbbMeetingsPageContent() {
     const { platform } = useBbbViewScope();
     const [rows, setRows] = useState<MeetingRow[]>([]);
     const [totalItems, setTotalItems] = useState(0);

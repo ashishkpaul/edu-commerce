@@ -24,6 +24,7 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 
 import { ERROR_BOX, NOTICE_BOX, dateTime, minutes, minutesDown, stateVariant } from '../../format.js';
+import { useBbbChannelKey } from '../../useBbbChannelKey.js';
 import { useBbbViewScope } from '../../useBbbViewScope.js';
 import { BbbRoomAvailability } from './BbbRoomAvailability.js';
 import { BbbRoomControls } from './BbbRoomControls.js';
@@ -101,7 +102,12 @@ function UsageBar({ used, cap, label }: { used: number; cap: number; label: stri
     );
 }
 
+/** Starts over when the Dashboard's active Channel changes, without a browser reload. */
 export function BbbFreeRoomsPage() {
+    return <BbbFreeRoomsPageContent key={useBbbChannelKey()} />;
+}
+
+function BbbFreeRoomsPageContent() {
     const { hasPermissions } = usePermissions();
     const { platform } = useBbbViewScope();
     // The server refuses a correction outside the platform view as well; this only hides the button.
