@@ -27,7 +27,7 @@
 | [ADR-019](ADR-019-production-runtime-infrastructure.md) | Production runtime infrastructure: Redis (BullMQ) job queue, S3-compatible asset storage, scaling prerequisites | Accepted (direction) | Before first production launch |
 | [ADR-020](ADR-020-fulfilment-dispatch-plugin.md) | Plugin ownership for automated fulfilment: a new `FulfilmentDispatchPlugin`, with a dependency-free `fulfilment-contracts` for shared events | Accepted (direction) | 1.1+ |
 | [ADR-021](ADR-021-guest-checkout-policy.md) | Guest checkout policy: authenticated buyer required for marketplace checkout; guest enquiries remain available | Accepted | 1.0+ |
-| [ADR-022](ADR-022-promotion-policy-across-split.md) | Promotion policy across the Order split: no marketplace promotions in 1.0, fail-closed settlement invariant | Proposed | 1.0+ |
+| [ADR-022](ADR-022-promotion-policy-across-split.md) | Promotion policy across the Order split: no marketplace promotions in 1.0, fail-closed settlement invariant | Accepted (direction) | 1.0+ |
 | [ADR-023](ADR-023-fee-bearer-decision.md) | Gateway and transfer fee-bearer decision: platform bears both Razorpay fees during the pilot, capped (needs Finance/Legal) | Proposed | 1.0+ |
 
 ## Cross-ADR amendments

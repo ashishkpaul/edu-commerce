@@ -1,6 +1,6 @@
 # ADR-022 — Promotion Policy Across the Order Split
 
-**Status:** Proposed (revised 12 December 2026; accept after Product/Finance review)  
+**Status:** Accepted as a direction (20 December 2026, owner; revised 12 December 2026). The acceptance does **not** authorise marketplace checkout launch, payment routing, Route transfers, refunds or promotion funding: transfers stay behind `enableRouteTransfers` (off), the Route spike result (DEC-069), ADR-023 sign-off by Finance/Legal, and the gates below; funding for promotions (D5) is still undecided  
 **Date:** 11 December 2026 · **Revised:** 12 December 2026  
 **Owners:** Product / Engineering / Finance  
 **Releases:** 1.0+  
