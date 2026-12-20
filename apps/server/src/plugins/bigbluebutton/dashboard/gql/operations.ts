@@ -129,6 +129,8 @@ const ROOM_ACCESS_FIELDS = /* GraphQL */ `
     message
     meetingState
     allowedMinutes
+    availableFrom
+    availableUntil
 `;
 
 export const BBB_ROOM_ACCESS_QUERY = /* GraphQL */ `
@@ -165,6 +167,14 @@ export const CREATE_BBB_INVITE_MUTATION = /* GraphQL */ `
             inviteUrl
             expiresAt
             maxUses
+        }
+    }
+`;
+
+export const SET_BBB_ROOM_AVAILABILITY_MUTATION = /* GraphQL */ `
+    mutation SetBbbRoomAvailability($input: SetBbbRoomAvailabilityInput!) {
+        setBbbRoomAvailability(input: $input) {
+            ${ROOM_ACCESS_FIELDS}
         }
     }
 `;

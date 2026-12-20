@@ -7,12 +7,14 @@ import type {TadaDocumentNode} from 'gql.tada';
  * verification feature).
  */
 export type BbbAttendeeOutcome = 'JOIN' | 'WAIT' | 'DENY';
-export type BbbAttendeeReason = 'INVITE_INVALID' | 'NOT_STARTED' | 'NOT_AVAILABLE';
+export type BbbAttendeeReason = 'INVITE_INVALID' | 'NOT_STARTED' | 'NOT_OPEN_YET' | 'CLOSED' | 'NOT_AVAILABLE';
 
 export interface BbbInviteAccessResult {
     bbbInviteAccess: {
         outcome: BbbAttendeeOutcome;
         reason: BbbAttendeeReason | null;
+        /** ISO time the room opens; only set with `NOT_OPEN_YET`. */
+        opensAt: string | null;
     };
 }
 
@@ -20,6 +22,7 @@ export interface JoinBbbRoomResult {
     joinBbbRoomAsAttendee: {
         outcome: BbbAttendeeOutcome;
         reason: BbbAttendeeReason | null;
+        opensAt: string | null;
         url: string | null;
     };
 }
@@ -29,6 +32,7 @@ export const BbbInviteAccessQuery = parse(`
         bbbInviteAccess(token: $token) {
             outcome
             reason
+            opensAt
         }
     }
 `) as unknown as TadaDocumentNode<BbbInviteAccessResult, {token: string}>;
@@ -38,6 +42,7 @@ export const JoinBbbRoomMutation = parse(`
         joinBbbRoomAsAttendee(token: $token, displayName: $displayName) {
             outcome
             reason
+            opensAt
             url
         }
     }

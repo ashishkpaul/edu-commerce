@@ -75,6 +75,19 @@ describe.skipIf(!adminUrl)('BBB tables on PostgreSQL', () => {
         }
     });
 
+    it('adds the optional availability window to the room as two nullable columns, empty for every room', async () => {
+        const cols = await db.query(
+            `select column_name, is_nullable, data_type from information_schema.columns where table_name = 'bbb_room' and column_name in ('availableFrom', 'availableUntil') order by 1`,
+        );
+        expect(cols).toEqual([
+            { column_name: 'availableFrom', is_nullable: 'YES', data_type: 'timestamp without time zone' },
+            { column_name: 'availableUntil', is_nullable: 'YES', data_type: 'timestamp without time zone' },
+        ]);
+        const [room] = await db.query(`INSERT INTO bbb_room ("channelId","kind","name","roomUid") VALUES (990001,'FREE','Free room','uid-window-null') RETURNING "availableFrom", "availableUntil"`);
+        expect(room).toEqual({ availableFrom: null, availableUntil: null });
+        await db.query(`DELETE FROM bbb_room WHERE "roomUid" = 'uid-window-null'`);
+    });
+
     it('creates the room, meeting, server, allowance and usage tables and their indexes', async () => {
         const tables = (await db.query(`select table_name from information_schema.tables where table_name like 'bbb_%' order by 1`)).map((r: any) => r.table_name);
         expect(tables).toEqual([
@@ -198,6 +211,13 @@ describe.skipIf(!adminUrl)('BBB tables on PostgreSQL', () => {
                 await db.undoLastMigration({ transaction: 'each' });
             }
         };
+        const availabilityColumns = async () =>
+            (await db.query(`select column_name from information_schema.columns where table_name = 'bbb_room' and column_name in ('availableFrom', 'availableUntil')`)).length;
+        expect(await availabilityColumns()).toBe(2);
+        for (let i = 0; i < 50 && (await availabilityColumns()) > 0; i++) {
+            await db.undoLastMigration({ transaction: 'each' });
+        }
+        expect(await availabilityColumns()).toBe(0);
         await undoUntilGone('bbb_webhook_inbox');
         expect(await names()).toHaveLength(7);
         await undoUntilGone('bbb_room_invite');

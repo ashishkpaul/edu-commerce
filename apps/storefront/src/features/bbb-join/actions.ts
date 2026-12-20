@@ -3,22 +3,11 @@
 import {mutate} from '@/platform/vendure/api';
 import {BbbInviteAccessQuery, JoinBbbRoomMutation} from './graphql';
 import {cleanDisplayName} from './display-name';
+import {stateFor, type InviteState} from './invite-state';
 
-/**
- * What the page is told. The reasons are coarse on purpose, like the server's: a bad, used or revoked link and a
- * room that is not available look the same, so a stranger learns nothing about rooms or sellers.
- */
-export type InviteState =
-    | {kind: 'join'}
-    | {kind: 'wait'}
-    | {kind: 'unavailable'}
-    | {kind: 'error'; message: string};
+export type {InviteState};
 
-export type JoinResult =
-    | {kind: 'join'; url: string}
-    | {kind: 'wait'}
-    | {kind: 'unavailable'}
-    | {kind: 'error'; message: string};
+export type JoinResult = {kind: 'join'; url: string} | Exclude<InviteState, {kind: 'join'}>;
 
 const GENERIC_ERROR = 'Something went wrong. Please try again in a moment.';
 
@@ -37,16 +26,6 @@ function safeUrl(value: string | null | undefined): string | null {
     } catch {
         return null;
     }
-}
-
-/**
- * The server answers JOIN, or DENY with a reason. `NOT_STARTED` is the only denial that means "come back soon":
- * the teacher has not started yet. Every other denial is shown as a link that does not work.
- */
-function stateFor(access: {outcome: string; reason: string | null}): InviteState {
-    if (access.outcome === 'JOIN') return {kind: 'join'};
-    if (access.outcome === 'WAIT' || access.reason === 'NOT_STARTED') return {kind: 'wait'};
-    return {kind: 'unavailable'};
 }
 
 export async function checkInviteAction(token: string): Promise<InviteState> {
@@ -73,7 +52,7 @@ export async function joinRoomAction(token: string, displayName: string): Promis
             return url ? {kind: 'join', url} : {kind: 'error', message: GENERIC_ERROR};
         }
         const state = stateFor(result);
-        return state.kind === 'wait' ? {kind: 'wait'} : {kind: 'unavailable'};
+        return state.kind === 'join' ? {kind: 'error', message: GENERIC_ERROR} : state;
     } catch (error) {
         return {kind: 'error', message: friendlyError(error)};
     }

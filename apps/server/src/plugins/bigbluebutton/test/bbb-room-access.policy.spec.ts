@@ -12,6 +12,8 @@ import { cleanDisplayName } from '../bbb-meeting-params';
 const NOW = new Date('2026-12-18T10:00:00Z');
 const later = new Date(NOW.getTime() + 30 * 60_000);
 const earlier = new Date(NOW.getTime() - 1000);
+const at = (seconds: number) => new Date(NOW.getTime() + seconds * 1000);
+const win = (from: Date | null, until: Date | null) => ({ state: BbbRoomState.IDLE, availableFrom: from, availableUntil: until });
 
 const base: RoomAccessFacts = {
     actor: 'MODERATOR',
@@ -53,6 +55,23 @@ describe('room access policy', () => {
         ['attendee, suspended seller: denied', f({ actor: 'ATTENDEE', sellerCanUseBbb: false, meeting: open(BbbMeetingState.ACTIVE) }), 'DENY', 'SELLER_NOT_ACTIVE'],
         ['attendee, meeting past its end: denied', f({ actor: 'ATTENDEE', meeting: open(BbbMeetingState.ACTIVE, earlier) }), 'DENY', 'MEETING_ENDED'],
         ['attendee ignores the platform flag', f({ actor: 'ATTENDEE', platformView: true, meeting: open(BbbMeetingState.ACTIVE) }), 'JOIN', null],
+        // availability window
+        ['moderator, before the window opens: denied', f({ room: win(at(1), null) }), 'DENY', 'NOT_OPEN_YET'],
+        ['moderator, exactly when the window opens: may start', f({ room: win(at(0), null) }), 'START', null],
+        ['moderator, inside the window: may start', f({ room: win(at(-60), at(3600)) }), 'START', null],
+        ['moderator, a full minute left in the window: may start', f({ room: win(null, at(60)) }), 'START', null],
+        ['moderator, 59 seconds left in the window: closed', f({ room: win(null, at(59)) }), 'DENY', 'WINDOW_CLOSED'],
+        ['moderator, exactly at the closing time: closed', f({ room: win(null, at(0)) }), 'DENY', 'WINDOW_CLOSED'],
+        ['moderator, after the closing time: closed', f({ room: win(at(-7200), at(-3600)) }), 'DENY', 'WINDOW_CLOSED'],
+        ['moderator, empty window on both sides: same as no window', f({ room: win(null, null) }), 'START', null],
+        ['window beats an exhausted allowance and a missing server', f({ room: win(at(5), null), allowedSeconds: 0, serverAvailable: false }), 'DENY', 'NOT_OPEN_YET'],
+        ['a running meeting is not gated by a window that is not open', f({ room: win(at(3600), at(7200)), meeting: open(BbbMeetingState.ACTIVE) }), 'JOIN', null],
+        ['a running meeting is not gated by a window that has closed', f({ room: win(null, at(-5)), meeting: open(BbbMeetingState.ACTIVE) }), 'JOIN', null],
+        ['suspended seller beats the window', f({ sellerCanUseBbb: false, room: win(at(5), null) }), 'DENY', 'SELLER_NOT_ACTIVE'],
+        ['attendee, before the window opens: not open yet', f({ actor: 'ATTENDEE', room: win(at(5), null) }), 'DENY', 'NOT_OPEN_YET'],
+        ['attendee, after the window closes: closed', f({ actor: 'ATTENDEE', room: win(null, at(-5)) }), 'DENY', 'WINDOW_CLOSED'],
+        ['attendee, inside the window and no meeting yet: not started', f({ actor: 'ATTENDEE', room: win(at(-5), at(3600)) }), 'DENY', 'NOT_STARTED'],
+        ['attendee, invite not usable beats the window', f({ actor: 'ATTENDEE', inviteUsable: false, room: win(at(5), null) }), 'DENY', 'INVITE_INVALID'],
     ];
 
     it.each(table)('%s', (_name, facts, outcome, reason) => {
@@ -87,9 +106,11 @@ describe('room access policy', () => {
         expect(canManageInvites({ ...ok, room: null })).toEqual({ outcome: 'DENY', reason: 'ROOM_MISSING' });
     });
 
-    it('tells an attendee only three things, and hides a suspended seller as "not available"', () => {
+    it('tells an attendee only a few things, and hides a suspended seller as "not available"', () => {
         expect(attendeeSafeReason('INVITE_INVALID')).toBe('INVITE_INVALID');
         expect(attendeeSafeReason('NOT_STARTED')).toBe('NOT_STARTED');
+        expect(attendeeSafeReason('NOT_OPEN_YET')).toBe('NOT_OPEN_YET');
+        expect(attendeeSafeReason('WINDOW_CLOSED')).toBe('CLOSED');
         for (const reason of ['SELLER_NOT_ACTIVE', 'ROOM_MISSING', 'MEETING_ENDED', 'NO_SERVER', 'ALLOWANCE_EXHAUSTED', 'PLATFORM_VIEW'] as const) {
             expect(attendeeSafeReason(reason), reason).toBe('NOT_AVAILABLE');
         }

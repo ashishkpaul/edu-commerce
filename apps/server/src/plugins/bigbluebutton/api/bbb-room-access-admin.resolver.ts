@@ -1,7 +1,8 @@
 import { Inject } from '@nestjs/common';
-import { Mutation, Query, Resolver } from '@nestjs/graphql';
+import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { Allow, Ctx, RequestContext } from '@vendure/core';
 
+import { BbbRoomAvailabilityService, RoomAvailabilityInput } from '../access/bbb-room-availability.service';
 import { BbbRoomAccessService, ModeratorAccess, ModeratorJoin, denyMessage } from '../access/bbb-room-access.service';
 import { ResolvedBigBlueButtonPluginOptions } from '../bigbluebutton.options';
 import { BBB_PLUGIN_OPTIONS } from '../constants';
@@ -15,6 +16,8 @@ function view(access: ModeratorAccess) {
         message: decision.outcome === 'DENY' ? denyMessage(decision.reason) : null,
         meetingState: access.meetingState,
         allowedMinutes: access.allowedMinutes,
+        availableFrom: access.availableFrom,
+        availableUntil: access.availableUntil,
     };
 }
 
@@ -26,6 +29,7 @@ function view(access: ModeratorAccess) {
 export class BbbRoomAccessAdminResolver {
     constructor(
         private readonly access: BbbRoomAccessService,
+        private readonly availability: BbbRoomAvailabilityService,
         @Inject(BBB_PLUGIN_OPTIONS) private readonly options: ResolvedBigBlueButtonPluginOptions,
     ) {}
 
@@ -59,5 +63,12 @@ export class BbbRoomAccessAdminResolver {
             expiresAt: invite.expiresAt,
             maxUses: invite.maxUses,
         };
+    }
+
+    @Mutation()
+    @Allow(manageBbbRoomPermission.Permission)
+    async setBbbRoomAvailability(@Ctx() ctx: RequestContext, @Args() args: { input: RoomAvailabilityInput }) {
+        await this.availability.set(ctx, args.input);
+        return view(await this.access.previewModerator(ctx));
     }
 }

@@ -48,4 +48,15 @@ export class BbbRoom extends VendureEntity {
 
     @Column({ type: 'int', default: 0 })
     failureCount: number;
+
+    /**
+     * Optional availability window set by the seller. Both empty means always available. A new meeting cannot
+     * start before `availableFrom`, and a meeting started inside the window is ended by BBB at `availableUntil`.
+     * Stored in UTC. It never starts a meeting by itself.
+     */
+    @Column({ type: 'timestamp', nullable: true })
+    availableFrom: Date | null;
+
+    @Column({ type: 'timestamp', nullable: true })
+    availableUntil: Date | null;
 }

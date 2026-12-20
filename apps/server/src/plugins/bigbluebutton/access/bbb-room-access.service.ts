@@ -28,6 +28,9 @@ export interface ModeratorAccess {
     meetingState: BbbMeetingState | null;
     /** Minutes a new meeting could run (0 when none). */
     allowedMinutes: number;
+    /** The room's availability window (UTC), or null when it has none. */
+    availableFrom: Date | null;
+    availableUntil: Date | null;
 }
 
 export interface ModeratorJoin extends ModeratorAccess {
@@ -37,7 +40,9 @@ export interface ModeratorJoin extends ModeratorAccess {
 
 export interface AttendeeAccess {
     outcome: 'JOIN' | 'WAIT' | 'DENY';
-    reason: 'INVITE_INVALID' | 'NOT_STARTED' | 'NOT_AVAILABLE' | null;
+    reason: 'INVITE_INVALID' | 'NOT_STARTED' | 'NOT_OPEN_YET' | 'CLOSED' | 'NOT_AVAILABLE' | null;
+    /** Only with `NOT_OPEN_YET`: when the room opens. */
+    opensAt: Date | null;
 }
 
 export interface AttendeeJoin extends AttendeeAccess {
@@ -138,11 +143,11 @@ export class BbbRoomAccessService {
         }
         const confirmed = await this.confirmedMeeting(ctx, meeting);
         if (!confirmed) {
-            return { outcome: 'DENY', reason: 'NOT_AVAILABLE', url: null };
+            return { outcome: 'DENY', reason: 'NOT_AVAILABLE', opensAt: null, url: null };
         }
         // Spend the use only now that BBB has confirmed the meeting, so an outage does not burn the invite.
         if (!(await this.invites.spend(ctx, invite.id, now))) {
-            return { outcome: 'DENY', reason: 'INVITE_INVALID', url: null };
+            return { outcome: 'DENY', reason: 'INVITE_INVALID', opensAt: null, url: null };
         }
         const url = this.client.buildJoinUrl(confirmed.credentials, {
             meetingID: meeting.bbbMeetingId,
@@ -170,7 +175,7 @@ export class BbbRoomAccessService {
             actor: 'MODERATOR',
             platformView: scope.platform,
             sellerCanUseBbb,
-            room: room ? { state: room.state } : null,
+            room: room ? { state: room.state, availableFrom: room.availableFrom, availableUntil: room.availableUntil } : null,
             meeting: meeting ? { state: meeting.state, scheduledEndAt: meeting.scheduledEndAt } : null,
             inviteUsable: false,
             allowedSeconds: status?.allowedSeconds ?? 0,
@@ -186,6 +191,8 @@ export class BbbRoomAccessService {
                 decision,
                 meetingState: meeting?.state ?? null,
                 allowedMinutes: Math.floor((status?.allowedSeconds ?? 0) / 60),
+                availableFrom: room?.availableFrom ?? null,
+                availableUntil: room?.availableUntil ?? null,
             } satisfies ModeratorAccess,
         };
     }
@@ -202,7 +209,7 @@ export class BbbRoomAccessService {
             actor: 'ATTENDEE',
             platformView: false,
             sellerCanUseBbb,
-            room: room ? { state: room.state } : null,
+            room: room ? { state: room.state, availableFrom: room.availableFrom, availableUntil: room.availableUntil } : null,
             meeting: meeting ? { state: meeting.state, scheduledEndAt: meeting.scheduledEndAt } : null,
             inviteUsable: usable,
             allowedSeconds: 0,
@@ -212,8 +219,13 @@ export class BbbRoomAccessService {
         });
         const access: AttendeeAccess =
             decision.outcome === 'DENY'
-                ? { outcome: 'DENY', reason: attendeeSafeReason(decision.reason) }
-                : { outcome: decision.outcome === 'START' ? 'WAIT' : decision.outcome, reason: null };
+                ? {
+                      outcome: 'DENY',
+                      reason: attendeeSafeReason(decision.reason),
+                      // Only a holder of a usable invite gets here, so the opening time is not shown to strangers.
+                      opensAt: decision.reason === 'NOT_OPEN_YET' ? (room?.availableFrom ?? null) : null,
+                  }
+                : { outcome: decision.outcome === 'START' ? 'WAIT' : decision.outcome, reason: null, opensAt: null };
         return { access, invite: usable ? invite : null, meeting };
     }
 
@@ -271,6 +283,10 @@ export function denyMessage(reason: string | null): string {
             return 'The free room allowance is used up for now. Try again after it resets.';
         case 'NO_SERVER':
             return 'Live sessions are not available right now. Please try again later.';
+        case 'NOT_OPEN_YET':
+            return 'This room is not open yet. It opens at the time set in its availability window.';
+        case 'WINDOW_CLOSED':
+            return 'This room is closed. Its availability window has ended. Change or clear the window to start a meeting.';
         case 'MEETING_ENDED':
             return 'This meeting has ended.';
         default:

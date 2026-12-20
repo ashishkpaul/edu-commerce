@@ -3,6 +3,7 @@ import { PluginCommonModule, Type, VendurePlugin } from '@vendure/core';
 import { BbbInviteService } from './access/bbb-invite.service';
 import { BbbJoinRateLimiter } from './access/bbb-join-rate-limiter';
 import { BbbRoomAccessService } from './access/bbb-room-access.service';
+import { BbbRoomAvailabilityService } from './access/bbb-room-availability.service';
 import { BbbSellerGateService } from './access/bbb-seller-gate.service';
 import { BbbAllowanceService } from './allowance/bbb-allowance.service';
 import { FreeRoomQuotaReader } from './allowance/free-room-quota.reader';
@@ -93,6 +94,7 @@ import { BbbStateService } from './services/bbb-state.service';
         BbbJoinRateLimiter,
         BbbInviteService,
         BbbRoomAccessService,
+        BbbRoomAvailabilityService,
         BbbMeetingCompletionService,
         BbbCallbackService,
         BbbReconciliationService,

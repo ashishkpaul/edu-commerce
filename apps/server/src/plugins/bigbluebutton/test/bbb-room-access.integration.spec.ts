@@ -10,6 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BbbInviteService, hashInviteToken } from '../access/bbb-invite.service';
 import { BbbJoinRateLimiter } from '../access/bbb-join-rate-limiter';
 import { BbbRoomAccessService } from '../access/bbb-room-access.service';
+import { BbbRoomAvailabilityService } from '../access/bbb-room-availability.service';
 import { BbbAllowanceService } from '../allowance/bbb-allowance.service';
 import { resolveBigBlueButtonOptions } from '../bigbluebutton.options';
 import { BbbApiClient } from '../client/bbb-api.client';
@@ -69,6 +70,8 @@ let freeRooms: BbbFreeRoomService;
 let provisioner: BbbMeetingProvisionerService;
 let invites: BbbInviteService;
 let access: BbbRoomAccessService;
+let availability: BbbRoomAvailabilityService;
+let meetingsService: BbbFreeMeetingService;
 
 /** A request as the seller of `channelId` (or the platform when it is the Default Channel). */
 function asSeller(channelId: unknown, ip = '10.0.0.1'): RequestContext {
@@ -126,13 +129,17 @@ describe.skipIf(!adminUrl)('BBB room access and join on PostgreSQL', () => {
         freeRooms = new BbbFreeRoomService(connection as never);
         const eventBus = { publish: async () => undefined } as never;
         const meetings = new BbbFreeMeetingService(connection as never, allowance, servers, state, eventBus, options);
+        meetingsService = meetings;
         const client = new BbbApiClient(options);
         provisioner = new BbbMeetingProvisionerService(connection as never, {} as never, eventBus, { create: async () => ({}) } as never, servers, client, state, allowance, options);
         invites = new BbbInviteService(connection as never);
+        const scopeStub = { scope: async (c: { channelId: unknown }) => ({ platform: String(c.channelId) === platformChannel, channelId: c.channelId }) } as never;
+        const gateStub = { canUseBbb: async (_c: unknown, channelId: unknown) => readiness.get(String(channelId)) ?? false } as never;
+        availability = new BbbRoomAvailabilityService(connection as never, scopeStub, gateStub);
         access = new BbbRoomAccessService(
             connection as never,
-            { scope: async (c: { channelId: unknown }) => ({ platform: String(c.channelId) === platformChannel, channelId: c.channelId }) } as never,
-            { canUseBbb: async (_c: unknown, channelId: unknown) => readiness.get(String(channelId)) ?? false } as never,
+            scopeStub,
+            gateStub,
             allowance,
             servers,
             meetings,
@@ -219,8 +226,8 @@ describe.skipIf(!adminUrl)('BBB room access and join on PostgreSQL', () => {
 
         readiness.set(String((ctx as never as { channelId: string }).channelId), false);
         expect((await access.joinModerator(ctx)).url).toBeNull();
-        expect(await access.joinAttendee(anon(), issued.token, 'Ravi S')).toEqual({ outcome: 'DENY', reason: 'NOT_AVAILABLE', url: null });
-        expect(await access.previewAttendee(anon(), issued.token)).toEqual({ outcome: 'DENY', reason: 'NOT_AVAILABLE' });
+        expect(await access.joinAttendee(anon(), issued.token, 'Ravi S')).toEqual({ outcome: 'DENY', reason: 'NOT_AVAILABLE', opensAt: null, url: null });
+        expect(await access.previewAttendee(anon(), issued.token)).toEqual({ outcome: 'DENY', reason: 'NOT_AVAILABLE', opensAt: null });
     });
 
     it('preview and join agree for every state: a denied preview is a denied join', async () => {
@@ -305,8 +312,8 @@ describe.skipIf(!adminUrl)('BBB room access and join on PostgreSQL', () => {
 
         const second = await access.createInvite(ctx);
         expect(second.token).not.toBe(first.token);
-        expect(await access.previewAttendee(anon(), first.token)).toEqual({ outcome: 'DENY', reason: 'INVITE_INVALID' });
-        expect(await access.previewAttendee(anon(), second.token)).toEqual({ outcome: 'DENY', reason: 'NOT_STARTED' });
+        expect(await access.previewAttendee(anon(), first.token)).toEqual({ outcome: 'DENY', reason: 'INVITE_INVALID', opensAt: null });
+        expect(await access.previewAttendee(anon(), second.token)).toEqual({ outcome: 'DENY', reason: 'NOT_STARTED', opensAt: null });
     });
 
     it('lets the invited person join as VIEWER only after the seller started the meeting, and never starts one', async () => {
@@ -314,14 +321,14 @@ describe.skipIf(!adminUrl)('BBB room access and join on PostgreSQL', () => {
         const { ctx } = await seller();
         const { token } = await access.createInvite(ctx);
         const before = await counts();
-        expect(await access.joinAttendee(anon(), token, 'Ravi S')).toEqual({ outcome: 'DENY', reason: 'NOT_STARTED', url: null });
+        expect(await access.joinAttendee(anon(), token, 'Ravi S')).toEqual({ outcome: 'DENY', reason: 'NOT_STARTED', opensAt: null, url: null });
         expect(await counts()).toEqual(before); // an attendee can never cause a meeting
         expect(fake.calls).toHaveLength(0);
 
         await access.startMeeting(ctx);
-        expect(await access.previewAttendee(anon(), token)).toEqual({ outcome: 'WAIT', reason: null });
+        expect(await access.previewAttendee(anon(), token)).toEqual({ outcome: 'WAIT', reason: null, opensAt: null });
         const meeting = await startedMeeting(ctx);
-        expect(await access.previewAttendee(anon(), token)).toEqual({ outcome: 'JOIN', reason: null });
+        expect(await access.previewAttendee(anon(), token)).toEqual({ outcome: 'JOIN', reason: null, opensAt: null });
 
         const joined = await access.joinAttendee(anon(), token, '  Ravi   S ');
         expect(joined).toMatchObject({ outcome: 'JOIN', reason: null });
@@ -339,15 +346,15 @@ describe.skipIf(!adminUrl)('BBB room access and join on PostgreSQL', () => {
         for (let i = 0; i < 3; i++) {
             expect((await access.joinAttendee(anon(), token, 'Ravi S')).url, `join ${i + 1}`).not.toBeNull();
         }
-        expect(await access.joinAttendee(anon(), token, 'Ravi S')).toEqual({ outcome: 'DENY', reason: 'INVITE_INVALID', url: null });
+        expect(await access.joinAttendee(anon(), token, 'Ravi S')).toEqual({ outcome: 'DENY', reason: 'INVITE_INVALID', opensAt: null, url: null });
 
-        expect(await access.previewAttendee(anon(), 'short')).toEqual({ outcome: 'DENY', reason: 'INVITE_INVALID' });
-        expect(await access.previewAttendee(anon(), `${'A'.repeat(42)}!`)).toEqual({ outcome: 'DENY', reason: 'INVITE_INVALID' });
-        expect(await access.previewAttendee(anon(), 'A'.repeat(43))).toEqual({ outcome: 'DENY', reason: 'INVITE_INVALID' });
+        expect(await access.previewAttendee(anon(), 'short')).toEqual({ outcome: 'DENY', reason: 'INVITE_INVALID', opensAt: null });
+        expect(await access.previewAttendee(anon(), `${'A'.repeat(42)}!`)).toEqual({ outcome: 'DENY', reason: 'INVITE_INVALID', opensAt: null });
+        expect(await access.previewAttendee(anon(), 'A'.repeat(43))).toEqual({ outcome: 'DENY', reason: 'INVITE_INVALID', opensAt: null });
 
         const fresh = await access.createInvite(ctx);
         const inOneDay = new Date(Date.now() + 25 * 3_600_000);
-        expect(await access.previewAttendee(anon(), fresh.token, inOneDay)).toEqual({ outcome: 'DENY', reason: 'INVITE_INVALID' });
+        expect(await access.previewAttendee(anon(), fresh.token, inOneDay)).toEqual({ outcome: 'DENY', reason: 'INVITE_INVALID', opensAt: null });
     });
 
     it('two people racing for the last use of an invite: exactly one gets a link', async () => {
@@ -383,7 +390,7 @@ describe.skipIf(!adminUrl)('BBB room access and join on PostgreSQL', () => {
         const b = await seller();
         const { token } = await access.createInvite(a.ctx);
         await startedMeeting(b.ctx); // only B has a running meeting
-        expect(await access.joinAttendee(anon(), token, 'Ravi S')).toEqual({ outcome: 'DENY', reason: 'NOT_STARTED', url: null });
+        expect(await access.joinAttendee(anon(), token, 'Ravi S')).toEqual({ outcome: 'DENY', reason: 'NOT_STARTED', opensAt: null, url: null });
     });
 
     it('rate-limits repeated attempts from one address', async () => {
@@ -395,5 +402,130 @@ describe.skipIf(!adminUrl)('BBB room access and join on PostgreSQL', () => {
             error = e;
         }
         expect(String(error)).toMatch(/Too many attempts/);
+    });
+
+    // ---- availability window (DEC-089) ------------------------------------------------------------------
+
+    const minutes = (n: number) => new Date(Date.now() + n * 60_000);
+
+    it('without a window nothing changes: the room is always available and the preview reports no window', async () => {
+        await addServer();
+        const { ctx } = await seller();
+        expect(await access.previewModerator(ctx)).toMatchObject({ decision: { outcome: 'START' }, availableFrom: null, availableUntil: null });
+    });
+
+    it('before the window opens, the seller cannot start, an invited person is told when it opens, and nothing is created', async () => {
+        await addServer();
+        const { ctx } = await seller();
+        const from = minutes(120);
+        await availability.set(ctx, { availableFrom: from, availableUntil: minutes(180) });
+        const { token } = await access.createInvite(ctx); // an invite can still be sent ahead of time
+        const before = await counts();
+
+        expect(await access.previewModerator(ctx)).toMatchObject({ decision: { outcome: 'DENY', reason: 'NOT_OPEN_YET' }, availableFrom: from });
+        expect(await access.startMeeting(ctx)).toMatchObject({ decision: { outcome: 'DENY', reason: 'NOT_OPEN_YET' } });
+        expect(await access.previewAttendee(anon(), token)).toEqual({ outcome: 'DENY', reason: 'NOT_OPEN_YET', opensAt: from });
+        expect(await access.joinAttendee(anon(), token, 'Ravi S')).toEqual({ outcome: 'DENY', reason: 'NOT_OPEN_YET', opensAt: from, url: null });
+        expect(await counts()).toEqual(before);
+        expect(fake.calls).toHaveLength(0);
+    });
+
+    it('does not show the opening time to someone without a usable invite', async () => {
+        await addServer();
+        const { ctx } = await seller();
+        await availability.set(ctx, { availableFrom: minutes(120), availableUntil: null });
+        expect(await access.previewAttendee(anon('10.0.7.7'), randomBytes(32).toString('base64url'))).toEqual({ outcome: 'DENY', reason: 'INVITE_INVALID', opensAt: null });
+    });
+
+    it('after the window closes the seller cannot start and the invited person is told it is closed', async () => {
+        await addServer();
+        const { ctx, room } = await seller();
+        const { token } = await access.createInvite(ctx);
+        await availability.set(ctx, { availableFrom: null, availableUntil: minutes(10) });
+        await db.query(`UPDATE bbb_room SET "availableUntil" = now() - interval '1 minute' WHERE id = $1`, [room.id]);
+        expect(await access.startMeeting(ctx)).toMatchObject({ decision: { outcome: 'DENY', reason: 'WINDOW_CLOSED' } });
+        expect(await access.previewAttendee(anon(), token)).toEqual({ outcome: 'DENY', reason: 'CLOSED', opensAt: null });
+        // Too little of the window left to run the shortest meeting counts as closed too.
+        await db.query(`UPDATE bbb_room SET "availableUntil" = now() + interval '30 seconds' WHERE id = $1`, [room.id]);
+        expect(await access.startMeeting(ctx)).toMatchObject({ decision: { outcome: 'DENY', reason: 'WINDOW_CLOSED' } });
+    });
+
+    it('a meeting started inside a window never outlasts it: BBB duration, scheduled end and reserved seconds are clamped', async () => {
+        await addServer();
+        const { ctx, room } = await seller();
+        await availability.set(ctx, { availableFrom: minutes(-5), availableUntil: minutes(20) });
+        const meeting = await startedMeeting(ctx);
+
+        const until = (await db.getRepository(BbbRoom).findOneOrFail({ where: { id: room.id } })).availableUntil as Date;
+        expect(meeting.scheduledEndAt!.getTime()).toBeLessThanOrEqual(until.getTime());
+        const create = fake.callsTo('create').slice(-1)[0];
+        // BBB's duration is in whole minutes, rounded up, so it may exceed the window by less than a minute.
+        expect(Number(create.params.duration)).toBeLessThanOrEqual(21);
+        const grant = (await db.query(`SELECT "reservedSeconds" FROM bbb_allowance_grant WHERE "meetingId" = $1`, [meeting.id]))[0];
+        expect(Number(grant.reservedSeconds)).toBeLessThanOrEqual(20 * 60);
+        expect(Number(grant.reservedSeconds)).toBeGreaterThan(18 * 60);
+    });
+
+    it('without a window the meeting is sized by the allowance as before', async () => {
+        await addServer();
+        const { ctx } = await seller();
+        const meeting = await startedMeeting(ctx);
+        const grant = (await db.query(`SELECT "reservedSeconds" FROM bbb_allowance_grant WHERE "meetingId" = $1`, [meeting.id]))[0];
+        expect(Number(grant.reservedSeconds)).toBe(45 * 60);
+    });
+
+    it('the reservation itself refuses outside the window, so a window edited a moment ago cannot be missed', async () => {
+        await addServer();
+        const { room } = await seller();
+        await db.query(`UPDATE bbb_room SET "availableFrom" = now() + interval '1 hour' WHERE id = $1`, [room.id]);
+        const before = await counts();
+        await expect(meetingsService.reserve({} as never, room.id)).rejects.toThrow(/not open yet/);
+        await db.query(`UPDATE bbb_room SET "availableFrom" = NULL, "availableUntil" = now() - interval '1 minute' WHERE id = $1`, [room.id]);
+        await expect(meetingsService.reserve({} as never, room.id)).rejects.toThrow(/closed/);
+        expect(await counts()).toEqual(before);
+    });
+
+    it('a window set after a meeting started does not cut off joins: the meeting is ended by BBB, not by the policy', async () => {
+        await addServer();
+        const { ctx } = await seller();
+        const { token } = await access.createInvite(ctx);
+        await startedMeeting(ctx);
+        await availability.set(ctx, { availableFrom: minutes(60), availableUntil: minutes(120) });
+        expect(await access.joinModerator(ctx)).toMatchObject({ decision: { outcome: 'JOIN' } });
+        expect(await access.previewAttendee(anon(), token)).toEqual({ outcome: 'JOIN', reason: null, opensAt: null });
+    });
+
+    it('validates the window: a past closing time, a window shorter than a minute, and a bad date are refused; clearing works', async () => {
+        const { ctx, room } = await seller();
+        const now = new Date();
+        await expect(availability.set(ctx, { availableUntil: minutes(-1) }, now)).rejects.toThrow(/in the future/);
+        await expect(availability.set(ctx, { availableFrom: minutes(10), availableUntil: new Date(minutes(10).getTime() + 30_000) }, now)).rejects.toThrow(/at least a minute/);
+        await expect(availability.set(ctx, { availableFrom: minutes(20), availableUntil: minutes(10) }, now)).rejects.toThrow(/at least a minute/);
+        await expect(availability.set(ctx, { availableFrom: new Date('nope') }, now)).rejects.toThrow(/not a valid date/);
+        const untouched = await db.getRepository(BbbRoom).findOneOrFail({ where: { id: room.id } });
+        expect(untouched.availableFrom).toBeNull();
+        expect(untouched.availableUntil).toBeNull();
+
+        await availability.set(ctx, { availableFrom: minutes(5), availableUntil: minutes(65) }, now);
+        expect((await db.getRepository(BbbRoom).findOneOrFail({ where: { id: room.id } })).availableUntil).not.toBeNull();
+        await availability.set(ctx, {}, now);
+        const cleared = await db.getRepository(BbbRoom).findOneOrFail({ where: { id: room.id } });
+        expect(cleared.availableFrom).toBeNull();
+        expect(cleared.availableUntil).toBeNull();
+    });
+
+    it("changes only the active Channel's own room, and not for a suspended seller or the platform view", async () => {
+        const a = await seller();
+        const b = await seller();
+        await availability.set(a.ctx, { availableUntil: minutes(60) });
+        expect((await db.getRepository(BbbRoom).findOneOrFail({ where: { id: b.room.id } })).availableUntil).toBeNull();
+        expect((await db.getRepository(BbbRoom).findOneOrFail({ where: { id: a.room.id } })).availableUntil).not.toBeNull();
+
+        const suspended = await seller(false);
+        await expect(availability.set(suspended.ctx, { availableUntil: minutes(60) })).rejects.toThrow(/not available for this account/);
+        expect((await db.getRepository(BbbRoom).findOneOrFail({ where: { id: suspended.room.id } })).availableUntil).toBeNull();
+
+        platformChannel = '1';
+        await expect(availability.set(asSeller('1'), { availableUntil: minutes(60) })).rejects.toThrow(/Open a seller Channel/);
     });
 });
