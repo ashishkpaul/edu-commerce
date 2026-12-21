@@ -5,10 +5,10 @@ import {toIntlLocale} from '@/platform/i18n/locale-utils';
 
 interface PriceProps {
     value: number;
-    currencyCode?: string;
+    currencyCode: string;
 }
 
-export function Price({value, currencyCode = 'USD'}: PriceProps) {
+export function Price({value, currencyCode}: PriceProps) {
     const locale = useLocale();
     const intlLocale = toIntlLocale(locale);
     return (
