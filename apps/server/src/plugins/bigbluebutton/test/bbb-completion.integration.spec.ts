@@ -2,10 +2,10 @@ import { randomBytes } from 'crypto';
 import { readdirSync } from 'fs';
 import { join } from 'path';
 
-import { AutoIncrementIdStrategy, RequestContext } from '@vendure/core';
+import { AutoIncrementIdStrategy, Logger, RequestContext } from '@vendure/core';
 import { setEntityIdStrategy } from '@vendure/core/dist/entity/set-entity-id-strategy';
 import { DataSource, MigrationInterface } from 'typeorm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { BbbAllowanceService } from '../allowance/bbb-allowance.service';
 import { BbbMeetingCompletedEvent } from '../bbb-events';
@@ -303,6 +303,73 @@ describe.skipIf(!adminUrl)('BBB completion, end callback and reconciliation on P
         await provisioner.provision(meeting.id);
         await callbacks.retryPending(ctx, new Date(Date.now() + 120_000));
         expect((await meetingOf(meeting.id)).state).toBe('COMPLETED');
+    });
+
+    // ---- evidence log lines (DEC-096) --------------------------------------------------------------------
+
+    describe('log lines that record how a meeting was closed', () => {
+        let infoLines: string[];
+        beforeEach(() => {
+            infoLines = [];
+            vi.spyOn(Logger, 'info').mockImplementation((message: string) => {
+                infoLines.push(message);
+            });
+        });
+        afterEach(() => {
+            vi.restoreAllMocks();
+        });
+
+        it('a verified callback is logged with the internal meeting id and the completion with its time basis', async () => {
+            const { meeting } = await activeMeeting(400);
+            const token = bbbCallbackToken(SECRET, meeting.bbbMeetingId);
+            await callbacks.ingest(ctx, { meetingId: meeting.bbbMeetingId, token });
+
+            const received = infoLines.filter(line => line.includes('end callback'));
+            expect(received).toEqual([`A BBB end callback for meeting ${String(meeting.id)} was verified.`]);
+            const completed = infoLines.filter(line => line.includes('completed by'));
+            expect(completed).toHaveLength(1);
+            expect(completed[0]).toMatch(
+                new RegExp(`^BBB meeting ${String(meeting.id)} completed by WEBHOOK \\(end time basis: CALLBACK_RECEIVED_AT\\): started \\S+, ended \\S+, reserved \\d+s, billed \\d+s\\.$`),
+            );
+            // never the token, the secret or BBB's meeting id
+            for (const line of infoLines) {
+                expect(line).not.toContain(token);
+                expect(line).not.toContain(SECRET);
+                expect(line).not.toContain(meeting.bbbMeetingId);
+            }
+        });
+
+        it('a repeat callback is logged but completes nothing a second time', async () => {
+            const { meeting } = await activeMeeting(400);
+            const token = bbbCallbackToken(SECRET, meeting.bbbMeetingId);
+            await callbacks.ingest(ctx, { meetingId: meeting.bbbMeetingId, token });
+            await callbacks.ingest(ctx, { meetingId: meeting.bbbMeetingId, token });
+            expect(infoLines.filter(line => line.includes('end callback'))).toHaveLength(2);
+            expect(infoLines.filter(line => line.includes('completed by'))).toHaveLength(1);
+        });
+
+        it('a refused callback logs no completion and no verified-callback line', async () => {
+            const { meeting } = await activeMeeting(400);
+            await expect(callbacks.ingest(ctx, { meetingId: meeting.bbbMeetingId, token: 'wrong' })).rejects.toMatchObject({ status: 401 });
+            expect(infoLines).toEqual([]);
+        });
+
+        it('a meeting BBB reports as ended is logged with BBB_END_TIME', async () => {
+            const { meeting } = await activeMeeting(900);
+            fake.markEnded(meeting.bbbMeetingId, Date.now() - 300_000);
+            await reconciler.run(ctx);
+            const line = infoLines.find(l => l.includes(`BBB meeting ${String(meeting.id)} completed`));
+            expect(line).toContain('completed by RECONCILIATION (end time basis: BBB_END_TIME)');
+        });
+
+        it('a meeting BBB no longer knows (notFound) is logged with the basis that was really used', async () => {
+            const { meeting } = await activeMeeting(900);
+            fake.forget(meeting.bbbMeetingId);
+            await reconciler.run(ctx);
+            const line = infoLines.find(l => l.includes(`BBB meeting ${String(meeting.id)} completed`));
+            // notFound carries no end time: the scheduled end (not yet passed here) is unavailable, so the check time is used
+            expect(line).toContain('completed by RECONCILIATION (end time basis: RECONCILIATION_TIME)');
+        });
     });
 
     // ---- reconciliation ---------------------------------------------------------------------------------

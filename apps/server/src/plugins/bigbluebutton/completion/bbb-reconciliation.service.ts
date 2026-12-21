@@ -14,7 +14,7 @@ import {
 import { ResolvedBigBlueButtonPluginOptions } from '../bigbluebutton.options';
 import { BbbMeeting } from '../entities/bbb-meeting.entity';
 import { BbbServerService } from '../services/bbb-server.service';
-import { BbbMeetingCompletionService } from './bbb-meeting-completion.service';
+import { BbbMeetingCompletionService, CompletionEndBasis } from './bbb-meeting-completion.service';
 
 export interface ReconcileSummary {
     checked: number;
@@ -93,10 +93,10 @@ export class BbbReconciliationService {
             // scheduled end if that has passed, otherwise now. Billing is capped at the reservation anyway.
             const scheduled = meeting.scheduledEndAt?.getTime();
             const endedAt = scheduled != null && scheduled <= now.getTime() ? new Date(scheduled) : now;
-            return this.finish(ctx, meeting, endedAt);
+            return this.finish(ctx, meeting, endedAt, scheduled != null && scheduled <= now.getTime() ? 'SCHEDULED_END' : 'RECONCILIATION_TIME');
         }
         if (info.endTime && info.endTime > 0) {
-            return this.finish(ctx, meeting, new Date(Math.min(info.endTime, now.getTime())));
+            return this.finish(ctx, meeting, new Date(Math.min(info.endTime, now.getTime())), 'BBB_END_TIME');
         }
 
         const scheduled = meeting.scheduledEndAt?.getTime();
@@ -107,8 +107,13 @@ export class BbbReconciliationService {
         return 'stillRunning';
     }
 
-    private async finish(ctx: RequestContext, meeting: BbbMeeting, endedAt: Date): Promise<'completed' | 'stillRunning'> {
-        const result = await this.completion.complete(ctx, meeting.id, { endedAt, source: 'RECONCILIATION' });
+    private async finish(
+        ctx: RequestContext,
+        meeting: BbbMeeting,
+        endedAt: Date,
+        endBasis: CompletionEndBasis,
+    ): Promise<'completed' | 'stillRunning'> {
+        const result = await this.completion.complete(ctx, meeting.id, { endedAt, source: 'RECONCILIATION', endBasis });
         // A concurrent completion (the callback) is fine: the meeting is closed either way.
         return result.completed ? 'completed' : 'stillRunning';
     }

@@ -13,6 +13,15 @@ import { BbbStateService } from '../services/bbb-state.service';
 
 export type CompletionSource = 'WEBHOOK' | 'RECONCILIATION';
 
+/**
+ * Where the end time came from. It is logged with every completion because the billed time depends on it:
+ * a callback is billed to the moment this server received it, `BBB_END_TIME` is BBB's own end time, and when BBB
+ * has already forgotten the meeting (`notFound`) its real end is unknown, so the scheduled end (if it has passed)
+ * or the time of the check is used. A `notFound` answer alone therefore proves that BBB closed the meeting, not
+ * how long it ran (DEC-085, DEC-096).
+ */
+export type CompletionEndBasis = 'CALLBACK_RECEIVED_AT' | 'BBB_END_TIME' | 'SCHEDULED_END' | 'RECONCILIATION_TIME';
+
 export interface CompletionResult {
     /** True only for the call that actually completed the meeting. A repeat, or a meeting not running, is false. */
     completed: boolean;
@@ -54,7 +63,7 @@ export class BbbMeetingCompletionService {
     async complete(
         ctx: RequestContext,
         meetingId: ID,
-        input: { endedAt: Date; source: CompletionSource },
+        input: { endedAt: Date; source: CompletionSource; endBasis?: CompletionEndBasis },
     ): Promise<CompletionResult> {
         const result = await this.connection.withTransaction(ctx, txCtx => this.completeInTransaction(txCtx, meetingId, input));
         if (result.completed && result.channelId != null) {
@@ -67,7 +76,7 @@ export class BbbMeetingCompletionService {
     private async completeInTransaction(
         txCtx: RequestContext,
         meetingId: ID,
-        input: { endedAt: Date; source: CompletionSource },
+        input: { endedAt: Date; source: CompletionSource; endBasis?: CompletionEndBasis },
     ): Promise<CompletionResult & { channelId?: ID }> {
         const meetingRepo = this.connection.getRepository(txCtx, BbbMeeting);
         const meeting = await meetingRepo
@@ -107,8 +116,12 @@ export class BbbMeetingCompletionService {
         if (room?.state === BbbRoomState.ACTIVE) {
             await this.state.transitionRoom(txCtx, room.id, BbbRoomState.IDLE, { expectedVersion: room.version });
         }
-        Logger.verbose(
-            `BBB meeting ${String(meeting.id)} completed by ${input.source}: ${billedSeconds}s billed.`,
+        // Ids, times and seconds only: never a token, a secret or a join link.
+        Logger.info(
+            `BBB meeting ${String(meeting.id)} completed by ${input.source} ` +
+                `(end time basis: ${input.endBasis ?? 'not stated'}): ` +
+                `started ${meeting.startedAt?.toISOString() ?? 'unknown'}, ended ${endedAt.toISOString()}, ` +
+                `reserved ${grant?.reservedSeconds ?? 0}s, billed ${billedSeconds}s.`,
             loggerCtx,
         );
         return { completed: true, billedSeconds, channelId: meeting.channelId };
