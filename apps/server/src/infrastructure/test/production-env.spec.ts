@@ -26,9 +26,24 @@ const goodEnv: Record<string, string> = {
     REDIS_HOST: 'redis.internal',
     REDIS_PASSWORD: 'redis-password',
     REDIS_QUEUE_PREFIX: 'saa9vi-prod',
+    S3_BUCKET: 'saa9vi-prod-assets',
+    S3_REGION: 'ap-mumbai-1',
+    S3_ACCESS_KEY_ID: 's3-access-key',
+    S3_SECRET_ACCESS_KEY: 's3-secret-key',
+    S3_ENDPOINT: 'https://objectstorage.example.test',
+    S3_FORCE_PATH_STYLE: 'true',
 };
 
 describe('production environment checks', () => {
+    it('includes the S3 asset storage checks (names only)', () => {
+        const { S3_BUCKET: _bucket, ...withoutBucket } = goodEnv as Record<string, string>;
+        expect(getMissingProdEnv(withoutBucket, false)).toEqual(['S3_BUCKET']);
+        expect(getMissingProdEnv({ ...goodEnv, S3_ENDPOINT: 'http://insecure.example.test' }, false)).toEqual([
+            expect.stringMatching(/^S3_ENDPOINT \(/),
+        ]);
+        expect(getMissingProdEnv({}, true)).toEqual([]);
+    });
+
     it('requires nothing in development', () => {
         expect(getMissingProdEnv({}, true)).toEqual([]);
     });

@@ -15,6 +15,15 @@ declare global {
             /** Required outside dev (DEC-093); production checks live in infrastructure/production-env.ts. */
             OTP_HMAC_SECRET?: string;
             DASHBOARD_URL?: string;
+            /** S3-compatible asset storage, required outside dev (DEC-096); checks live in infrastructure/asset-storage.config.ts. */
+            S3_BUCKET?: string;
+            S3_REGION?: string;
+            S3_ACCESS_KEY_ID?: string;
+            S3_SECRET_ACCESS_KEY?: string;
+            /** https origin; needed for providers other than AWS. */
+            S3_ENDPOINT?: string;
+            /** `true` or `false`; unset means false. */
+            S3_FORCE_PATH_STYLE?: string;
             EMAIL_FROM_ADDRESS?: string;
             SELLER_NOTIFICATION_RECIPIENTS?: string;
             /** Unset or blank means 1 (DEC-093). */
