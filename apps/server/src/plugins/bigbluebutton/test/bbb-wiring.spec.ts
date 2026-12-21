@@ -25,6 +25,20 @@ const PLUGIN_DIR = join(__dirname, '..');
 const PLUGINS_DIR = join(__dirname, '../..');
 
 describe('BigBlueButtonPlugin wiring', () => {
+    it('every production call of the completion function states where the end time came from', () => {
+        const offenders: string[] = [];
+        for (const file of sourceFiles(PLUGIN_DIR)) {
+            const source = readFileSync(file, 'utf8');
+            for (const match of source.matchAll(/completion\.complete\(([^;]*?)\);/gs)) {
+                if (!match[1].includes('endBasis')) offenders.push(file);
+            }
+            for (const match of source.matchAll(/this\.finish\(ctx, meeting, [^;]*?\);/gs)) {
+                if (!/'(SCHEDULED_END|RECONCILIATION_TIME|BBB_END_TIME)'/.test(match[0]) && !match[0].includes('endBasis')) offenders.push(file);
+            }
+        }
+        expect(offenders).toEqual([]);
+    });
+
     it('imports no other custom plugin', () => {
         const offenders: string[] = [];
         for (const file of sourceFiles(PLUGIN_DIR)) {

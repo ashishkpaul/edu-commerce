@@ -51,6 +51,9 @@ export class BbbCallbackService {
             throw new UnauthorizedException();
         }
 
+        // The meeting's own id only, never the token or BBB's meeting id.
+        Logger.info(`A BBB end callback for meeting ${String(meeting.id)} was verified.`, loggerCtx);
+
         // Persist before processing. The unique index keeps the first callback for a meeting.
         // `createdAt` is written from this process's clock on purpose: it is the end time the meeting is billed to,
         // and it is compared with `startedAt`, which this process wrote. The database default would use the
@@ -80,7 +83,11 @@ export class BbbCallbackService {
             if (!meeting) {
                 return await this.finish(ctx, row, BbbInboxStatus.IGNORED, 'The meeting does not exist.');
             }
-            const result = await this.completion.complete(ctx, meeting.id, { endedAt: row.createdAt, source: 'WEBHOOK' });
+            const result = await this.completion.complete(ctx, meeting.id, {
+                endedAt: row.createdAt,
+                source: 'WEBHOOK',
+                endBasis: 'CALLBACK_RECEIVED_AT',
+            });
             if (result.completed) {
                 return await this.finish(ctx, row, BbbInboxStatus.PROCESSED, null);
             }
