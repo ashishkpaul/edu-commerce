@@ -80,7 +80,7 @@ curl -s http://127.0.0.1:3002/admin-api -H 'Content-Type: application/json' \
 - Build: `npm run build`. Start server, worker and storefront: `npm run start`.
 - Set `APP_ENV` to a value other than `dev`. `REQUIRED_PROD_ENV` in `apps/server/src/infrastructure/production-env.ts` lists required variables (`vendure-config.ts` calls `assertProdEnv`); add new required ones there and a case in `test/production-env.spec.ts`. `MCP_TOKEN_SECRET` is required in dev too.
 - Production needs PostgreSQL, Redis, SMTP or SES, and a separate worker process. GraphiQL and the dummy payment handler are off.
-- Storefront: `next.config.ts` sets `output: 'standalone'`, while its `start` script runs `next start`. Confirm which one deployment uses before changing either.
+- Storefront: runs as a normal Next.js Node server (`next build`, then `next start`). `next.config.ts` deliberately has no `output: 'standalone'`; add it back only if the storefront is packaged in a container, together with a step that copies `public/` and `.next/static`.
 - `VENDURE_INTERNAL_PORT` (rewrite target, default `3002`) and `NEXT_PUBLIC_*` variables are fixed at build time.
 - Storefront rewrites currently expose `/admin-api`, `/dashboard`, `/mailbox` and `/graphiql`. Do not add more; ADR-013 calls for removing them in production.
 - Follow the pre-launch checklist in `docs/ops/RUNBOOK.md`. Do not deploy without approval.

@@ -4,7 +4,9 @@ import createNextIntlPlugin from 'next-intl/plugin';
 const withNextIntl = createNextIntlPlugin('./src/site/i18n/request.ts');
 
 const nextConfig: NextConfig = {
-    output: 'standalone',
+    // No `output: 'standalone'`: the storefront runs on one host with `next start` (see the RUNBOOK).
+    // Standalone output makes `next start` warn and needs its own launcher; add it back only
+    // when the storefront is packaged in a container.
     cacheComponents: true,
     // Allow the storefront's public tunnel hostname to reach Next.js dev
     // resources (HMR). Without this, the browser console shows a blocked

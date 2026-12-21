@@ -105,6 +105,18 @@ curl -s -H "vendure-token: <default-channel-token>" \
 | `NEXT_PUBLIC_ASSET_HOST` | Optional production asset hostname added to Next.js `images.remotePatterns` |
 | `REVALIDATION_SECRET` | Secret authenticating Next.js cache revalidation requests |
 
+### Starting the storefront
+
+The storefront runs as a normal Next.js Node server, not a standalone build (`next.config.ts` has no `output: 'standalone'`). On the host:
+
+```
+git pull && npm install
+npm run build:storefront
+npm start            # root script; the storefront part is `next start -p 3000 -H 0.0.0.0`
+```
+
+`next start` reads `apps/storefront/.env.production.local`, `.env.local`, `.env.production` and `.env` at start. `NEXT_PUBLIC_*` values and the Vendure rewrites (`VENDURE_INTERNAL_PORT`) are fixed when the storefront is **built**, so after changing them run `npm run build:storefront` and restart. Secrets such as `REVALIDATION_SECRET` are read at start. Keep the reverse proxy (Cloudflare tunnel) in front of port 3000. If the storefront is later packaged in a container, `output: 'standalone'` can be added back then, together with a step that copies `public/` and `.next/static` next to the generated server.
+
 ### Per-seller channel tokens
 
 Each provisioned seller Channel receives a unique generated token at provisioning time. Never hardcode channel tokens in source files. A Channel token is a **selector, not a secret or credential** (ADR-001): treat it as non-secret identification, never as proof of access.
@@ -175,6 +187,7 @@ Other 3.8.3 notes: `formatMoney` in `order-confirmation/body.hbs` is unaffected 
 - [ ] **Reviews (DEC-072):** run the `buyer-engagement-reviews` and `review-attendance-evidence` migrations, then the `reconcileSellerOwnerRoles` mutation so already-provisioned seller-owner Roles receive `ReadProductReviews`, `ModerateProductReviews` and `ReplyToProductReviews` (new sellers get them at provisioning). DEC-074 items 1, 2 and 4 (moderation scope, report threshold, edit and reject rules) are accepted (20 Dec 2026); the deletion and retention rule (item 3) still needs Legal before review **submission** is opened to real customers (enforced server-side by `REVIEWS_SUBMISSION_OPEN`, closed by default in production, DEC-095; it does not block showing already-approved reviews, which ADR-004 governs). To open it later: set `REVIEWS_SUBMISSION_OPEN=true`, restart, and expect a startup warning in production
 - [ ] **Persistent asset storage (mandatory launch gate):** build and test S3-compatible asset storage (ADR-019 §2) before launch; until then uploaded images live on the server's local disk and are lost on redeploy. Test upload, read through `ASSET_URL_PREFIX`, redeploy, and restore
 - [ ] **Real BBB completion evidence (mandatory launch gate):** one real BBB server must have answered `meetingEndedURL` and `getMeetingInfo` (the `notFound` case) from this code, and the result recorded in the decision register (DEC-085)
+- [ ] **Storefront start:** build with `npm run build:storefront`, start with `npm start`, and confirm a page loads with its images and CSS and that `/shop-api` still reaches Vendure through the rewrite. The old `.next/standalone` folder from earlier builds is unused and can be deleted
 - [ ] **Ports and proxy:** `VENDURE_SERVER_PORT` (server) equals `VENDURE_INTERNAL_PORT` (storefront rewrites), and `TRUST_PROXY_HOPS` matches the real number of proxies (check one logged client IP)
 - [ ] **Production runtime (ADR-019):** Redis provisioned with `noeviction` and AOF, server and worker run as separate processes, S3-compatible bucket created and credential limited to that bucket, existing assets copied under the same keys, old database job queue drained before the BullMQ cutover, alerts on Redis memory, queue depth, oldest waiting job, failed jobs and bucket errors, and a restore drill for Redis and the bucket
 - [ ] Decide and document suspension behaviour: today it sets status + audit only (no session revocation / Role disabling)
