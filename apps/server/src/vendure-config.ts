@@ -27,7 +27,7 @@ import {
     SellerMarketplacePlugin,
 } from './plugins/seller-marketplace';
 import { createJobQueuePlugin } from './infrastructure/job-queue.config';
-import { assertProdEnv, resolveTrustProxyHops } from './infrastructure/production-env';
+import { assertProdEnv, resolveReviewSubmissionOpen, resolveTrustProxyHops } from './infrastructure/production-env';
 import { createEmailPluginConfig } from './email/configuration/email.config';
 import { marketplaceNotificationDispatcher } from './notifications/marketplace-notification.dispatcher';
 
@@ -163,6 +163,11 @@ export const config: VendureConfig = {
             maxFavoritesPerCustomer: Number(process.env.FAVORITES_MAX_PER_CUSTOMER),
         }),
         ReviewsPlugin.init({
+            // Only the exact text `true` opens review submission; unset or blank is open in dev and closed in
+            // production, anything else is closed (DEC-074 item 3, Task 13.6). Read once, here.
+            submissionOpen: resolveReviewSubmissionOpen(process.env, IS_DEV),
+            // Opening it in production logs a warning at startup.
+            warnWhenSubmissionOpen: !IS_DEV,
             // Comma list, for example `PHYSICAL_GOODS,DIGITAL_DOWNLOAD`. Unknown names are ignored and an
             // empty value keeps the default (physical goods only). Prepaid services are attendance-based and
             // always on (DEC-076), so they are not listed here.

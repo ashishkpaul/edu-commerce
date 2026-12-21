@@ -1,4 +1,5 @@
-import { PluginCommonModule, Type, VendurePlugin } from '@vendure/core';
+import { OnApplicationBootstrap } from '@nestjs/common';
+import { Logger, PluginCommonModule, Type, VendurePlugin } from '@vendure/core';
 
 import { ProductReviewAdminFieldResolver, ReviewsAdminResolver } from './api/reviews-admin.resolver';
 import { reviewsAdminApiSchema, reviewsShopApiSchema } from './api/reviews-schema';
@@ -7,7 +8,8 @@ import {
     ProductReviewSummaryResolver,
     ReviewsShopResolver,
 } from './api/reviews-shop.resolver';
-import { REVIEWS_PLUGIN_OPTIONS } from './constants';
+import { REVIEWS_PLUGIN_OPTIONS, loggerCtx } from './constants';
+import { describeSubmissionGate } from './review-submission-gate';
 import { ProductReview } from './entities/product-review.entity';
 import { ProductReviewAudit } from './entities/product-review-audit.entity';
 import { ReviewAttendanceEvidence } from './entities/review-attendance-evidence.entity';
@@ -87,9 +89,19 @@ import { ServiceSessionAttendanceSubscriber } from './subscribers/service-sessio
     dashboard: './dashboard/index.tsx',
     compatibility: '>=3.0.0',
 })
-export class ReviewsPlugin {
+export class ReviewsPlugin implements OnApplicationBootstrap {
     /** @internal */
     static options: ResolvedReviewsPluginOptions = resolveReviewsOptions();
+
+    /** States once at startup whether review submission is open (Task 13.6), and warns if it is open in production. */
+    onApplicationBootstrap(): void {
+        const gate = describeSubmissionGate(ReviewsPlugin.options);
+        if (gate.level === 'warn') {
+            Logger.warn(gate.message, loggerCtx);
+        } else {
+            Logger.info(gate.message, loggerCtx);
+        }
+    }
 
     static init(options: ReviewsPluginOptions = {}): Type<ReviewsPlugin> {
         this.options = resolveReviewsOptions(options);
