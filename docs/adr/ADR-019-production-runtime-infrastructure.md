@@ -120,7 +120,7 @@ The production environment check (`assertProdEnv()` in `infrastructure/productio
 | Gate | Owner | Blocks |
 |---|---|---|
 | Redis hosting: managed or self-hosted, single node or highly available, region, backups, who is on call | Operations | Production launch |
-| Object storage provider, region, bucket layout, lifecycle and cost; CDN in front of `ASSET_URL_PREFIX` | Operations | Production launch |
+| Object storage: **provider and region decided 21 Dec 2026 (OCI Object Storage, Mumbai, DEC-096); the bucket is private and assets are served through Vendure's `/assets` route**, so no CDN in front of the bucket is needed (Cloudflare may cache the `/assets` route). Still open: bucket layout, lifecycle, cost and the Cloudflare cache rules | Operations | Production launch |
 | Confirm `DefaultSchedulerPlugin` behaviour with more than one worker against the Vendure reference | Engineering | Running a second worker |
 | Confirm the `RedisCachePlugin` reference (options, required packages) at the installed Vendure version | Engineering | Running a second server instance |
 | Retention values for completed and failed jobs, tuned from pilot volume | Engineering / Legal | Widening the pilot |

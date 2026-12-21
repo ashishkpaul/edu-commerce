@@ -358,6 +358,7 @@ Add `bullmq` and `@vendure/job-queue-plugin`; in production replace `DefaultJobQ
 A scheduled task that re-enqueues database rows still `QUEUED` or unprocessed past a threshold (dispatch requests, inbound inbox). **Acceptance:** no duplicate rider or consignment after a Redis loss.
 
 ### Task 11.3: S3-compatible asset storage
+> **Plan approved 21 Dec 2026 (DEC-096); not built yet.** Provider OCI Object Storage, Mumbai; private bucket; assets served through Vendure's `/assets` route; native `configureS3AssetStorage`, no custom plugin. **PR A:** add `@aws-sdk/client-s3` and `@aws-sdk/lib-storage` to `apps/server`; validate the `S3_*` variables in `infrastructure/production-env.ts` (HTTPS endpoint, explicit path-style value, errors name variables, never values); a small factory for the `AssetServerPlugin` options (development keeps local disk, production never falls back to it, `APP_ENV` stays the switch, one plugin registration, asset naming untouched); declare the variables in `environment.d.ts`, read them in `vendure-config.ts`, document them in the RUNBOOK; tests against an in-process fake S3 server; `tsc`, build and the full suite. **PR B:** a script the owner runs on the host against a **separate OCI test bucket** (`HeadBucket` with the intended least-privilege credential, put, get, head, delete, content type and metadata, a multipart upload through the same `lib-storage` Vendure uses, a denied permission and a missing bucket; prints pass or fail only, never a secret), plus the copy (exact keys, counts, sizes, checksums), cutover, rollback and credential-rotation documentation, and the Cloudflare cache rules for `/assets` (cache hits, invalidation, content types, and no route to the bucket that bypasses Vendure). Facts checked in the installed 3.9.0 source: `HeadBucket` failure leads to a `CreateBucket` attempt that only logs, so create the bucket separately and give the credential no bucket-creation rights; the resized-image cache stays in a disposable local `cache` folder under `assetUploadDir`; the strategy keeps handling of legacy (Windows style) keys, so verify existing identifiers before the copy. **Out of scope:** image optimisation, identifier changes, migrating production assets, changing production credentials, any production cutover. Credentials go only into the server environment, never into a conversation or a commit.
 Add `@aws-sdk/client-s3` and `@aws-sdk/lib-storage`; `storageStrategyFactory: configureS3AssetStorage(...)` in production; require the `S3_*` variables in `validateRequiredProdEnv()`; no silent local fallback outside dev. **Acceptance:** upload, read-back through `ASSET_URL_PREFIX` and delete work; the credential cannot create a bucket.
 
 ### Task 11.4: Scale-out prerequisites (only before a second server instance)
@@ -475,6 +476,13 @@ One pure room-access policy used by both the status preview and the join action;
 
 Signed webhook with constant-time check and `401` on bad signature, persist-before-process inbox, a single idempotent completion function under a pessimistic lock, reconciliation that acts only on a confirmed remote end, with a grace period and a maximum-duration ceiling. **Acceptance:** running completion twice, a BBB outage, and a bad checksum each leave usage unchanged or correct.
 
+### Task 14.6: Real-server evidence for completion *(plan approved 21 Dec 2026, DEC-096)*
+*Step 1, built in PR #66:* two info lines, one when an end callback verifies (internal meeting id only) and one per completion with its source, **end-time basis** (`CALLBACK_RECEIVED_AT`, `BBB_END_TIME`, `SCHEDULED_END` or `RECONCILIATION_TIME`), start, end, reserved and billed seconds; no token, secret or BBB meeting id. Billing is unchanged.
+
+*Step 2, the owner's three runs* on the real BBB server with `BBB_CALLBACK_BASE_URL` set to the API's public https origin: **A** a normal end by the teacher; **B** a meeting that runs out its duration; **C** callbacks off, so reconciliation closes it. For each run record the sanitized log lines, the Dashboard meeting row (state, billed seconds) and, for an ended meeting, BBB's raw `getMeetingInfo` answer with the checksum and secret removed. The evidence must establish: whether BBB calls `meetingEndedURL` and with which query keys (the endpoint expects `meetingID` and `token`); the exact `notFound` answer; what `endTime` and `startTime` mean; and **how each meeting was closed and how its billed duration was derived**. A `notFound` answer alone proves BBB closed the meeting, not how long it ran or that the billed time is right.
+
+*Step 3:* a docs-only PR updates DEC-085 (verified or corrected) and ticks the RUNBOOK gate; if BBB's real answers differ from the assumptions, a separate fix PR follows. No billing-rule change without the owner.
+
 ## Reviewing AI output (checklist for you, per task)
 
 - [ ] Did it read `AGENTS.md` and the cited ADR before writing code?
@@ -511,9 +519,9 @@ Signed webhook with constant-time check and `401` on bad signature, persist-befo
 | 8.1–8.5 | ADR-015, ADR-011 §5, §6, §9, ADR-012 |
 | 8.6–8.7 | PLUGIN-ROADMAP §3.8 (E1–E5, M1–M5), ADR-007, ADR-009, ADR-013 §8, ADR-015 §4 |
 | 9.1–9.3 | ADR-016, ADR-011 §4, ADR-015 §4 |
-| 11.1–11.4 | ADR-019, ARCHITECTURE §13 |
+| 11.1–11.4 | ADR-019, ARCHITECTURE §13 (11.3 also DEC-096) |
 | 11.5 | ADR-019 §4, PLUGIN-ROADMAP §3.8 (L1–L7) |
 | 10.1–10.3 | ADR-017 (Accepted direction; §8 for the pilot), ADR-020, ADR-011 §4, §5, §7, ADR-013 §5 |
 | 12.1–12.6 | ADR-013 §2, §3, §8, ADR-003, ADR-002, ADR-019 §1, PLUGIN-ROADMAP §3.2 (P1–P8), Vendure Payment core concept |
 | 13.1–13.5 | ADR-004 (amended 11 Dec 2026), ADR-017 §5, ADR-013 §8, PLUGIN-ROADMAP §3.3 (R1–R8) |
-| 14.1–14.5 | ADR-005, ADR-006, ADR-008 §5, ADR-019, PLUGIN-ROADMAP §3.4 (B1–B12) |
+| 14.1–14.6 | ADR-005, ADR-006, ADR-008 §5, ADR-019, PLUGIN-ROADMAP §3.4 (B1–B12), DEC-085, DEC-096 |
