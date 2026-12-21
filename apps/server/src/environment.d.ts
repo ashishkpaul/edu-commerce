@@ -19,6 +19,8 @@ declare global {
             SELLER_NOTIFICATION_RECIPIENTS?: string;
             /** Unset or blank means 1 (DEC-093). */
             TRUST_PROXY_HOPS?: string;
+            /** `true` opens review submission. Unset or blank: open in dev, closed in production (DEC-074 item 3). */
+            REVIEWS_SUBMISSION_OPEN?: string;
             DB_HOST: string;
             DB_PORT: number;
             DB_NAME: string;

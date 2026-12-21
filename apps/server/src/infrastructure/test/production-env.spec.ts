@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { assertProdEnv, getMissingProdEnv, REQUIRED_PROD_ENV, resolveTrustProxyHops } from '../production-env';
+import { assertProdEnv, getMissingProdEnv, REQUIRED_PROD_ENV, resolveReviewSubmissionOpen, resolveTrustProxyHops } from '../production-env';
 
 const goodEnv: Record<string, string> = {
     COOKIE_SECRET: 'cookie-secret-value',
@@ -155,5 +155,26 @@ describe('resolveTrustProxyHops', () => {
 
     it.each(['abc', '-1', '1.5', '11'])('refuses %s instead of guessing', value => {
         expect(() => resolveTrustProxyHops({ TRUST_PROXY_HOPS: value })).toThrow(/TRUST_PROXY_HOPS/);
+    });
+});
+
+describe('resolveReviewSubmissionOpen', () => {
+    it('unset or blank follows the environment: open in development, closed otherwise', () => {
+        expect(resolveReviewSubmissionOpen({}, true)).toBe(true);
+        expect(resolveReviewSubmissionOpen({ REVIEWS_SUBMISSION_OPEN: '' }, true)).toBe(true);
+        expect(resolveReviewSubmissionOpen({ REVIEWS_SUBMISSION_OPEN: '   ' }, true)).toBe(true);
+        expect(resolveReviewSubmissionOpen({}, false)).toBe(false);
+        expect(resolveReviewSubmissionOpen({ REVIEWS_SUBMISSION_OPEN: '' }, false)).toBe(false);
+    });
+
+    it('only the exact text true opens it, in either environment', () => {
+        expect(resolveReviewSubmissionOpen({ REVIEWS_SUBMISSION_OPEN: 'true' }, false)).toBe(true);
+        expect(resolveReviewSubmissionOpen({ REVIEWS_SUBMISSION_OPEN: ' true ' }, false)).toBe(true);
+        expect(resolveReviewSubmissionOpen({ REVIEWS_SUBMISSION_OPEN: 'true' }, true)).toBe(true);
+    });
+
+    it.each(['false', 'FALSE', 'True', 'TRUE', '1', 'yes', 'on', 'tru', 'true,false', '0'])('closes for %s even in development', value => {
+        expect(resolveReviewSubmissionOpen({ REVIEWS_SUBMISSION_OPEN: value }, true)).toBe(false);
+        expect(resolveReviewSubmissionOpen({ REVIEWS_SUBMISSION_OPEN: value }, false)).toBe(false);
     });
 });

@@ -52,6 +52,11 @@ export enum ReviewEligibilityReason {
     ATTENDANCE_TOO_SHORT = 'ATTENDANCE_TOO_SHORT',
     /** The whole line has been refunded (a full refund of the payment, or refund lines covering the quantity). */
     LINE_REFUNDED = 'LINE_REFUNDED',
+    /**
+     * Everything else would allow a review, but submission is closed (`REVIEWS_SUBMISSION_OPEN` is not `true`,
+     * DEC-074 item 3). Only targets that would have been `ELIGIBLE` are rewritten to this code.
+     */
+    SUBMISSION_CLOSED = 'SUBMISSION_CLOSED',
 }
 
 /** ADR-017 §5. `ADMIN_OVERRIDE` is recorded by a Super Admin override and is never review-eligible. */

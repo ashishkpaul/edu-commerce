@@ -53,6 +53,8 @@ export const reviewsShopApiSchema = gql`
         NOT_ATTENDED
         ATTENDANCE_TOO_SHORT
         LINE_REFUNDED
+        "Submission is closed for now. Shown instead of ELIGIBLE; reading, deleting and reporting reviews still work."
+        SUBMISSION_CLOSED
     }
 
     enum ReviewReportReason {
@@ -154,9 +156,9 @@ export const reviewsShopApiSchema = gql`
     }
 
     extend type Mutation {
-        "Publishes a review for an eligible order line or completed enquiry. It starts pending moderation."
+        "Publishes a review for an eligible order line or completed enquiry. It starts pending moderation. Refused with error code REVIEW_SUBMISSION_CLOSED while submission is closed."
         submitProductReview(input: SubmitProductReviewInput!): ProductReview!
-        "Edits the Customer's own pending or approved review. It goes back to pending moderation."
+        "Edits the Customer's own pending or approved review. It goes back to pending moderation. Refused with error code REVIEW_SUBMISSION_CLOSED while submission is closed."
         updateProductReview(id: ID!, input: UpdateProductReviewInput!): ProductReview!
         "Deletes the Customer's own review. Deleting one that does not exist is not an error."
         deleteProductReview(id: ID!): Boolean!

@@ -27,6 +27,15 @@ const FULFILLMENT_BACKED_CLASSIFICATIONS: readonly FulfillmentBackedClassificati
 
 export interface ReviewsPluginOptions {
     /**
+     * Whether customers may submit or edit reviews (DEC-074 item 3, Task 13.6). Only the literal `true`
+     * opens it; anything else, including no value, is closed, so a bad value can never loosen the rule.
+     * While closed, `submitProductReview` and `updateProductReview` are refused with the stable code
+     * `REVIEW_SUBMISSION_CLOSED`; reading, deleting, reporting and moderation are not affected.
+     */
+    submissionOpen?: boolean;
+    /** Log a warning at startup when `submissionOpen` is true. The host sets it for production-like environments. */
+    warnWhenSubmissionOpen?: boolean;
+    /**
      * Classifications reviewable through a `Delivered` Fulfillment. Default `['PHYSICAL_GOODS']`.
      * `DIGITAL_DOWNLOAD` stays out until its completion rule is decided (its fulfillment handler records
      * no delivery evidence yet). `PREPAID_SERVICE` is always attendance-based and `POSTPAID_SERVICE`
@@ -90,6 +99,8 @@ export function resolveReviewsOptions(options: ReviewsPluginOptions = {}): Resol
 
     const providerMinimum = options.providerMinimumEvidence;
     return {
+        submissionOpen: options.submissionOpen === true,
+        warnWhenSubmissionOpen: options.warnWhenSubmissionOpen === true,
         fulfillmentBackedClassifications: classifications.length ? classifications : ['PHYSICAL_GOODS'],
         minimumEvidenceByHandler,
         providerMinimumEvidence:

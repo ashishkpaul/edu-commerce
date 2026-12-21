@@ -43,6 +43,16 @@ describe('review state machine (PLUGIN-ROADMAP R4)', () => {
 });
 
 describe('review options', () => {
+    it('submission is closed by default and only the literal true opens it', () => {
+        expect(resolveReviewsOptions().submissionOpen).toBe(false);
+        expect(resolveReviewsOptions({}).submissionOpen).toBe(false);
+        expect(resolveReviewsOptions({ submissionOpen: true }).submissionOpen).toBe(true);
+        for (const bad of ['true', 'TRUE', 1, 'yes', null, undefined, {}, []]) {
+            expect(resolveReviewsOptions({ submissionOpen: bad as never }).submissionOpen).toBe(false);
+        }
+        expect(resolveReviewsOptions().warnWhenSubmissionOpen).toBe(false);
+        expect(resolveReviewsOptions({ warnWhenSubmissionOpen: true }).warnWhenSubmissionOpen).toBe(true);
+    });
     it('defaults to goods only, anonymise, threshold 1', () => {
         const o = resolveReviewsOptions();
         expect(o.fulfillmentBackedClassifications).toEqual(['PHYSICAL_GOODS']);

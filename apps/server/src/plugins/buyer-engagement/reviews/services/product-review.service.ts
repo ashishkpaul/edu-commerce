@@ -12,6 +12,7 @@ import {
 
 import { ReviewSubmittedEvent } from '../../../../contracts';
 import { ResolvedReviewsPluginOptions } from '../reviews.options';
+import { assertSubmissionOpen } from '../review-submission-gate';
 import {
     REVIEWS_PLUGIN_OPTIONS,
     FALLBACK_AUTHOR_NAME,
@@ -27,7 +28,7 @@ import { buildReviewPayload } from '../review-payload';
 import { displayNameFor } from '../review-labels';
 import { isEditableByAuthor } from '../review-state-machine';
 import { assertRating, cleanText } from '../review-text';
-import { ReviewReportReason, ReviewState } from '../review.types';
+import { ReviewEligibilityReason, ReviewReportReason, ReviewState } from '../review.types';
 import { ReviewAuditService } from './review-audit.service';
 import { ReviewCustomerService } from './review-customer.service';
 
@@ -131,12 +132,31 @@ export class ProductReviewService {
 
     async eligibilityForProduct(ctx: RequestContext, productId: ID): Promise<EligibilityResult[]> {
         const customer = await this.customers.requireCustomer(ctx);
-        return this.eligibility.listTargets(ctx, customer.id, productId);
+        const targets = await this.eligibility.listTargets(ctx, customer.id, productId);
+        if (this.options.submissionOpen) {
+            return targets;
+        }
+        // Submission is closed: only a target that would have been ELIGIBLE changes. ALREADY_REVIEWED and the
+        // other reasons stay accurate, and `existingReviewId` stays so a client can still offer delete.
+        return targets.map(target =>
+            target.eligible
+                ? {
+                      ...target,
+                      eligible: false,
+                      reasonCode: ReviewEligibilityReason.SUBMISSION_CLOSED,
+                      evidenceKind: undefined,
+                      productId: undefined,
+                      channelId: undefined,
+                  }
+                : target,
+        );
     }
 
     // -- writing ---------------------------------------------------------------------------------
 
     async submit(ctx: RequestContext, input: SubmitReviewInput): Promise<ProductReview> {
+        // First, before any read or write: a refused call leaves no trace (Task 13.6).
+        assertSubmissionOpen(this.options);
         const customer = await this.customers.requireCustomer(ctx);
         const rating = assertRating(input.rating);
         const title = cleanText(input.title, this.options.maxTitleLength, 'title');
@@ -191,6 +211,7 @@ export class ProductReviewService {
     }
 
     async update(ctx: RequestContext, reviewId: ID, input: UpdateReviewInput): Promise<ProductReview> {
+        assertSubmissionOpen(this.options);
         const customer = await this.customers.requireCustomer(ctx);
         const review = await this.findOwn(ctx, customer.id, reviewId);
         if (!isEditableByAuthor(review.state)) {

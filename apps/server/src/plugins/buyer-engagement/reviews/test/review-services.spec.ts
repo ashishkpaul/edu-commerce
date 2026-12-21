@@ -7,6 +7,7 @@ import { ProductReview } from '../entities/product-review.entity';
 import { ProductReviewReport } from '../entities/product-review-report.entity';
 import { ReviewAggregateChangedEvent } from '../events/review-aggregate-changed.event';
 import { ReviewEligibilityReason as R, ReviewEvidenceKind, ReviewReportReason, ReviewState } from '../review.types';
+import { REVIEW_SUBMISSION_CLOSED_CODE, ReviewSubmissionClosedError } from '../review-submission-gate';
 import { ProductReviewService } from '../services/product-review.service';
 import { ReviewModerationService } from '../services/review-moderation.service';
 import { ctx, fakeConnection, fakeQb } from './fakes';
@@ -46,9 +47,9 @@ function buyerService(opts: {
     const customers = { requireCustomer: vi.fn(async () => CUSTOMER) };
     const channels = { getDefaultChannel: vi.fn(async () => ({ id: 1 })) };
     const service = new ProductReviewService(
-        connection, eventBus as any, channels as any, customers as any, eligibility as any, audit as any, resolveReviewsOptions(opts.options),
+        connection, eventBus as any, channels as any, customers as any, eligibility as any, audit as any, resolveReviewsOptions({ submissionOpen: true, ...opts.options }),
     );
-    return { service, reviewRepo, reportRepo, eventBus, eligibility, audit, customers };
+    return { service, reviewRepo, reportRepo, eventBus, eligibility, audit, customers, channels };
 }
 const published = (eventBus: { publish: ReturnType<typeof vi.fn> }, type: new (...a: any[]) => unknown) =>
     eventBus.publish.mock.calls.map(c => c[0]).filter(e => e instanceof type);
@@ -170,6 +171,130 @@ describe('report', () => {
         const hidden = buyerService({ reviewRepo: { createQueryBuilder: vi.fn(() => fakeQb({ getOne: null })) } });
         await expect(hidden.service.report(ctx(), 100, ReviewReportReason.SPAM)).rejects.toThrow(/not found/i);
         await expect(reporting(1).service.report(ctx(), 100, 'BOGUS' as never)).rejects.toThrow(UserInputError);
+    });
+});
+
+describe('submission gate closed (Task 13.6, DEC-074 item 3)', () => {
+    const CLOSED = { submissionOpen: false };
+    /** A gate-closed service whose every collaborator is a spy, so "no trace" can be asserted on all of them. */
+    function closed(review: ProductReview | null = stored()) {
+        const findOne = vi.fn(async () => review);
+        const t = buyerService({
+            options: CLOSED,
+            reviewRepo: { findOne, delete: vi.fn(), update: vi.fn(), createQueryBuilder: vi.fn() },
+        });
+        return { ...t, findOne };
+    }
+    function expectNoTrace(t: ReturnType<typeof closed>) {
+        expect(t.customers.requireCustomer).not.toHaveBeenCalled();
+        expect(t.eligibility.evaluate).not.toHaveBeenCalled();
+        expect(t.channels.getDefaultChannel).not.toHaveBeenCalled();
+        expect(t.reviewRepo.save).not.toHaveBeenCalled();
+        expect(t.reviewRepo.findOne).not.toHaveBeenCalled();
+        expect((t.reviewRepo as any).delete).not.toHaveBeenCalled();
+        expect((t.reviewRepo as any).update).not.toHaveBeenCalled();
+        expect((t.reviewRepo as any).createQueryBuilder).not.toHaveBeenCalled();
+        expect(t.audit.record).not.toHaveBeenCalled();
+        expect(t.eventBus.publish).not.toHaveBeenCalled(); // covers ReviewSubmittedEvent and ReviewAggregateChangedEvent
+    }
+
+    it('submit is refused with the stable code and leaves no trace anywhere, even for invalid input', async () => {
+        const t = closed();
+        const error = await t.service.submit(ctx(), { orderLineId: 40, rating: 5, title: 'T', body: 'Body' }).catch(e => e);
+        expect(error).toBeInstanceOf(ReviewSubmissionClosedError);
+        expect(error.code).toBe(REVIEW_SUBMISSION_CLOSED_CODE);
+        expect(error.extensions?.code).toBe('REVIEW_SUBMISSION_CLOSED');
+        await expect(t.service.submit(ctx(), { orderLineId: 40, rating: 99, body: '' } as never)).rejects.toBeInstanceOf(ReviewSubmissionClosedError);
+        expectNoTrace(t);
+    });
+
+    it('update is refused and the existing review is neither read nor modified', async () => {
+        const review = stored({ state: ReviewState.APPROVED, rating: 5, body: 'Good' });
+        const t = closed(review);
+        const error = await t.service.update(ctx(), 100, { rating: 1, body: 'Changed' }).catch(e => e);
+        expect(error).toBeInstanceOf(ReviewSubmissionClosedError);
+        expect(error.code).toBe(REVIEW_SUBMISSION_CLOSED_CODE);
+        expectNoTrace(t);
+        expect(review).toMatchObject({ state: ReviewState.APPROVED, rating: 5, body: 'Good', moderatedAt: null, platformDecisionLocked: false });
+    });
+
+    it('the refusal names no review, customer or text', async () => {
+        const error = await closed().service.submit(ctx(), { orderLineId: 40, rating: 5, body: 'My secret text' }).catch(e => e);
+        expect(error.message).toBe('Reviews are not open for submission yet.');
+        expect(JSON.stringify(error.variables)).toBe('{}');
+    });
+
+    it('delete still removes only the customer\'s own review, writes the DELETED audit row and refreshes the cache', async () => {
+        const del = vi.fn();
+        const t = buyerService({ options: CLOSED, reviewRepo: { findOne: vi.fn(async () => stored()), delete: del } });
+        expect(await t.service.remove(ctx(), 100)).toBe(true);
+        expect(t.reviewRepo.findOne).toHaveBeenCalledWith({ where: { id: 100, customerId: 5 } });
+        expect(del).toHaveBeenCalledWith({ id: 100, customerId: 5 });
+        expect(t.audit.record).toHaveBeenCalledTimes(1);
+        expect(t.audit.record).toHaveBeenCalledWith(expect.anything(), { reviewId: 100, channelId: 2, action: 'DELETED', actorType: 'CUSTOMER', actorId: 5, fromState: ReviewState.APPROVED });
+        expect(published(t.eventBus, ReviewAggregateChangedEvent)).toHaveLength(1);
+    });
+
+    it('delete of a review that is not the customer\'s removes nothing and records nothing', async () => {
+        const del = vi.fn();
+        const t = buyerService({ options: CLOSED, reviewRepo: { findOne: vi.fn(async () => null), delete: del } });
+        expect(await t.service.remove(ctx(), 100)).toBe(true);
+        expect(del).not.toHaveBeenCalled();
+        expect(t.audit.record).not.toHaveBeenCalled();
+    });
+
+    it('report still hides an approved review at the default threshold, with its audit row and cache refresh', async () => {
+        const reviewQb = fakeQb({ getOne: stored({ customerId: 8 }), execute: { affected: 1 } });
+        const t = buyerService({ options: CLOSED, reviewRepo: { createQueryBuilder: vi.fn(() => reviewQb) }, reportRepo: { createQueryBuilder: vi.fn(() => fakeQb({ getCount: 1 })) } });
+        expect(await t.service.report(ctx(), 100, ReviewReportReason.SPAM)).toBe(true);
+        expect(reviewQb.calls.set[0][0]).toEqual({ state: ReviewState.REPORTED });
+        expect(t.audit.record).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ action: 'REPORTED', toState: ReviewState.REPORTED }));
+        expect(published(t.eventBus, ReviewAggregateChangedEvent)).toHaveLength(1);
+    });
+
+    it('report below a higher threshold leaves the review approved', async () => {
+        const reviewQb = fakeQb({ getOne: stored({ customerId: 8 }), execute: { affected: 1 } });
+        const t = buyerService({ options: { ...CLOSED, reportHideThreshold: 3 }, reviewRepo: { createQueryBuilder: vi.fn(() => reviewQb) }, reportRepo: { createQueryBuilder: vi.fn(() => fakeQb({ getCount: 1 })) } });
+        await t.service.report(ctx(), 100, ReviewReportReason.SPAM);
+        expect(reviewQb.calls.set).toBeUndefined();
+        expect(published(t.eventBus, ReviewAggregateChangedEvent)).toHaveLength(0);
+    });
+
+    it('public reads and the customer\'s own list keep working', async () => {
+        const approved = stored();
+        const t = buyerService({ options: CLOSED, reviewRepo: { createQueryBuilder: vi.fn(() => fakeQb({ getCount: 1, getMany: [approved] })), findAndCount: vi.fn(async () => [[approved], 1]) } });
+        expect(await t.service.listPublic(ctx(), { productId: 7 })).toEqual({ items: [approved], totalItems: 1 });
+        expect(await t.service.listMine(ctx())).toEqual({ items: [approved], totalItems: 1 });
+    });
+
+    describe('eligibility response', () => {
+        const eligible = { eligible: true, reasonCode: R.ELIGIBLE, evidenceKind: ReviewEvidenceKind.VERIFIED_PURCHASE, productId: 7, channelId: 2, orderLineId: 40, enquiryId: null };
+        const already = { eligible: false, reasonCode: R.ALREADY_REVIEWED, evidenceKind: ReviewEvidenceKind.VERIFIED_PURCHASE, orderLineId: 41, enquiryId: null, existingReviewId: 100 };
+        const notDelivered = { eligible: false, reasonCode: R.NOT_DELIVERED, orderLineId: 42, enquiryId: null };
+
+        it('rewrites only targets that would have been eligible', async () => {
+            const t = buyerService({ options: CLOSED });
+            t.eligibility.listTargets.mockResolvedValue([eligible, already, notDelivered]);
+            const result = await t.service.eligibilityForProduct(ctx(), 7);
+            expect(result[0]).toMatchObject({ eligible: false, reasonCode: R.SUBMISSION_CLOSED, orderLineId: 40 });
+            expect(result[0].evidenceKind).toBeUndefined();
+            expect(result[0].productId).toBeUndefined();
+            expect(result[0].channelId).toBeUndefined();
+            expect(result[1]).toEqual(already);
+            expect(result[2]).toEqual(notDelivered);
+        });
+
+        it('is untouched while submission is open', async () => {
+            const t = buyerService();
+            t.eligibility.listTargets.mockResolvedValue([eligible, already]);
+            expect(await t.service.eligibilityForProduct(ctx(), 7)).toEqual([eligible, already]);
+        });
+    });
+
+    it('with the gate open, submit and update behave as before (regression guard for the default helper)', async () => {
+        const open = buyerService();
+        await open.service.submit(ctx(), { orderLineId: 40, rating: 5, body: 'Fine' });
+        expect(open.reviewRepo.save).toHaveBeenCalledTimes(1);
     });
 });
 

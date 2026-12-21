@@ -181,3 +181,16 @@ export function resolveTrustProxyHops(env: EnvVars): number {
     }
     return Number(raw);
 }
+
+/**
+ * Whether review submission is open (Task 13.6, DEC-074 item 3). Only the exact text `true` opens it.
+ * Unset or blank follows the environment: open in development, closed everywhere else. Any other value
+ * (`false`, `yes`, a typo) is closed even in development, so a bad value can never open it.
+ */
+export function resolveReviewSubmissionOpen(env: EnvVars, isDev: boolean): boolean {
+    const raw = env.REVIEWS_SUBMISSION_OPEN?.trim();
+    if (!raw) {
+        return isDev;
+    }
+    return raw === 'true';
+}
