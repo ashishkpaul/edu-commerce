@@ -34,6 +34,12 @@ const PRODUCTION_ENV: Record<string, string> = {
     REDIS_HOST: 'redis.internal',
     REDIS_PASSWORD: 'redis-password',
     REDIS_QUEUE_PREFIX: 'saa9vi-prod',
+    S3_BUCKET: 'saa9vi-prod-assets',
+    S3_REGION: 'ap-mumbai-1',
+    S3_ACCESS_KEY_ID: 's3-access-key',
+    S3_SECRET_ACCESS_KEY: 's3-secret-key',
+    S3_ENDPOINT: 'https://objectstorage.example.test',
+    S3_FORCE_PATH_STYLE: 'true',
 };
 
 async function loadGate(env: Record<string, string | undefined>) {

@@ -1,3 +1,4 @@
+import { getMissingAssetStorageEnv } from './asset-storage.config';
 import { getMissingRedisEnv } from './job-queue.config';
 
 /**
@@ -152,7 +153,7 @@ export function getMissingProdEnv(env: EnvVars, isDev: boolean): string[] {
         problems.push('SELLER_NOTIFICATION_RECIPIENTS (must list at least one email address)');
     }
 
-    return [...problems, ...getMissingRedisEnv(env, isDev)];
+    return [...problems, ...getMissingRedisEnv(env, isDev), ...getMissingAssetStorageEnv(env, isDev)];
 }
 
 /** Throws one error naming every problem, or returns when the environment is usable. */

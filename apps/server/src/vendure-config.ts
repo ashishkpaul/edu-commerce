@@ -26,6 +26,7 @@ import {
     MarketplaceChannelAssignmentStrategy,
     SellerMarketplacePlugin,
 } from './plugins/seller-marketplace';
+import { createAssetServerOptions } from './infrastructure/asset-storage.config';
 import { createJobQueuePlugin } from './infrastructure/job-queue.config';
 import { assertProdEnv, resolveReviewSubmissionOpen, resolveTrustProxyHops } from './infrastructure/production-env';
 import { createEmailPluginConfig } from './email/configuration/email.config';
@@ -116,11 +117,8 @@ export const config: VendureConfig = {
             hideFieldSuggestions: !IS_DEV,
         }),
         ...(IS_DEV ? [GraphiqlPlugin.init()] : []),
-        AssetServerPlugin.init({
-            route: 'assets',
-            assetUploadDir: path.join(__dirname, '../static/assets'),
-            assetUrlPrefix: IS_DEV ? undefined : process.env.ASSET_URL_PREFIX,
-        }),
+        // One registration: local disk in dev, the private S3-compatible bucket otherwise (infrastructure/asset-storage.config.ts).
+        AssetServerPlugin.init(createAssetServerOptions(process.env, IS_DEV)),
         DefaultSchedulerPlugin.init(),
         // BullMQ on Redis when REDIS_HOST is set (required outside dev); database queue only in dev without Redis.
         createJobQueuePlugin(process.env, IS_DEV),
