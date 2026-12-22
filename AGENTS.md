@@ -157,6 +157,7 @@ Never edit these by hand.
 - A Channel token selects a Channel; it is not authorization. Never trust a client-supplied Channel or Customer ID. Use `ctx.channelId`, `ctx.activeUserId`, `@Allow()` and an ownership check.
 - `ChannelAware` is not isolation. Test across two seller Channels and from the Default Channel.
 - Seller Roles get no write access to shared Facets, Collections or catalog, and cannot write quotas or caps.
+- The Default Channel is the platform-wide administrative context, not a seller Channel (DEC-097). It holds channel-aware entities only; a custom entity that is not channel-aware needs its own permission check in the resolver. Seller-facing operations derive the Seller from the active Channel; platform operations take a `sellerId` behind a portal-only permission (`PORTAL_ONLY_PERMISSIONS`). Platform read access never implies write access. See `docs/architecture/ARCHITECTURE.md` §3.
 - Never log, commit or expose secrets, tokens or buyer personal data.
 
 ## Money and gated work

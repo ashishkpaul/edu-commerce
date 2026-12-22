@@ -1,7 +1,7 @@
 # ADR-001 — Seller/Channel Tenancy and Plugin Boundaries
 
 **Status:** Accepted  
-**Date:** 2 December 2026 (amended 7 December 2026 — concrete Channel policy, plugin status)  
+**Date:** 2 December 2026 (amended 7 December 2026 — concrete Channel policy, plugin status; clarified 22 December 2026 — Default Channel as platform context, DEC-097)  
 **Owners:** Product / Architecture  
 **Releases:** 1.0–1.2
 
@@ -51,6 +51,7 @@ Target layout (**project policy**). Repository status on 7 Dec 2026: only `Selle
 *Updated 12 Dec 2026:* later ADRs add `PortalServicesPlugin` (ADR-014), `FulfilmentDispatchPlugin` (ADR-017, ADR-020) and `AdminSocialAuthPlugin` (ADR-010). The authoritative list, order of work and blockers are in [PLUGIN-ROADMAP §1](../implementation/PLUGIN-ROADMAP.md). The ownership rule (no plugin writes another's tables) is unchanged.
 
 9. Plugins expose services and events through documented project contracts and avoid direct writes to entities owned by another plugin. This is a **project-specific plugin-isolation policy**, not a Vendure core rule — Vendure plugins may share core entities and services, and "public services and versioned events" is stronger than Vendure's built-in conventions require.
+10. **Default Channel (clarification, 22 Dec 2026, DEC-097).** The Default Channel is the platform-wide administrative context, not an ordinary seller Channel; seller Channels are individual seller contexts. Vendure's Default Channel holds every *channel-aware* entity, so it does not by itself expose custom entities that are not channel-aware (such as `SellerPickupProfile`): those need an explicit permission checked in the resolver. Seller-facing operations derive the Seller from the active Channel; platform operations name a Seller but require a portal-only permission. Platform-wide visibility does not imply platform-wide mutation. This clarifies how the Default Channel is used; Channel = the Seller's commerce boundary and the rule "no Tenant entity, TenantPlugin or `tenantId`" (items 1 and 3) are unchanged. Detail and developer rules: [ARCHITECTURE §3](../architecture/ARCHITECTURE.md).
 
 ---
 
