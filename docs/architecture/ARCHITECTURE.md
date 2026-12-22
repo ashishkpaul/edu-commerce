@@ -51,6 +51,7 @@ Saa9vi is a multi-seller education marketplace — services, live learning and (
 | ARCH-025 | *(Proposed, ADR-012)* The Facet/Collection taxonomy is platform-owned: assigned master entities are shared rows, so seller Roles hold no Facet/Collection/Catalog write permission |
 | ARCH-026 | Two storefront deployments of one codebase: the **marketplace storefront** uses the Default Channel for discovery, cart, and checkout; the **shared seller storefront** (optional) resolves each request host through a trusted server-side allow-list to a seller Channel and uses the mapped token. Unknown or unmapped hosts fail closed with no request to Vendure. The browser never selects the Channel |
 | ARCH-027 | A shared seller storefront deployment never shares cache entries across hosts: every cached read, cache tag and revalidation carries the Channel code; sessions and cookies are host-only. Release gate **G-STORE** must pass before any seller host serves buyers. Marketplace checkout release gate **M-CHECKOUT** must pass before the marketplace cart is live |
+| ARCH-028 | The **Default Channel is the platform-wide administrative context**, not an ordinary seller Channel (DEC-097). It holds every *channel-aware* entity assigned to any Channel, which is what lets a portal operator see across sellers; it does **not** make custom, non-channel-aware entities (for example `SellerPickupProfile`) visible or editable by anyone. Access to those comes only from an explicit permission checked in the resolver. Seller-facing operations derive the Seller from the active Channel and never from client input; platform operations take a `sellerId` but are gated by a portal-only permission. Platform-wide **visibility** never implies platform-wide **mutation** |
 
 ---
 
@@ -90,6 +91,26 @@ Keeping these separate prevents policy being mistaken for platform behaviour (an
 - The rule is **not** enforced by a database constraint. Creating an extra Channel for a Seller through the stock Vendure Dashboard is possible and must not be done; the RUNBOOK lists this as an operator rule, and a reconcile check that reports Sellers with more than one Channel is a pending item.
 - Supporting several Channels per Seller later requires a superseding ADR (Role-per-Channel, per-Channel payment configuration, readiness per Channel).
 - **A Channel token is a selector.** Tokens are generated at provisioning (`<code>-<hex>`), may be exposed to the storefront, and must be paired with a permission check on every Admin mutation and an ownership check on every Shop read of seller data.
+
+### Default Channel: the platform-wide administrative context (DEC-097)
+
+The Default Channel is not "one more seller Channel". It is where the marketplace itself operates: the aggregate cart and checkout (ARCH-026), platform administration and portal operations across every provisioned Seller. A seller Channel is one Seller's operating context. Vendure assigns a "Default Seller" to the Default Channel; that Seller is **not** a marketplace seller's shop, and code must never treat it as one (the pickup profile guard and the verification queue both exclude it).
+
+| | Default Channel | Seller Channel |
+|---|---|---|
+| Purpose | Platform administration and marketplace-wide operations | One Seller's own operations |
+| Who | Portal operators holding portal-only permissions (`PORTAL_ONLY_PERMISSIONS`); SuperAdmin as break-glass | The Seller's Administrators, through their channel-scoped Role |
+| Which Seller | The operation names the Seller (`sellerId`), after a portal-only permission check | Derived from the active Channel (`ctx.channel.sellerId`); a client-supplied Seller id is never trusted |
+| Seller-facing resolver called here | Refused with a clear message (the Default Seller is not a shop) | Allowed |
+
+Rules for plugin code, resolvers and Dashboard pages:
+
+1. **Two shapes of operation, kept separate.** Seller self-service operations (`mySellerPickupProfile`, `upsertMySellerPickupProfile`) take no Seller id and resolve the Seller from the active Channel. Platform operations (`sellerPickupProfile(sellerId)`, `sellerVerificationQueue`) take a Seller id and are protected by a portal-only permission that seller Roles can never hold. Do not make one operation serve both by loosening the self-service guard.
+2. **The Default Channel does not grant access to custom entities.** Vendure's Default Channel holds everything *channel-aware*. A custom entity that is not channel-aware (it carries its own `sellerId` and `channelId` columns) is not exposed by being in the Default Channel; its resolver must enforce its own permission. Check each new entity and say which kind it is.
+3. **Visibility is not mutation.** Platform-wide read access does not authorise platform-wide writes. A platform operator editing data on behalf of a Seller needs its own permission, audit policy and decision. Until then the platform view is read-only.
+4. **Sensitive reads.** Seller addresses, phone numbers and pickup coordinates are never exposed on the Shop API (ADR-017 §3) and are never logged. Operator reads of such data rely on the portal-only permission; per-read audit records are not required for the first implementation (DEC-097) and can be added if an operational or regulatory need appears.
+5. **Dashboard pages that serve both contexts** render under `ActiveChannelBound` (DEC-092), show the platform view on the Default Channel and the seller view on a seller Channel, and ignore a late reply for a Seller or Channel that is no longer selected.
+6. **No Tenant model.** This clarifies how the Default Channel is used; it adds no `tenantId`, no Tenant entity and no change to Channel = the Seller's commerce boundary (ARCH-002).
 
 ### Seller onboarding: verify-then-provision (ADR-008)
 
