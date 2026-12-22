@@ -198,5 +198,5 @@ Category: skill-courses
 | Seller-initiated category change request flow | Product |
 | Whether any seller-private taxonomy is needed | Product/Architecture |
 | Mandatory vs suggested Facets per category, and draft-versus-publish enforcement | Product |
-| Facet-suggestion Dashboard block: build in-house or adapt Pinelab facet-suggestions plugin (verify Vendure 3.8.2 compatibility) | Engineering |
+| Facet-suggestion Dashboard block: build in-house or adapt Pinelab facet-suggestions plugin (verify Vendure 3.9.0 compatibility) | Engineering |
 | Facet-value relevance: whitelist coverage per category and the moderation-queue workflow for anomalous values | Product |

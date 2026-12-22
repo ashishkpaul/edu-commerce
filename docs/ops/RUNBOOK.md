@@ -151,7 +151,7 @@ Each provisioned seller Channel receives a unique generated token at provisionin
 
 Current version: **3.9.0** (upgraded 19 December 2026 from 3.8.3; 3.8.3 came on 15 December 2026 from 3.8.2). **3.9.0 changes the database schema: after `git pull` run `npm install` at the root, then `npx vendure migrate -r` in `apps/server` before starting the server.** All nine `@vendure/*` packages in `apps/server/package.json` move together; the lockfile must resolve a single `@vendure/core`.
 
-Upgrade steps: bump the packages, `npm install`, then `npx tsc -p apps/server/tsconfig.json`, the vitest suite, and `npx vendure migrate -g <name> -o <scratch dir>` against a PostgreSQL database built from the repo migrations. An empty `up()` means the upgrade changes no schema. Re-run the ADR-022 gate (compare `order-splitter`, seller and stock strategies, state machine, calculator against the previous version) and note the date in VENDURE-ALIGNMENT.
+Upgrade steps: bump the packages, `npm install`, then `npx tsc -p apps/server/tsconfig.json`, the vitest suite, and `npx vendure migrate -g <name> -o <scratch dir>` against a PostgreSQL database built from the repo migrations. An empty `up()` means the upgrade changes no schema. Update the current-version statements (`README.md`, `apps/server/README.md`, and in `AGENTS.md` the opening line, the runtime-versions line and the Vendure source tag link); leave dated "checked on 3.8.x" notes as they are. Re-run the ADR-022 gate (compare `order-splitter`, seller and stock strategies, state machine, calculator against the previous version) and note the date in VENDURE-ALIGNMENT.
 
 **3.9.0 (19 December 2026)**
 
