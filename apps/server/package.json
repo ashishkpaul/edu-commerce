@@ -16,6 +16,8 @@
     "start": "vendure start all",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "s3:assets": "ts-node --transpile-only src/infrastructure/s3-asset-sync.ts",
+    "s3:live-check": "ts-node --transpile-only src/infrastructure/s3-live-check.ts",
     "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
     "codegen": "graphql-codegen --config codegen.ts"
   },

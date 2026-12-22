@@ -1,7 +1,7 @@
 import { createServer, IncomingMessage, Server, ServerResponse } from 'node:http';
 import { createServer as createSecureServer } from 'node:https';
 import { AddressInfo } from 'node:net';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, createHmac, randomUUID } from 'node:crypto';
 
 /**
  * A small in-process S3-compatible server for tests (path-style addressing). It implements only what Vendure's
@@ -11,6 +11,8 @@ import { createHash, randomUUID } from 'node:crypto';
 export interface FakeS3Options {
     bucket: string;
     accessKeyId: string;
+    /** When set, the SigV4 signature is verified (a wrong secret, or a path signed differently than sent, is refused). */
+    secretAccessKey?: string;
     /** What `HeadBucket` answers: 200 (default), 403 (credential may not inspect it) or 404. */
     headBucketStatus?: 200 | 403 | 404;
     /** Refuse `CreateBucket` (default true, like a credential without bucket-creation rights). */
@@ -21,6 +23,8 @@ export interface FakeS3Options {
     tls?: { key: string; cert: string };
     /** Fixed listening port; a random free port by default. */
     port?: number;
+    /** Answer unsigned GET/HEAD requests (a bucket that was made public by mistake). Default false. */
+    allowAnonymousRead?: boolean;
 }
 
 export interface RecordedRequest {
@@ -31,7 +35,7 @@ export interface RecordedRequest {
 }
 
 export class FakeS3Server {
-    readonly objects = new Map<string, { body: Buffer; contentType?: string }>();
+    readonly objects = new Map<string, { body: Buffer; contentType?: string; metadata?: Record<string, string> }>();
     readonly requests: RecordedRequest[] = [];
     private readonly uploads = new Map<string, Map<number, Buffer>>();
     private server!: Server;
@@ -84,7 +88,13 @@ export class FakeS3Server {
         this.requests.push({ method, path: url.pathname, query: url.search, headers: { ...req.headers } });
 
         const authorization = String(req.headers.authorization ?? '');
-        if (!authorization.startsWith(`AWS4-HMAC-SHA256 Credential=${this.options.accessKeyId}/`)) {
+        const signed = authorization.startsWith(`AWS4-HMAC-SHA256 Credential=${this.options.accessKeyId}/`);
+        const anonymousRead = !authorization && this.options.allowAnonymousRead && (method === 'GET' || method === 'HEAD');
+        if (signed && this.options.secretAccessKey && !this.signatureMatches(req, authorization, method)) {
+            req.resume();
+            return this.error(res, 403, 'SignatureDoesNotMatch');
+        }
+        if (!signed && !anonymousRead) {
             req.resume();
             return this.error(res, 403, 'InvalidAccessKeyId');
         }
@@ -108,6 +118,21 @@ export class FakeS3Server {
 
         if (!key) {
             req.resume();
+            if (method === 'GET' && url.searchParams.get('list-type') === '2') {
+                const items = [...this.objects.entries()]
+                    .sort(([a], [b]) => a.localeCompare(b))
+                    .map(([objectKey, object]) => `<Contents><Key>${objectKey.replace(/&/g, '&amp;')}</Key><Size>${object.body.length}</Size></Contents>`)
+                    .join('');
+                return this.xml(res, 200, `<ListBucketResult><Name>${bucket}</Name><KeyCount>${this.objects.size}</KeyCount><MaxKeys>1000</MaxKeys><IsTruncated>false</IsTruncated>${items}</ListBucketResult>`);
+            }
+            if (method === 'GET' && url.searchParams.has('uploads')) {
+                const prefix = url.searchParams.get('prefix') ?? '';
+                const items = [...this.uploadKeys.entries()]
+                    .filter(([id, uploadKey]) => this.uploads.has(id) && uploadKey.startsWith(prefix))
+                    .map(([id, uploadKey]) => `<Upload><Key>${uploadKey}</Key><UploadId>${id}</UploadId></Upload>`)
+                    .join('');
+                return this.xml(res, 200, `<ListMultipartUploadsResult><Bucket>${bucket}</Bucket><KeyMarker/><UploadIdMarker/><MaxUploads>1000</MaxUploads><IsTruncated>false</IsTruncated>${items}</ListMultipartUploadsResult>`);
+            }
             if (method === 'HEAD') {
                 res.statusCode = this.options.headBucketStatus ?? 200;
                 return void res.end();
@@ -123,6 +148,7 @@ export class FakeS3Server {
             req.resume();
             const id = randomUUID();
             this.uploads.set(id, new Map());
+            this.uploadKeys.set(id, key);
             this.pendingContentType.set(id, req.headers['content-type']);
             return this.xml(res, 200, `<InitiateMultipartUploadResult><Bucket>${bucket}</Bucket><Key>${key}</Key><UploadId>${id}</UploadId></InitiateMultipartUploadResult>`);
         }
@@ -152,7 +178,7 @@ export class FakeS3Server {
         }
         if (method === 'PUT') {
             const body = await this.readBody(req);
-            this.objects.set(key, { body, contentType: req.headers['content-type'] });
+            this.objects.set(key, { body, contentType: req.headers['content-type'], metadata: metadataOf(req.headers) });
             res.setHeader('etag', `"${createHash('md5').update(body).digest('hex')}"`);
             res.statusCode = 200;
             return void res.end();
@@ -170,6 +196,7 @@ export class FakeS3Server {
             res.statusCode = 200;
             res.setHeader('content-length', object.body.length);
             if (object.contentType) res.setHeader('content-type', object.contentType);
+            for (const [name, value] of Object.entries(object.metadata ?? {})) res.setHeader(`x-amz-meta-${name}`, value);
             res.setHeader('etag', `"${createHash('md5').update(object.body).digest('hex')}"`);
             return void res.end(method === 'GET' ? object.body : undefined);
         }
@@ -181,8 +208,45 @@ export class FakeS3Server {
         return this.error(res, 405, 'MethodNotAllowed');
     }
 
+    /** Recomputes the AWS Signature Version 4 of the request as S3 does and compares it with the one sent. */
+    private signatureMatches(req: IncomingMessage, authorization: string, method: string): boolean {
+        const match = /Credential=([^/]+)\/(\d{8})\/([^/]+)\/([^/]+)\/aws4_request, SignedHeaders=([^,]+), Signature=([0-9a-f]+)/.exec(authorization);
+        if (!match) return false;
+        const [, , date, region, service, signedHeaders, signature] = match;
+        const rawUrl = req.url ?? '/';
+        const queryStart = rawUrl.indexOf('?');
+        const rawPath = queryStart < 0 ? rawUrl : rawUrl.slice(0, queryStart);
+        const query = queryStart < 0 ? '' : rawUrl.slice(queryStart + 1);
+        const canonicalQuery = query
+            .split('&')
+            .filter(Boolean)
+            .map(pair => (pair.includes('=') ? pair : `${pair}=`))
+            .sort()
+            .join('&');
+        const canonicalHeaders = signedHeaders
+            .split(';')
+            .map(name => `${name}:${String(req.headers[name] ?? '').trim().replace(/\s+/g, ' ')}\n`)
+            .join('');
+        const payloadHash = String(req.headers['x-amz-content-sha256'] ?? 'UNSIGNED-PAYLOAD');
+        const canonicalRequest = [method, rawPath, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join('\n');
+        const amzDate = String(req.headers['x-amz-date'] ?? '');
+        const stringToSign = ['AWS4-HMAC-SHA256', amzDate, `${date}/${region}/${service}/aws4_request`, createHash('sha256').update(canonicalRequest).digest('hex')].join('\n');
+        const hmac = (key: Buffer | string, data: string) => createHmac('sha256', key).update(data).digest();
+        const signingKey = hmac(hmac(hmac(hmac(`AWS4${this.options.secretAccessKey}`, date), region), service), 'aws4_request');
+        return createHmac('sha256', signingKey).update(stringToSign).digest('hex') === signature;
+    }
+
     /** Content type announced when a multipart upload started, kept for the completed object. */
     private readonly pendingContentType = new Map<string, string | undefined>();
+    private readonly uploadKeys = new Map<string, string>();
+}
+
+function metadataOf(headers: IncomingMessage['headers']): Record<string, string> {
+    const metadata: Record<string, string> = {};
+    for (const [name, value] of Object.entries(headers)) {
+        if (name.startsWith('x-amz-meta-') && typeof value === 'string') metadata[name.slice('x-amz-meta-'.length)] = value;
+    }
+    return metadata;
 }
 
 /** Decodes the `aws-chunked` framing the SDK uses for streamed bodies (chunk size line, data, CRLF, ..., 0 chunk). */
