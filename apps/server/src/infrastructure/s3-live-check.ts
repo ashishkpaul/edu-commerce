@@ -413,6 +413,7 @@ export async function main(argv: string[], processEnv: EnvVars, write: (line: st
     const { config, problems } = configFromEnv(env);
     if (!config) {
         write(`FAIL  Not run. Missing or invalid settings: ${problems.join(', ')}`);
+        write('Settings are read only from the environment or from a file named with --env-file <absolute path>; the server .env is not read unless you name it.');
         return 2;
     }
 
