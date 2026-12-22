@@ -137,7 +137,7 @@ Shipping has two distinct layers that must not be conflated:
 - **Register `MixedFulfillmentPlugin` now:** rejected, then the plugin was deleted (DEC-064) — duplicates classification, unverified auto-fulfillment trigger.
 - **Platform-operated shipping:** rejected — conflicts with zero-commission, seller-merchant model.
 - **COD:** deferred — requires reconciliation, remittance and fraud handling outside the current prepaid-only payment model.
-- **Pinelab Shipmate as a dependency:** rejected for 1.x — carrier integration deferred; Shipmate is an implementation reference only; compatibility with installed Vendure 3.8.2 and security requirements must be verified before any adoption.
+- **Pinelab Shipmate as a dependency:** rejected for 1.x — carrier integration deferred; Shipmate is an implementation reference only; compatibility with installed Vendure 3.9.0 and security requirements must be verified before any adoption.
 - **Buyer confirmation of delivery required for review eligibility in 1.x:** deferred — 1.x uses seller-reported `Delivered`; carrier-confirmed or buyer-confirmed delivery may strengthen the signal in later releases.
 
 ---

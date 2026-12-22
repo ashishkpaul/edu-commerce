@@ -52,6 +52,7 @@ Saa9vi is a multi-seller education marketplace — services, live learning and (
 | ARCH-026 | Two storefront deployments of one codebase: the **marketplace storefront** uses the Default Channel for discovery, cart, and checkout; the **shared seller storefront** (optional) resolves each request host through a trusted server-side allow-list to a seller Channel and uses the mapped token. Unknown or unmapped hosts fail closed with no request to Vendure. The browser never selects the Channel |
 | ARCH-027 | A shared seller storefront deployment never shares cache entries across hosts: every cached read, cache tag and revalidation carries the Channel code; sessions and cookies are host-only. Release gate **G-STORE** must pass before any seller host serves buyers. Marketplace checkout release gate **M-CHECKOUT** must pass before the marketplace cart is live |
 | ARCH-028 | The **Default Channel is the platform-wide administrative context**, not an ordinary seller Channel (DEC-097). It holds every *channel-aware* entity assigned to any Channel, which is what lets a portal operator see across sellers; it does **not** make custom, non-channel-aware entities (for example `SellerPickupProfile`) visible or editable by anyone. Access to those comes only from an explicit permission checked in the resolver. Seller-facing operations derive the Seller from the active Channel and never from client input; platform operations take a `sellerId` but are gated by a portal-only permission. Platform-wide **visibility** never implies platform-wide **mutation** |
+| ARCH-029 | **Custom list queries follow Vendure's list convention** (DEC-098). A query that returns pages of records returns a `…List` type that `implements PaginatedList`; Vendure then generates `options` (`skip`, `take`, `sort`, `filter`, `filterOperator`) from the GraphQL type, and the resolver hands `options` to `ListQueryBuilder` so sorting, filtering and paging run in the database. Channel scope and ownership belong to the builder call, never to a client-supplied filter. A list type that implements `PaginatedList` must honour `options`. Detail queries and small fixed sets are exempt. See §10 |
 
 ---
 
@@ -398,6 +399,30 @@ Use React Dashboard extension API (`defineDashboardExtension()`), not legacy Ang
 Extension points: `navSections`, `routes`, `navMenuItem`, `pageBlocks`, `actionBarItems`, `alerts`, `widgets`, `dataTables`, `detailForms`, `customFormComponents`.
 
 Verify API signatures against installed Vendure version.
+
+### Custom list queries and list pages (DEC-098)
+
+Checked against the installed Vendure 3.9.0 (`generate-list-options.js`, `list-query-builder.js`, the Dashboard's `paginated-list-data-table.tsx`). This applies to every custom plugin (seller marketplace, BigBlueButton, reviews, favorites, and any later one), in the Admin and Shop APIs.
+
+**Backend**
+
+1. **Declare only the list type.** A query returning a page of records returns `type XList { items: [X!]!  totalItems: Int! }` with `implements PaginatedList`, and declares no `skip` or `take` of its own. Vendure adds `options: XListOptions` (`skip`, `take`, `sort`, `filter`, `filterOperator`) and generates `XSortParameter` and `XFilterParameter` from the scalar fields of the GraphQL type `X`. Do not declare these inputs by hand.
+2. **Pass `options` through.** The resolver takes `options` and calls `ListQueryBuilder.build(Entity, options, { ctx, where: { … } })`. Sorting, filtering and paging then run in the database, and `totalItems` counts all matches before paging.
+3. **The type is the allowlist.** A field can be sorted and filtered if and only if it is a field of the GraphQL type. Adding a field to the type therefore also makes it searchable, so do not add a field the caller should not see. Do not use `customPropertyMap` or `orderBy` extensions without a review.
+4. **Scope is not the client's.** Channel scope, ownership and permission checks go in the `where` (or `channelId`) of the `build` call. Vendure combines client filters with that condition by AND, so an `_or` filter cannot widen it (checked on a scratch server for `serviceEnquiries`: an `_or` over names in two seller Channels returned only the active Channel's rows). Test this for each new list.
+5. **Honour what you advertise.** A type that implements `PaginatedList` gets `options` whether or not the resolver reads it, so the resolver must read it. A list that cannot support sort and filter does not implement `PaginatedList`; it keeps its own small options input.
+6. **Limits.** Core rejects a `take` above `adminListQueryLimit` (core default 1000) or `shopListQueryLimit` (core default 100) with a `UserInputError`; we set neither. Dashboard lists ask for at most 100. Keep a smaller cap where a list is expensive.
+7. **Compatibility.** Existing operations with `skip` and `take` arguments keep them for existing callers while they also honour `options`; `options` wins when both are sent. `serviceEnquiries` and `disputedPostpaidEnquiries` were changed this way (DEC-098). `myServiceEnquiries` (Shop API) has the same gap and is changed separately.
+8. **Not covered.** Detail queries and small fixed sets (a taxonomy, a short settings list) need no paging. Lists that already hand-roll their options (BigBlueButton, reviews, favorites) stay as they are until a page needs sort or filter; migrate the list then, in its own change.
+
+**Dashboard**
+
+1. A page that lists a `PaginatedList` uses `PaginatedListDataTable`, with the page's own state for page, page size, sorting and filters. The component sends `options` itself, debounces its search box by 500 ms, and fetches only the visible columns. A search term only filters if the page maps it to a filter in `onSearchTermChange`; the input alone does nothing.
+2. The component needs a typed document: build the query with `graphql()` from `@/gql`, not a string passed to `api.query`. Pages that still use string queries stay until they are migrated. `graphql-env.d.ts` comes from the Dashboard build; commit its diff only when the Admin API schema changed.
+3. The page owns the page number, so it resets to the first page when sorting, filters or the search term change. Check this in a browser, with search, sort and paging used together.
+4. Keep the table's page-size options; do not override them. The Dashboard offers 10, 20, 30, 40 and 50.
+5. List pages render under `ActiveChannelBound` (DEC-092) as before. A list that is not paged on the server (for example `sellerVerificationQueue`, which returns an array) is acceptable only while the set is small and bounded, and the page says it filters in the browser.
+6. Changing a list to this standard does not change permissions or business rules.
 
 ---
 

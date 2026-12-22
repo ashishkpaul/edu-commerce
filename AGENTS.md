@@ -1,6 +1,6 @@
 # lcos (Saa9vi) agent instructions
 
-Multi-seller education marketplace (services, live learning; physical goods proposed) on Vendure 3.8.x with a Next.js storefront. It is not an LMS.
+Multi-seller education marketplace (services, live learning; physical goods proposed) on Vendure 3.9.0 with a Next.js storefront. It is not an LMS.
 
 ## Layout
 
@@ -14,7 +14,7 @@ Plugins: `seller-marketplace`, `razorpay-commerce`, `buyer-engagement/favorites`
 
 - Node: `^20.19.0 || >=22.12.0` (the `@vendure/create` requirement). Prefer 22 or 24; the server Dockerfile uses 24. No `engines` field enforces this.
 - TypeScript: server pins `5.8.2`; storefront uses `6.x`. Do not align or upgrade them as a side effect.
-- Vendure `3.8.3`. All `@vendure/*` packages move together.
+- Vendure `3.9.0`. All `@vendure/*` packages move together.
 
 ## Commands
 
@@ -68,6 +68,7 @@ curl -s http://127.0.0.1:3002/admin-api -H 'Content-Type: application/json' \
 - The build rewrites `src/gql/graphql-env.d.ts` from the running schema. If you changed the Admin API schema, commit that diff; if you did not, `git restore` it.
 - Tables wider than the main column: use `<PageBlock column="full" ...>` and wrap the table in `overflow-x-auto`. Check new pages in a browser at desktop width, not only with type checks.
 - Permissions are enforced in resolvers. Hiding UI is not access control.
+- List pages over a `PaginatedList` use `PaginatedListDataTable` with a typed `graphql()` document (not a string passed to `api.query`) and map the search term to a server filter in `onSearchTermChange`; reset the page when search, sort or filters change; keep the component's page-size options (DEC-098, ARCHITECTURE §10). Existing string-query pages are migrated one page at a time, not as a side effect.
 - **Channel isolation in Dashboard pages (DEC-092).** The Dashboard switches Channel without reloading the browser page: it swaps the Channel token (read by every API call when it is sent) and refetches its own queries, so a page that loads data in its own `useEffect` keeps showing the previous Channel's data.
   - A page that reads or changes Channel-scoped data renders its content under a parent that reads `useChannel()` and keys the content by `activeChannel.id` (see `ActiveChannelBound` in `seller-marketplace/dashboard/channel-binding.tsx`; each plugin keeps its own small copy). The key goes on the child, not on the component that calls the hook. Unmounting also stops a late response for the old Channel from reaching the new page.
   - Do not bind global data or configuration to the Channel (the seller category taxonomy, a strategy list). Decide per page and say which in the PR.
@@ -102,6 +103,7 @@ curl -s http://127.0.0.1:3002/admin-api -H 'Content-Type: application/json' \
 - Plugins communicate through DTOs and domain events. No plugin writes another plugin's tables; no dependency cycles.
 - Quote camelCase column names in raw SQL (PostgreSQL).
 - Dashboard UI uses `defineDashboardExtension` (React), not Angular.
+- **List queries (DEC-098, ARCH-029).** A query that returns pages of records returns a `…List` type that `implements PaginatedList` and no `skip`/`take` arguments of its own; Vendure generates `options` (sort, filter, paging) from the GraphQL type. The resolver passes `options` to `ListQueryBuilder.build` with the Channel and ownership condition in the builder call, and a list that implements `PaginatedList` must honour `options`. Never declare the generated inputs by hand. Detail queries and small fixed sets are exempt. See `docs/architecture/ARCHITECTURE.md` §10.
 - Verify Vendure behaviour against our installed version, not memory (see "Vendure source").
 
 ## Vendure source (read-only reference)
@@ -109,7 +111,7 @@ curl -s http://127.0.0.1:3002/admin-api -H 'Content-Type: application/json' \
 Check in this order:
 
 1. Installed packages: `node_modules/@vendure/*` (types and compiled code).
-2. Source and tests at our version: <https://github.com/vendurehq/vendure/tree/v3.8.3>. Never use `master` to decide how our code behaves. Update this tag when upgrading Vendure.
+2. Source and tests at our version: <https://github.com/vendurehq/vendure/tree/v3.9.0>. Never use `master` to decide how our code behaves. Update this tag when upgrading Vendure.
 
 Useful paths in that tag:
 

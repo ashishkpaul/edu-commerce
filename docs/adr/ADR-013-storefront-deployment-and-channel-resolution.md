@@ -197,7 +197,7 @@ When deployed:
 | Gate | Owner |
 |---|---|
 | **Marketplace payment design**: routing aggregate payment to seller Razorpay accounts; settlement flow; partial failures; refunds per seller Order; webhook reconciliation; zero commission | Product / Finance / Engineering |
-| ~~Confirm `OrderSellerStrategy` signatures~~ Checked against Vendure `master` source on 8 Dec 2026 (Vendure behaviour table). Re-confirm against the installed 3.8.3 type definitions when coding | Engineering |
+| ~~Confirm `OrderSellerStrategy` signatures~~ Checked against Vendure `master` source on 8 Dec 2026 (Vendure behaviour table). Re-confirm against the installed 3.9.0 type definitions when coding | Engineering |
 | Seller-Order initial `state`, stock allocation strategy, aggregate state roll-up and buyer-refund model (§8) | Architecture / Engineering |
 | Buyer-facing "my orders" composition across seller Orders (aggregate has no fulfillments; buyer needs a unified view of split seller Orders) | Architecture / Engineering |
 | Partial per-seller cancellation UX (cancel one seller's lines without cancelling the whole aggregate) | Product / Engineering |

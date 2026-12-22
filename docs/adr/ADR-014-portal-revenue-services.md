@@ -214,13 +214,13 @@ Two ways to build the marketplace search. The shared rules come first.
 **Option A, recommended for the reach phase: Elasticsearch (community plugin) with a projection.**
 - `mapQuery`: filter on seller eligibility (active, not on hold) AND (national-reach flag OR `servicePincodes` contains the buyer pincode OR the seller's district or state scope contains the buyer's district or state). No buyer pincode gives national-reach listings only.
 - `mapSort`: relevance by default, with an optional boost for the buyer's own pincode. Sponsored boost through `function_score` with a capped weight, so paid boost cannot fully override relevance (§4.4).
-- Gives rank boosting and scale. Costs: an Elasticsearch cluster to operate, a reindex pipeline, and a community-supported plugin whose API must be verified against the installed version. BuyLits is the proof that it runs; it was built on Vendure 3.5.x, and Saa9vi is on 3.8.2.
+- Gives rank boosting and scale. Costs: an Elasticsearch cluster to operate, a reindex pipeline, and a community-supported plugin whose API must be verified against the installed version. BuyLits is the proof that it runs; it was built on Vendure 3.5.x, and Saa9vi is on 3.9.0.
 
 **Option B, stopgap if Elasticsearch is not adopted: private Facet tokens on native search.**
 - A system Facet `reach` with `isPrivate: true` and values `seller:<sellerId>` and `national`. A Shop query `marketplaceSearch(input)` takes the buyer pincode from the session, resolves the sellers whose service area or scope covers it with one indexed lookup, and calls the native search with `facetValueFilters` = the buyer's filters AND (`seller:<id>` for those sellers OR `national`). Private values are indexed, filterable and hidden from Shop facet lists (checked in core source).
 - No rank boost, so paid placement is slots only; the reachable-seller list grows with seller count (fine for launch scale). The Shop query contract is the same as Option A, so moving to A later does not change the storefront.
 
-**Decision D1:** Option A (Elasticsearch, community plugin) is adopted for the reach phase, because sponsored ranking is a revenue line and BuyLits shows the pattern works. Option B remains only as a stopgap if the plugin or cluster is not ready. Still open: verify the plugin API against Vendure 3.8.2 and decide cluster hosting.
+**Decision D1:** Option A (Elasticsearch, community plugin) is adopted for the reach phase, because sponsored ranking is a revenue line and BuyLits shows the pattern works. Option B remains only as a stopgap if the plugin or cluster is not ready. Still open: verify the plugin API against Vendure 3.9.0 and decide cluster hosting.
 
 #### 4.4 Paid placements and campaigns
 
@@ -390,7 +390,7 @@ Sellers see their own statements, entitlements, campaigns and hosting in the sel
 | Non-payment thresholds for the `INVOICED` fallback | Product / Finance | `INVOICED` only |
 | Billing-Channel purchase flow spike (section 1) | Architecture | Task 7.2 |
 | Failure and retry design of the seller-payment step in `afterSellerOrdersCreated` (ADR-013 §8) | Architecture / Engineering | `NETTED` and the marketplace payment path |
-| Elasticsearch community plugin API against Vendure 3.8.2; cluster hosting | Engineering / Operations | Reach phase |
+| Elasticsearch community plugin API against Vendure 3.9.0; cluster hosting | Engineering / Operations | Reach phase |
 | Pin-code reference dataset licence and refresh (ADR-015) | Engineering / Legal | Reach phase |
 | Hosting: edge/certificate product | Operations | Hosting go-live |
 | *(§2a, proposed)* Three separate load tests: one meeting at 25, 75 and 100 attendees; several meetings of one Channel at 75, 125 and 175 together; several Channels at once, with webcams, audio and screen sharing | Operations / Engineering | Publishing any plan |

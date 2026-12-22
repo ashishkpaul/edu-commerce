@@ -1,6 +1,6 @@
 # lcos — Vendure Server (Saa9vi marketplace)
 
-This project was generated with [`@vendure/create`](https://github.com/vendurehq/vendure/tree/master/packages/create) and hosts the **Saa9vi** multi-seller education services marketplace backend (Vendure 3.8.3).
+This project was generated with [`@vendure/create`](https://github.com/vendurehq/vendure/tree/master/packages/create) and hosts the **Saa9vi** multi-seller education services marketplace backend (Vendure 3.9.0).
 
 Architecture and decisions live in [`/docs`](../../docs/README.md) — see especially:
 
