@@ -589,6 +589,7 @@ export async function main(argv: string[], processEnv: EnvVars, write: (line: st
     if (!config) {
         const names = problems.map(p => p.replace('S3_LIVE_CHECK_CONFIRM_BUCKET', mode === 'copy' ? 'S3_ASSETS_COPY_CONFIRM_BUCKET' : 'S3_BUCKET'));
         write(`FAIL  Not run. Missing or invalid settings: ${names.join(', ')}`);
+        write('Settings are read only from the environment or from a file named with --env-file <absolute path>; the server .env is not read unless you name it.');
         return 2;
     }
     const sample = wholeNumber(argv, '--sample');
