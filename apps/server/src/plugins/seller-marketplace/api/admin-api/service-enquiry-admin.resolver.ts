@@ -1,6 +1,7 @@
 import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { Allow, Ctx, ID, RequestContext } from '@vendure/core';
 
+import { enquiryListOptions, type EnquiryListArgs } from './enquiry-list-options';
 import { ServiceEnquiryService } from '../../enquiries/service-enquiry.service';
 import {
     manageSellerEnquiriesPermission,
@@ -13,15 +14,8 @@ export class ServiceEnquiryAdminResolver {
 
     @Query()
     @Allow(readSellerEnquiriesPermission.Permission)
-    async serviceEnquiries(
-        @Ctx() ctx: RequestContext,
-        @Args('skip') skip?: number,
-        @Args('take') take?: number,
-    ) {
-        return this.serviceEnquiryService.findEnquiriesForChannel(ctx, {
-            skip: skip ?? 0,
-            take: Math.min(take ?? 25, 100),
-        });
+    async serviceEnquiries(@Ctx() ctx: RequestContext, @Args() args: EnquiryListArgs) {
+        return this.serviceEnquiryService.findEnquiriesForChannel(ctx, enquiryListOptions(args));
     }
 
     @Query()
