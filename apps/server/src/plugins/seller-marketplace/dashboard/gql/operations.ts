@@ -359,6 +359,29 @@ export const MY_SELLER_PICKUP_PROFILE_QUERY = /* GraphQL */ `
     }
 `;
 
+/** Platform operators only (`ManageSellerVerification`). Read-only view of one seller's pickup profile (DEC-097). */
+export const SELLER_PICKUP_PROFILE_QUERY = /* GraphQL */ `
+    query SellerPickupProfile($sellerId: ID!) {
+        sellerPickupProfile(sellerId: $sellerId) {
+            ${PICKUP_PROFILE_FIELDS}
+        }
+    }
+`;
+
+/** The seller list for the platform Pickup Profile view: the existing verification queue, without a status filter. */
+export const SELLER_PICKUP_DIRECTORY_QUERY = /* GraphQL */ `
+    query SellerPickupDirectory {
+        sellerVerificationQueue {
+            sellerId
+            sellerName
+            channelCode
+            readiness {
+                shipFromPostalCode
+            }
+        }
+    }
+`;
+
 export const UPSERT_MY_SELLER_PICKUP_PROFILE_MUTATION = /* GraphQL */ `
     mutation UpsertMySellerPickupProfile($input: UpsertSellerPickupProfileInput!) {
         upsertMySellerPickupProfile(input: $input) {
