@@ -1,6 +1,6 @@
 # lcos (Saa9vi) agent instructions
 
-Multi-seller education marketplace (services, live learning; physical goods proposed) on Vendure 3.9.x with a Next.js storefront. It is not an LMS.
+Multi-seller education marketplace (services, live learning; physical goods proposed) on Vendure 3.9.0 with a Next.js storefront. It is not an LMS.
 
 ## Layout
 
