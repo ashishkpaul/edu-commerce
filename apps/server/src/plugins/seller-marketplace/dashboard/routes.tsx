@@ -87,7 +87,8 @@ export const marketplaceRoutes: DashboardRouteDefinition[] = [
             sectionId: MARKETPLACE_NAV_SECTION_ID,
             icon: WarehouseIcon,
             order: 15,
-            requiresPermission: ['ManageSellerPickupProfile'],
+            // Sellers manage their own profile; platform operators (ManageSellerVerification) get the read-only view (DEC-097).
+            requiresPermission: ['ManageSellerPickupProfile', 'ManageSellerVerification'],
         },
     },
 ];

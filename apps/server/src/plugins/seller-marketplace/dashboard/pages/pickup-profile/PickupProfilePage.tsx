@@ -12,9 +12,13 @@ import {
   PageLayout,
   PageTitle,
   api,
+  useChannel,
+  usePermissions,
 } from "@/vdb/index.js";
 import React, { useCallback, useEffect, useState } from "react";
 import { ActiveChannelBound, STALE_CHANNEL_MESSAGE, useChannelWriteGuard } from "../../channel-binding.js";
+import { PlatformPickupProfileView } from "./PlatformPickupProfileView.js";
+import { pickupProfileMode } from "./platform-pickup-controller.js";
 
 import {
   MY_SELLER_PICKUP_PROFILE_QUERY,
@@ -82,13 +86,44 @@ function toForm(profile: PickupProfileView): FormState {
  * address is where riders or couriers collect parcels. The pickup point is captured only after an
  * explicit tap, from the seller's own device.
  */
-/** Starts over when the Dashboard's active Channel changes, without a browser reload. */
+/**
+ * Starts over when the Dashboard's active Channel changes, without a browser reload. The Default Channel shows the
+ * platform operators' read-only view of every seller's profile (DEC-097); a seller Channel shows the seller's own
+ * editable profile, unchanged.
+ */
 export function PickupProfilePage() {
     return (
         <ActiveChannelBound>
-            <PickupProfilePageContent />
+            <PickupProfileModeSwitch />
         </ActiveChannelBound>
     );
+}
+
+function PickupProfileModeSwitch() {
+    const { activeChannel } = useChannel();
+    const { hasPermissions } = usePermissions();
+    const mode = pickupProfileMode(activeChannel?.code);
+    if (mode === "platform") return <PlatformPickupProfileView />;
+    if (mode === "seller") {
+        // The nav item is also shown to platform operators, who have no pickup profile of their own to edit here.
+        if (!hasPermissions(["ManageSellerPickupProfile"])) {
+            return (
+                <Page pageId="seller-marketplace-pickup-profile">
+                    <PageTitle>Pickup Profile</PageTitle>
+                    <PageLayout>
+                        <PageBlock column="main" blockId="seller-pickup-profile-no-access" layout="bare">
+                            <p className="text-sm text-muted-foreground">
+                                Pickup profiles are managed by each seller in its own channel. To inspect a seller's
+                                profile, switch to the Default channel.
+                            </p>
+                        </PageBlock>
+                    </PageLayout>
+                </Page>
+            );
+        }
+        return <PickupProfilePageContent />;
+    }
+    return null;
 }
 
 function PickupProfilePageContent() {
