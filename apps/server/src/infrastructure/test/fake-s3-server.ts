@@ -25,6 +25,10 @@ export interface FakeS3Options {
     port?: number;
     /** Answer unsigned GET/HEAD requests (a bucket that was made public by mistake). Default false. */
     allowAnonymousRead?: boolean;
+    /** Answer every unsigned request with this status (a provider that hides private objects behind a 404). */
+    unsignedStatus?: number;
+    /** Announce the full length on GET but cut the connection halfway (an interrupted download). */
+    truncateGets?: boolean;
 }
 
 export interface RecordedRequest {
@@ -93,6 +97,11 @@ export class FakeS3Server {
         if (signed && this.options.secretAccessKey && !this.signatureMatches(req, authorization, method)) {
             req.resume();
             return this.error(res, 403, 'SignatureDoesNotMatch');
+        }
+        if (!authorization && this.options.unsignedStatus) {
+            req.resume();
+            res.statusCode = this.options.unsignedStatus;
+            return void res.end();
         }
         if (!signed && !anonymousRead) {
             req.resume();
@@ -198,6 +207,10 @@ export class FakeS3Server {
             if (object.contentType) res.setHeader('content-type', object.contentType);
             for (const [name, value] of Object.entries(object.metadata ?? {})) res.setHeader(`x-amz-meta-${name}`, value);
             res.setHeader('etag', `"${createHash('md5').update(object.body).digest('hex')}"`);
+            if (method === 'GET' && this.options.truncateGets && object.body.length > 1) {
+                res.write(object.body.subarray(0, Math.floor(object.body.length / 2)));
+                return void setTimeout(() => res.destroy(), 20);
+            }
             return void res.end(method === 'GET' ? object.body : undefined);
         }
         if (method === 'DELETE') {

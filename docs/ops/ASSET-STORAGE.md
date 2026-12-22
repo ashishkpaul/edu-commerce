@@ -4,6 +4,8 @@ Owner: platform owner. Plan and decisions: DEC-096, AI-GUIDE Task 11.3, ADR-019 
 
 **Status.** The server stores assets in an S3-compatible bucket outside development (PR A). This page covers what the owner does around it (PR B): the live compatibility check on a test bucket, copying the existing assets, the Cloudflare rules, the cutover, the rollback, credential rotation and recovery. **Nothing here has been run against OCI yet and nothing authorises a production cutover by itself:** the launch gate in the RUNBOOK checklist stays open until the owner has recorded the results below.
 
+**This is a data migration, not a configuration change.** A release containing PR A (merged as #68) stores assets only in the bucket and refuses to start without the `S3_*` settings, so the release and the asset copy must be switched together (section 5). Do not deploy that release to production before the copy has been verified. Until the cutover is accepted and the rollback period (section 6) is over, nobody deletes or edits the local `static/assets` folder or the backup archive.
+
 **Rules for every step**
 
 - Credentials go only into a file on the server (the server `.env`, or a temporary env file outside the repository with `chmod 600`), never into chat, a commit, a ticket or a log. The check scripts print no secret, no endpoint, no bucket name and no SDK error message, so their output is safe to paste for review.
@@ -17,7 +19,7 @@ Do this for a **test bucket** first, then again for the production bucket. Use s
 1. Create the bucket in `ap-mumbai-1`, visibility **private**. The OCI S3 compatibility page notes that OCI has no global bucket namespace and that the bucket scope can be set to **REGION** to enforce regional uniqueness; follow your own naming convention.
 2. Create a group or user for the application and a Customer Secret Key for it (an Access Key and a Secret Key, both needed by the application; the secret is shown once). Write an IAM policy that lets that group read, create, overwrite and delete **objects in this bucket only**, and inspect the bucket (the server's startup probe is `HeadBucket`). Give it no right to create or delete buckets or to change policies. Take the exact policy verbs from the OCI documentation when you write it; this repository does not guess them.
 3. Find the S3 compatibility endpoint for the region. According to the OCI page [Object Storage Amazon S3 Compatibility API](https://docs.oracle.com/iaas/Content/Object/Tasks/s3compatibleapi.htm) (checked 22 Dec 2026), path-style access uses `https://<namespace>.compat.objectstorage.<region>.oci.customer-oci.com` and virtual-hosted style uses `https://vhcompat.objectstorage.<region>.oci.customer-oci.com`; the page says both styles are supported, that the region should be set to the real OCI region identifier, and that AWS Signature V2 is not supported. Copy the endpoint from the console or that page when you do this; the hostname format has changed before.
-4. Recommended on both buckets: a lifecycle rule that aborts incomplete multipart uploads, and object versioning so that a mistaken delete can be undone.
+4. On the production bucket, configure and then confirm in the console: a lifecycle rule that aborts incomplete multipart uploads, and object versioning so that a mistaken delete can be undone. Recommended on the test bucket too.
 
 ## 2. The live compatibility check (test bucket only)
 
@@ -42,20 +44,21 @@ The script runs the same calls Vendure's S3 strategy makes: the startup `HeadBuc
    ```
 
    The confirmation variable must equal `S3_BUCKET`; it is a deliberate second typing of the bucket name so that a production bucket is not tested by accident.
-3. Run it again with `S3_FORCE_PATH_STYLE=false` and the matching virtual-hosted endpoint, so the choice of addressing style is evidence. Keep whichever style passes; if both pass, path-style is the simpler one.
+3. Run it again with `S3_FORCE_PATH_STYLE=false` and the matching virtual-hosted endpoint, so the choice of addressing style is evidence. **The result you accept must be a full `PASS` for the addressing style you will configure, including the two privacy checks.** If both styles pass, path-style is the simpler one.
 4. Paste the output (it contains no secrets) for review. Then delete the env file.
 
-**Reading the result.** `RESULT: PASS` means every required check passed. Lines marked `WARN` do not fail the run but need a decision:
+**Reading the result.** `RESULT: PASS` means every required check passed (the startup `HeadBucket` is required: a credential that cannot inspect the bucket makes Vendure try to create it at every start, which is not acceptable for production). Lines marked `WARN` do not fail the run but need a decision:
 
 | Line | Meaning |
 |---|---|
 | FAIL, write with the SDK default checksum settings | The provider rejects the newer SDK checksum headers. The run reports whether "checksums only when required" works. If so, the fix is a small follow-up change in `asset-storage.config.ts` (`requestChecksumCalculation: 'WHEN_REQUIRED'`); report it, do not work around it on the host. |
-| WARN, startup probe | The credential may not inspect the bucket. Files still work, but at every start Vendure then tries to create the bucket and, when that fails, logs the error `Could not find nor create the S3 bucket`. Grant the inspect right instead. |
-| FAIL, unsigned request refused | The bucket or an object is publicly readable. Stop and fix the visibility before anything else. |
-| WARN, aborted multipart upload | Add the lifecycle rule from step 1.4. |
+| FAIL, startup probe (`HeadBucket`) | The credential may not inspect the bucket (or the endpoint, region or bucket name is wrong). Files could still work, but at every start Vendure would try to create the bucket and, when that fails, log the error `Could not find nor create the S3 bucket`. Grant the inspect right instead; the run does not pass until it works. |
+| FAIL, unsigned request refused: "public" | The bucket or an object is publicly readable. Stop and fix the visibility before anything else. |
+| FAIL, unsigned request refused: "inconclusive (HTTP n)" | Only an authorization denial (HTTP 401 or 403) proves the bucket is private. Another answer (a 404, a redirect, a server error) may mean the check did not reach this bucket, or that the provider hides private objects behind a 404. Do not accept it. Report the status; if it is the provider's normal behaviour for private objects, the check will be extended with a signed control request, not relaxed. |
+| WARN, aborted multipart upload | Add the lifecycle rule from step 1.4. The check itself needs permission to list incomplete uploads and is only a sample: the lifecycle rule must also be confirmed independently, see below. |
 | FAIL, cleanup | Some test files may remain under `live-check/`; delete that prefix in the console. |
 
-**Not covered by the script** (record them separately): that the credential cannot create buckets or change policies (check the IAM policy), the Cloudflare rules (section 4) and the lifecycle and versioning settings.
+**Not covered by the script** (record each separately before the cutover): that the credential cannot create buckets or change policies (read the IAM policy back), the Cloudflare rules (section 4), and **the lifecycle rule that aborts incomplete multipart uploads and the versioning setting, confirmed in the OCI console for the production bucket** (note the rule and who checked it). The aborted-upload line above is not a substitute.
 
 Optional smoke test on a scratch server (never production): start the server with `APP_ENV=production` and the test-bucket settings, upload an image in the Dashboard, open it through `https://<host>/assets/...`, and confirm the boot log shows no bucket error.
 
@@ -63,15 +66,17 @@ Optional smoke test on a scratch server (never production): start the server wit
 
 Existing assets sit in `apps/server/static/assets` (`source/` and `preview/` folders) and the database stores identifiers relative to `ASSET_URL_PREFIX`. **Every object must keep exactly its current key**, so no identifier changes. The resized-image `cache/` folder is not copied; Vendure rebuilds it.
 
-The tool `npm run s3:assets -w server -- <mode> --local-dir <assets folder> --env-file <file>` has four modes. It prints counts only unless you add `--show-keys` (at most 50 keys, for your own terminal; file names can be personal, so do not paste them).
+The tool `npm run s3:assets -w server -- <mode> --local-dir <assets folder> [--env-file <file>]` has five modes. It prints counts only unless you add `--show-keys` (at most 50 keys, for your own terminal; file names can be personal, so do not paste them).
 
 | Mode | What it does |
 |---|---|
-| `verify` | Read-only. For every local file: the object exists, has the same size and the same SHA-256 (`--sample N` hashes N random files instead of all). |
-| `copy` | Uploads local files that are missing in the bucket, with their content type. Never deletes, never overwrites a different object unless you add `--overwrite`, skips objects that already match in size, so it is safe to run again. Needs `S3_ASSETS_COPY_CONFIRM_BUCKET` equal to `S3_BUCKET`. |
-| `pull` | The reverse, for rollback and restore drills: downloads objects that are missing locally. Never overwrites or deletes a local file, skips `live-check/`, refuses keys that would leave the target folder. Needs a credential that may list the bucket. |
+| `verify` | Read-only. For every local file: the object exists, has the same size and the same SHA-256. It hashes **every** file unless `--sample N` is given. A sampled run prints its seed (repeat it with `--seed`), says `Full SHA-256 comparison: NO`, and its result says it is rehearsal evidence only. **Cutover evidence is always a full run without `--sample`.** |
+| `copy` | Uploads local files that are missing in the bucket, with their content type. Never deletes. An object that already exists is skipped only when its **SHA-256 equals the local file's**; a different object, of any size, is a conflict and is left as it is unless you add `--overwrite`. It is safe to run again (it downloads existing same-size objects to compare them, so a rerun costs time on a large bucket). Needs `S3_ASSETS_COPY_CONFIRM_BUCKET` equal to `S3_BUCKET`. |
+| `pull` | The reverse, for rollback and restore drills: downloads objects that are missing locally. Each file is written to a temporary file in its own folder, checked for its full length, and then linked into place without replacing anything, so an interrupted run leaves no partial asset. Never overwrites or deletes a local file. Refuses keys that are not plain relative paths (`..`, `//`, a backslash, a leading `/`) and never passes through a symbolic link. It downloads `live-check/` keys like any other and warns when it sees them (`--skip-live-check` skips them on request). Needs a credential that may list the bucket. A killed run may leave `.<name>.pull-<id>.tmp` files; they are ignored by the other modes and can be deleted. |
+| `manifest` | Writes a SHA-256 manifest of the folder (`--out <file>`, a new file, mode 0600, never overwritten) and prints the manifest's own checksum. Needs no S3 settings. The manifest lists file names, so keep it with the backup and do not paste it into chat. |
+| `check-manifest` | Compares a folder with a manifest (`--manifest <file>`): files missing, files changed, files not in the manifest. Needs no S3 settings. After a rollback the files not in the manifest are the uploads made since the cutover (expected); `--strict` fails on them, which is what you want when restoring into a clean folder. |
 
-Rehearse the whole procedure first against the **test bucket** and a copy of the assets folder, including a `pull` into an empty folder followed by `verify` on that folder. Record the counts.
+Rehearse the whole procedure first against the **test bucket** and a copy of the assets folder: `manifest`, `copy`, a full `verify`, then `pull` into an **empty** folder and `check-manifest --strict` of that folder against the original manifest. Record the counts and the manifest checksum.
 
 Before the production copy, check the local tree: the tool warns about file names containing a backslash or control character (Vendure has a legacy Windows-style key form, so such names must be understood before the copy), and compare `Local files` with the number of Asset rows in the Dashboard.
 
@@ -82,28 +87,32 @@ Assets are served by Vendure at `https://core.saa9vi.com/assets/...`, reading fr
 1. Add a cache rule for requests whose hostname is `core.saa9vi.com` and whose path starts with `/assets/`: eligible for cache, edge and browser TTL following the origin's `Cache-Control`. Leave everything else on the host (`/admin-api`, `/shop-api`, `/dashboard`, `/graphiql`) uncached.
 2. Keep the query string in the cache key (the default). Resized variants (`?preset=tn`, `?w=...`) are different cache entries.
 3. Test with `curl -sI https://core.saa9vi.com/assets/<an existing key>` twice: the first response may show `cf-cache-status: MISS`, the second `HIT` with an `Age` header; `content-type` must be the image type; a missing key must be `404` and must not be cached as a success. Repeat for a `?preset=tn` URL.
-4. **Invalidation.** An asset deleted or replaced in Vendure can still be served from the edge for up to 180 days. When an asset must disappear quickly (a mistaken upload, a takedown), purge its URL in Cloudflare after deleting it in the Dashboard. Record that step in the support procedure.
+4. **Invalidation, tested end to end** (do it once on the real host before launch, with a throwaway asset, and record the results). Upload an image in the Dashboard, fetch its `/assets/...` URL twice until you see `cf-cache-status: HIT`; delete the asset in the Dashboard and fetch again: it will usually still be served from the edge (up to 180 days), which is the reason this procedure exists; purge that URL in Cloudflare and fetch again: it must now be `404` and the `404` must not be cached as a success. If the Dashboard can replace an asset's file in place, repeat with a replacement and confirm the new bytes appear after the purge (compare SHA-256). Write the purge step into the support procedure for takedowns and mistaken uploads.
 5. Confirm no DNS record, tunnel route, redirect or Worker points at the bucket's endpoint and that the bucket has no public visibility. The live check already proves unsigned requests to the bucket are refused.
 
 ## 5. Cutover (production, owner-run, after review of PR A and PR B)
 
-Preconditions: the live check passed on the test bucket; the rehearsal copy verified; the Cloudflare rules tested; a backup exists (below); the owner has approved the cutover for a stated time window. Assets uploaded during the window must not be lost, so uploads are paused for it.
+Preconditions, all recorded: the live check passed on the test bucket for the configured addressing style; the lifecycle and versioning settings are confirmed in the console (section 2); the rehearsal (section 3) passed including the restore into an empty folder; the Cloudflare rules and the invalidation test (section 4) are done; the owner has approved the cutover for a stated time window. Assets uploaded during the window must not be lost, so uploads are stopped for it.
 
-1. **Backup.** Archive the production `apps/server/static/assets` folder (for example `tar czf assets-before-s3-<date>.tgz`) and record its checksum. Keep it for at least 30 days after the cutover.
-2. **Create the production bucket and credential** (section 1), private, separate from the test bucket.
-3. **First copy while live:** `copy` then `verify` (write the production settings into a temporary env file; unset the confirmation variable afterwards).
-4. **Short upload pause:** stop the server and worker (or tell sellers not to upload). Run `copy` again (it uploads only the difference) and `verify` with no `--sample`. Continue only on `RESULT: PASS`.
-5. **Switch:** add the `S3_*` settings to the server `.env` (`ASSET_URL_PREFIX` does not change), update to the release containing PR A, run `npm run build`, and start **both** the server and the worker. The boot must show no bucket error. A missing setting stops the server with a message naming the variable; production never falls back to local disk.
-6. **Smoke test.** Open three known existing assets through `https://core.saa9vi.com/assets/...` and compare their SHA-256 with the backup copies; open a product page and a seller logo on the storefront; upload a new image in the Dashboard, read it back, delete it; check the Cloudflare `MISS` then `HIT`; confirm the Asset count is unchanged by the smoke upload and delete.
-7. Record the date, the `verify` counts and the smoke results next to the launch-gate item in the RUNBOOK checklist and in DEC-096's follow-up. Only then tick the gate.
+**Retain, until the rollback period is over and the owner has accepted the result:** a complete archive of the local assets folder, its SHA-256 manifest (from `manifest`) and the archive's own checksum, the final `copy` and `verify` outputs (counts), and the result of a tested restore of the archive into a clean folder (`check-manifest --strict`). Keep the local `static/assets` folder itself untouched and read-only after the cutover.
+
+1. **Create the production bucket and credential** (section 1), private, separate from the test bucket, with the lifecycle and versioning settings.
+2. **First copy while live:** `copy`, then a full `verify` (use a temporary env file with the production settings; unset `S3_ASSETS_COPY_CONFIRM_BUCKET` afterwards). This is a trial run, not the evidence.
+3. **Stop all writers.** Stop the server **and** the worker (both can write assets: Dashboard uploads, imports, customer avatars) and confirm it: no `node`/Vendure process of this application is running (`ps`, or the process manager's status), and nothing listens on the server port (`ss -ltn`). Also tell sellers that uploads are paused. From this point the local folder must not change.
+4. **Freeze the evidence:** archive the local `static/assets` folder (`tar czf assets-before-s3-<date>.tgz`), record the archive's checksum, run `manifest --out <file>` and record the manifest checksum, and store the archive and manifest outside the application folder. Restore the archive into a clean folder and run `check-manifest --strict` on it (the tested restore).
+5. **Final copy and full verification:** run `copy` again (it uploads only the difference and reports conflicts), then `verify` **with no `--sample`**. Continue only on `RESULT: PASS` with `Full SHA-256 comparison: yes`, no conflicts and no errors. Compare `Local files` with the number of Asset rows in the Dashboard. Run `check-manifest` on the live folder once more: it must show no change since step 4.
+6. **Switch:** add the `S3_*` settings to the server `.env` (`ASSET_URL_PREFIX` does not change), update to the release containing PR A, run `npm run build`, and start **both** the server and the worker. The boot must show no bucket error. A missing setting stops the server with a message naming the variable; production never falls back to local disk.
+7. **Smoke test.** Open three known existing assets through `https://core.saa9vi.com/assets/...` and compare their SHA-256 with the manifest entries; open a product page and a seller logo on the storefront; upload a new image in the Dashboard, read it back, delete it; check the Cloudflare `MISS` then `HIT`; confirm the Asset count is unchanged by the smoke upload and delete.
+8. Record the date, the `verify` and `check-manifest` outputs, the archive and manifest checksums and the smoke results next to the launch-gate item in the RUNBOOK checklist and in DEC-096's follow-up. Only then tick the gate.
 
 ## 6. Rollback
 
-The production build no longer serves assets from local disk, so rolling back means returning to the previous release **and** making sure the assets folder holds every file.
+The production build no longer serves assets from local disk, so rolling back means returning to the previous release **and** making sure the assets folder holds every file it must.
 
-- **Before any new upload after the cutover:** stop server and worker, deploy the previous release (the one before PR A), restore `static/assets` from the backup if it was touched, start both. Nothing else changes in the database.
-- **After new uploads exist only in the bucket:** run `pull` into the assets folder first (it adds the missing files and never overwrites), then `verify` against the bucket, then deploy the previous release. Keep the bucket; do not delete it until the next cutover attempt has been decided.
-- A failed smoke test in step 5.6 is handled the same way; the backup makes it a few minutes' work.
+- **Before any new upload after the cutover:** stop server and worker (and confirm both are stopped, as in step 5.3), deploy the previous release (the one before PR A), check the local folder with `check-manifest` against the cutover manifest (it must show nothing missing or changed; if it does, restore from the archive), start both. Nothing else changes in the database.
+- **After new uploads exist only in the bucket:** stop server and worker, run `pull` into the assets folder (it adds the missing files and never overwrites or deletes), then run `check-manifest` against the cutover manifest: **nothing may be missing or changed**, and the files not in the manifest are exactly the uploads made since the cutover (compare their count with the Dashboard's Asset count minus the count at the cutover). Then run `verify` (full) to confirm the local folder matches the bucket, and only then deploy the previous release. Keep the bucket; do not delete it until the next cutover attempt has been decided.
+- A failed smoke test in step 5.7 is handled the same way; the archive and manifest make it a few minutes' work.
+- Do not delete or modify the local folder, the archive or the manifest until the owner has accepted the cutover and the rollback period (set by the owner, at least the 30 days of the archive's retention) has passed.
 
 ## 7. Credential rotation
 
@@ -118,6 +127,6 @@ Rotate on a schedule the owner sets, immediately if a credential was shown anywh
 ## 8. Monitoring and recovery
 
 - **Alert on** storage errors in the server and worker logs (Vendure logs `Could not find nor create the S3 bucket` at startup when the bucket cannot be inspected, and `Got undefined Body for ...` or an SDK error when a read fails; watch for `AccessDenied`, `InvalidAccessKeyId`, `SignatureDoesNotMatch` and `NoSuchKey` for keys that should exist) and on a rising count of `404` from `/assets`. ADR-019 lists "bucket errors" among the alerts to configure.
-- **Restore drill** (before launch, then at an interval the owner sets): `pull` the production bucket into an empty scratch folder on another machine with a read-only credential, `verify` that folder against the bucket, and open a few files. With object versioning on, also restore one deleted test object from a previous version and record how.
+- **Restore drill** (before launch, then at an interval the owner sets): `pull` the production bucket into an empty scratch folder on another machine with a read-only credential, run `verify` (full) on that folder against the bucket, and open a few files. After the cutover, compare the restored folder with the cutover manifest using `check-manifest` (the uploads made since then are the expected extras). With object versioning on, also restore one deleted test object from a previous version and record how.
 - **Capacity and cost** are watched in the OCI console; the application does not limit uploads by storage use.
 - If the bucket is unreachable, product images and seller logos return errors while checkout and everything else keep working; Cloudflare may still serve cached copies. Restore the credential or the network path rather than switching storage back on the fly.

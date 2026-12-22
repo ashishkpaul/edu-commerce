@@ -117,6 +117,29 @@ describe('S3 live compatibility check (run against an in-process S3-compatible s
         });
     });
 
+    describe('a provider that answers unsigned requests with 404', () => {
+        beforeEach(() => start({ unsignedStatus: 404 }));
+
+        it('does not accept a 404 as proof of privacy', async () => {
+            const { results } = await run();
+            const file = byName(results, 'unsigned request for a file');
+            expect(file.status).toBe('FAIL');
+            expect(file.detail).toMatch(/inconclusive \(HTTP 404\)/);
+            expect(byName(results, 'unsigned request for the bucket contents').status).toBe('FAIL');
+            expect(summarise(results).passed).toBe(false);
+        });
+    });
+
+    describe('a provider that redirects unsigned requests', () => {
+        beforeEach(() => start({ unsignedStatus: 307 }));
+
+        it('does not accept a redirect as proof of privacy', async () => {
+            const { results } = await run();
+            expect(byName(results, 'unsigned request for a file').detail).toMatch(/inconclusive \(HTTP 307\)/);
+            expect(summarise(results).passed).toBe(false);
+        });
+    });
+
     describe('a credential that is refused', () => {
         beforeEach(() => start());
 
@@ -132,11 +155,14 @@ describe('S3 live compatibility check (run against an in-process S3-compatible s
     describe('a credential that may not inspect the bucket', () => {
         beforeEach(() => start({ headBucketStatus: 403 }));
 
-        it('warns about the startup probe but does not fail the run', async () => {
+        it('fails the run: the startup probe must work for production', async () => {
             const { results } = await run();
-            expect(byName(results, 'HeadBucket').status).toBe('WARN');
-            expect(summarise(results).passed).toBe(true);
-            expect(summarise(results).warned).toBeGreaterThanOrEqual(1);
+            const probe = byName(results, 'HeadBucket');
+            expect(probe.status).toBe('FAIL');
+            expect(probe.required).toBe(true);
+            expect(summarise(results).passed).toBe(false);
+            // Everything else is still checked, so the report shows what else works with this credential.
+            expect(byName(results, 'Multipart upload').status).toBe('PASS');
         });
     });
 });

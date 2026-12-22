@@ -150,8 +150,9 @@ export async function runLiveChecks(config: LiveCheckConfig, options: LiveCheckO
     const bucket = config.bucket;
 
     try {
-        // 1. What Vendure's strategy does at startup. If it fails Vendure tries CreateBucket and only logs.
-        await check('Bucket reachable with this credential (HeadBucket, the startup probe)', false, async () => {
+        // 1. What Vendure's strategy does at startup. If it fails Vendure tries CreateBucket and logs an error at every
+        //    start, so a credential that cannot do this is not acceptable for production: the check is required.
+        await check('Bucket reachable with this credential (HeadBucket, the startup probe)', true, async () => {
             await defaultClient.send(new HeadBucketCommand({ Bucket: bucket }));
             return undefined;
         });
@@ -303,31 +304,30 @@ export async function runLiveChecks(config: LiveCheckConfig, options: LiveCheckO
             throw new CheckFailure('a bucket that should not exist was reported as present');
         });
 
-        // 9. The bucket is private: nobody can read it without the credential.
+        // 9. The bucket is private: nobody can read it without the credential. Only an actual authorization denial
+        //    (HTTP 401 or 403) counts as proof. A 404, a redirect or a server error does not show that the request
+        //    reached this bucket and was refused, so it fails as inconclusive instead of passing.
         const sampleKey = [...created].find(key => key.endsWith('plain.png'));
-        await check('The bucket is private: an unsigned request for a file is refused', true, async () => {
+        const unsignedGet = async (url: string, what: string): Promise<string> => {
+            let status: number;
+            try {
+                status = (await doFetch(url, { method: 'GET', redirect: 'manual' })).status;
+            } catch {
+                throw new CheckFailure('the unsigned request could not be made (network or certificate problem)');
+            }
+            if (status >= 200 && status < 300) throw new CheckFailure(`an unsigned request returned ${what} (HTTP ${status}); the bucket or object is public`);
+            if (status === 401 || status === 403) return `refused (HTTP ${status})`;
+            throw new CheckFailure(
+                `inconclusive (HTTP ${status}): only an authorization denial (401 or 403) proves the bucket is private; check the endpoint and addressing style, and report this response`,
+            );
+        };
+        await check('The bucket is private: an unsigned request for a file is refused (HTTP 401 or 403)', true, async () => {
             if (!sampleKey) throw new CheckFailure('no test file was stored, so privacy could not be tested');
-            const url = objectUrl(config, sampleKey)!;
-            let status: number;
-            try {
-                status = (await doFetch(url, { method: 'GET', redirect: 'manual' })).status;
-            } catch {
-                throw new CheckFailure('the unsigned request could not be made (network or certificate problem)');
-            }
-            if (status >= 200 && status < 300) throw new CheckFailure(`an unsigned request returned the file (HTTP ${status}); the bucket or object is public`);
-            return `refused (HTTP ${status})`;
+            return unsignedGet(objectUrl(config, sampleKey)!, 'the file');
         });
-        await check('The bucket is private: an unsigned request for the bucket contents is refused', true, async () => {
-            const url = objectUrl(config, '')!;
-            let status: number;
-            try {
-                status = (await doFetch(url, { method: 'GET', redirect: 'manual' })).status;
-            } catch {
-                throw new CheckFailure('the unsigned request could not be made (network or certificate problem)');
-            }
-            if (status >= 200 && status < 300) throw new CheckFailure(`an unsigned request returned the bucket contents (HTTP ${status})`);
-            return `refused (HTTP ${status})`;
-        });
+        await check('The bucket is private: an unsigned request for the bucket contents is refused (HTTP 401 or 403)', true, async () =>
+            unsignedGet(objectUrl(config, '')!, 'the bucket contents'),
+        );
     } finally {
         // 10. Remove everything this run created, and confirm it is gone. Only keys under this run's prefix.
         await check('Cleanup: every test file written by this run is deleted', true, async () => {
