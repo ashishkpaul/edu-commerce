@@ -120,12 +120,42 @@ describe('S3 live compatibility check (run against an in-process S3-compatible s
     describe('a provider that answers unsigned requests with 404', () => {
         beforeEach(() => start({ unsignedStatus: 404 }));
 
-        it('does not accept a 404 as proof of privacy', async () => {
+        it('accepts the 404 only because the identical URL answered the signed request, and asks for the calibration', async () => {
             const { results } = await run();
             const file = byName(results, 'unsigned request for a file');
-            expect(file.status).toBe('FAIL');
-            expect(file.detail).toMatch(/inconclusive \(HTTP 404\)/);
-            expect(byName(results, 'unsigned request for the bucket contents').status).toBe('FAIL');
+            expect(file.status).toBe('PASS');
+            expect(file.detail).toMatch(/HTTP 404, not an authorization denial; the same URL answered the signed request with HTTP 200/);
+            expect(byName(results, 'unsigned request for the bucket contents').status).toBe('PASS');
+            const calibration = byName(results, 'Privacy calibration needed');
+            expect(calibration.status).toBe('INFO');
+            expect(calibration.detail).toMatch(/TEST bucket only/);
+            expect(summarise(results).passed).toBe(true);
+        });
+
+        it('asks for exactly the URL the SDK used for its successful signed request', async () => {
+            const fetched: string[] = [];
+            const results = await runLiveChecks(configFor(), {
+                runId: 'test-run',
+                fetchImpl: ((url: string) => {
+                    fetched.push(String(url));
+                    return fetch(url);
+                }) as typeof fetch,
+            });
+            expect(summarise(results).passed).toBe(true);
+            expect(fetched[0]).toBe(`${server.endpoint}/${BUCKET}/live-check/test-run/source/6f/plain.png`);
+            expect(fetched[1].replace(/\/$/, '')).toBe(`${server.endpoint}/${BUCKET}`);
+        });
+    });
+
+    describe('a 404 with nothing to compare it with', () => {
+        beforeEach(() => start({ unsignedStatus: 404, headBucketStatus: 403 }));
+
+        it('is inconclusive for the bucket contents, because no signed request to that URL succeeded', async () => {
+            const { results } = await run();
+            expect(byName(results, 'unsigned request for a file').status).toBe('PASS');
+            const bucketLevel = byName(results, 'unsigned request for the bucket contents');
+            expect(bucketLevel.status).toBe('FAIL');
+            expect(bucketLevel.detail).toMatch(/inconclusive: no successful signed request/);
             expect(summarise(results).passed).toBe(false);
         });
     });
@@ -135,6 +165,7 @@ describe('S3 live compatibility check (run against an in-process S3-compatible s
 
         it('does not accept a redirect as proof of privacy', async () => {
             const { results } = await run();
+            expect(byName(results, 'unsigned request for a file').status).toBe('FAIL');
             expect(byName(results, 'unsigned request for a file').detail).toMatch(/inconclusive \(HTTP 307\)/);
             expect(summarise(results).passed).toBe(false);
         });

@@ -106,19 +106,30 @@ function makeClient(config: LiveCheckConfig, extra: Partial<S3ClientConfig> = {}
     });
 }
 
-/** Where an unsigned request for an object would go, in the addressing style the server is configured for. */
-function objectUrl(config: LiveCheckConfig, key: string): string | undefined {
-    const encodedKey = key.split('/').map(encodeURIComponent).join('/');
-    if (config.endpoint) {
-        const base = new URL(config.endpoint);
-        if (config.forcePathStyle) {
-            return `${base.origin}/${config.bucket}/${encodedKey}`;
-        }
-        return `${base.protocol}//${config.bucket}.${base.host}/${encodedKey}`;
-    }
-    return config.forcePathStyle
-        ? `https://s3.${config.region}.amazonaws.com/${config.bucket}/${encodedKey}`
-        : `https://${config.bucket}.s3.${config.region}.amazonaws.com/${encodedKey}`;
+interface SeenRequest {
+    command: string;
+    url: string;
+    status: number;
+}
+
+/**
+ * Remembers the URL and HTTP status of every request the SDK completes, so the privacy checks can ask for the very
+ * same URL without a signature instead of building a URL of their own (which could address something else).
+ */
+function recordRequests(client: S3Client, seen: SeenRequest[]): void {
+    client.middlewareStack.add(
+        (next, context) => async args => {
+            const result = await next(args);
+            const request = args.request as { protocol?: string; hostname?: string; port?: number; path?: string };
+            const status = (result.response as { statusCode?: number } | undefined)?.statusCode;
+            if (request?.hostname && request.path && typeof status === 'number') {
+                const port = request.port ? `:${request.port}` : '';
+                seen.push({ command: String(context.commandName), url: `${request.protocol ?? 'https:'}//${request.hostname}${port}${request.path}`, status });
+            }
+            return result;
+        },
+        { step: 'finalizeRequest', name: 'liveCheckRecordRequest', priority: 'low' },
+    );
 }
 
 export async function runLiveChecks(config: LiveCheckConfig, options: LiveCheckOptions = {}): Promise<CheckResult[]> {
@@ -145,8 +156,11 @@ export async function runLiveChecks(config: LiveCheckConfig, options: LiveCheckO
         }
     };
 
+    const seen: SeenRequest[] = [];
     const defaultClient = makeClient(config);
     const relaxedClient = makeClient(config, { requestChecksumCalculation: 'WHEN_REQUIRED', responseChecksumValidation: 'WHEN_REQUIRED' });
+    recordRequests(defaultClient, seen);
+    recordRequests(relaxedClient, seen);
     const bucket = config.bucket;
 
     try {
@@ -304,30 +318,51 @@ export async function runLiveChecks(config: LiveCheckConfig, options: LiveCheckO
             throw new CheckFailure('a bucket that should not exist was reported as present');
         });
 
-        // 9. The bucket is private: nobody can read it without the credential. Only an actual authorization denial
-        //    (HTTP 401 or 403) counts as proof. A 404, a redirect or a server error does not show that the request
-        //    reached this bucket and was refused, so it fails as inconclusive instead of passing.
-        const sampleKey = [...created].find(key => key.endsWith('plain.png'));
-        const unsignedGet = async (url: string, what: string): Promise<string> => {
+        // 9. The bucket is private: nobody can read it without the credential. The unsigned request goes to the exact URL
+        //    the SDK just used for a signed request that succeeded (HTTP 200), so it cannot be addressing something else.
+        //    - HTTP 200-299: the file or bucket is public: FAIL.
+        //    - HTTP 401 or 403: an authorization denial: PASS.
+        //    - HTTP 404: the same URL that answered the signed request now says "not found". That is how some providers hide
+        //      private objects, so it passes, but it cannot be told apart from "this endpoint never serves anonymous
+        //      requests", so an INFO line asks for the one-time calibration (a briefly public TEST bucket must FAIL).
+        //    - anything else (redirect, server error), or no successful signed request to compare with: FAIL, inconclusive.
+        let answeredWithNotFound = false;
+        const unsignedGet = async (control: SeenRequest | undefined, what: string): Promise<string> => {
+            if (!control) throw new CheckFailure('inconclusive: no successful signed request to the same URL to compare with');
             let status: number;
             try {
-                status = (await doFetch(url, { method: 'GET', redirect: 'manual' })).status;
+                status = (await doFetch(control.url, { method: 'GET', redirect: 'manual' })).status;
             } catch {
                 throw new CheckFailure('the unsigned request could not be made (network or certificate problem)');
             }
             if (status >= 200 && status < 300) throw new CheckFailure(`an unsigned request returned ${what} (HTTP ${status}); the bucket or object is public`);
             if (status === 401 || status === 403) return `refused (HTTP ${status})`;
-            throw new CheckFailure(
-                `inconclusive (HTTP ${status}): only an authorization denial (401 or 403) proves the bucket is private; check the endpoint and addressing style, and report this response`,
-            );
+            if (status === 404) {
+                answeredWithNotFound = true;
+                return `not served (HTTP 404, not an authorization denial; the same URL answered the signed request with HTTP ${control.status})`;
+            }
+            throw new CheckFailure(`inconclusive (HTTP ${status}): not an authorization denial or a "not found"; check the endpoint and addressing style, and report this response`);
         };
-        await check('The bucket is private: an unsigned request for a file is refused (HTTP 401 or 403)', true, async () => {
-            if (!sampleKey) throw new CheckFailure('no test file was stored, so privacy could not be tested');
-            return unsignedGet(objectUrl(config, sampleKey)!, 'the file');
-        });
-        await check('The bucket is private: an unsigned request for the bucket contents is refused (HTTP 401 or 403)', true, async () =>
-            unsignedGet(objectUrl(config, '')!, 'the bucket contents'),
+        await check('The bucket is private: an unsigned request for a file is refused', true, async () =>
+            unsignedGet(
+                seen.find(r => r.command === 'GetObjectCommand' && r.status === 200 && /\/plain\.png$/.test(r.url)),
+                'the file',
+            ),
         );
+        await check('The bucket is private: an unsigned request for the bucket contents is refused', true, async () =>
+            unsignedGet(
+                seen.find(r => r.command === 'HeadBucketCommand' && r.status === 200),
+                'the bucket contents',
+            ),
+        );
+        if (answeredWithNotFound) {
+            record(
+                'Privacy calibration needed',
+                'INFO',
+                false,
+                'this provider answers unsigned requests with 404, which also happens when anonymous requests are never served. Once, on the TEST bucket only: make it publicly readable, rerun (the two privacy lines must FAIL with "public"), make it private again and rerun (PASS). Also record Visibility = Private for the production bucket from the console. See docs/ops/ASSET-STORAGE.md, section 2',
+            );
+        }
     } finally {
         // 10. Remove everything this run created, and confirm it is gone. Only keys under this run's prefix.
         await check('Cleanup: every test file written by this run is deleted', true, async () => {
