@@ -1,6 +1,7 @@
 import { Args, Mutation, Query, Resolver } from '@nestjs/graphql';
 import { Allow, Ctx, ID, RequestContext } from '@vendure/core';
 
+import { enquiryListOptions, type EnquiryListArgs } from './enquiry-list-options';
 import { PostpaidDisputeService } from '../../enquiries/postpaid-dispute.service';
 import { reviewPostpaidCompletionDisputesPermission } from '../../permissions';
 
@@ -10,15 +11,8 @@ export class PostpaidDisputeAdminResolver {
 
     @Query()
     @Allow(reviewPostpaidCompletionDisputesPermission.Permission)
-    async disputedPostpaidEnquiries(
-        @Ctx() ctx: RequestContext,
-        @Args('skip') skip?: number,
-        @Args('take') take?: number,
-    ) {
-        return this.disputeService.listDisputedEnquiries(ctx, {
-            skip: skip ?? 0,
-            take: Math.min(take ?? 25, 100),
-        });
+    async disputedPostpaidEnquiries(@Ctx() ctx: RequestContext, @Args() args: EnquiryListArgs) {
+        return this.disputeService.listDisputedEnquiries(ctx, enquiryListOptions(args));
     }
 
     @Mutation()
