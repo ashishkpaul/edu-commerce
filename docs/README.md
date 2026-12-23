@@ -12,7 +12,7 @@
 | `governance/DECISION-REGISTER.md` | Accepted decisions, conditional gates, open items, ADR index |
 | `governance/PAYMENT-OPTIONS-COMPARISON-DEC-100.md` | Comparison of marketplace payment options (seller Razorpay, seller QR / COD, Razorpay Route); no option chosen |
 | `governance/ADR-018-SIGNOFF-PACK.md` | The four Finance/Legal questions that gate delivery fees and rider pay |
-| `governance/CA-REVIEW-BRIEF-DEC-099.md` | One-page question list for the CA on the proposed direct-to-seller payment flow (Section 52, the ₹5 fee, GST, invoicing, refunds, reconciliation) |
+| `governance/CA-REVIEW-BRIEF-DEC-099.md` | Question list for the CA on three marketplace payment scenarios (seller Razorpay, seller QR / COD, Route): Section 52, the income-tax e-commerce provision, the ₹5 fee, GST, invoicing, refunds, reconciliation |
 | `adr/` | ADR-001 … ADR-020 (index in `adr/README.md`; ADR-011 physical goods, ADR-012 seller categories and ADR-018 platform delivery fees (deferred, with a Finance/Legal [sign-off pack](governance/ADR-018-SIGNOFF-PACK.md)) are **Proposed**; ADR-013 storefront deployment, ADR-014 optional portal revenue services, ADR-015 seller compliance, ADR-016 delivery promise and ADR-017 automated fulfilment and ADR-019 production runtime infrastructure and ADR-020 fulfilment dispatch plugin are **Accepted** as directions with open gates) |
 | `storefront/ROUTES.md` | Storefront route inventory (existing + Phase 2 seller pages) |
 | `implementation/PLUGIN-ROADMAP.md` | Every plugin the project needs, its state, dependencies, blockers and build order |
