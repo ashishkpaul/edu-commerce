@@ -3,7 +3,7 @@ import { join } from 'path';
 import { EmailPluginOptions } from '@vendure/email-plugin';
 import { Logger, VendureConfig } from '@vendure/core';
 
-import { createEmailTransport, verifySmtpConnection } from './email.transport';
+import { allowsInsecureSmtpTls, createEmailTransport, verifySmtpConnection } from './email.transport';
 import { MarketplaceTemplateLoader } from './email.template-loader';
 import { createEmailHandlers } from './email.handlers';
 import { EmailOptions, EmailTransportOptions } from './email.options';
@@ -52,7 +52,9 @@ export function readEmailOptionsFromEnv(): EmailOptions {
         transport.user = process.env.SMTP_USER;
         transport.pass = process.env.SMTP_PASS;
         if (IS_DEV) {
-            transport.tls = { rejectUnauthorized: false };
+            if (allowsInsecureSmtpTls(transport.host, IS_DEV)) {
+                transport.tls = { rejectUnauthorized: false };
+            }
             transport.logging = true;
             transport.debug = true;
         }

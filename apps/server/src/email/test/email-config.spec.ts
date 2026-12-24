@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, afterEach } from 'vitest';
-import { createEmailTransport } from '../configuration/email.transport';
+import { allowsInsecureSmtpTls, createEmailTransport } from '../configuration/email.transport';
 
 describe('Email configuration', () => {
     const originalEnv = process.env;
@@ -100,5 +100,41 @@ describe('Email configuration', () => {
         expect(transport.host).toBe('127.0.0.1');
         expect(transport.port).toBe(2525);
         expect(transport.secure).toBe(false);
+    });
+    describe('SMTP certificate verification', () => {
+        it('is relaxed only in dev and only for a loopback host', () => {
+            expect(allowsInsecureSmtpTls('127.0.0.1', true)).toBe(true);
+            expect(allowsInsecureSmtpTls('localhost', true)).toBe(true);
+            expect(allowsInsecureSmtpTls('::1', true)).toBe(true);
+            expect(allowsInsecureSmtpTls('[::1]', true)).toBe(true);
+            expect(allowsInsecureSmtpTls('smtp.example.com', true)).toBe(false);
+            expect(allowsInsecureSmtpTls('127.0.0.1.example.com', true)).toBe(false);
+            expect(allowsInsecureSmtpTls('127.0.0.1', false)).toBe(false);
+            expect(allowsInsecureSmtpTls(undefined, true)).toBe(false);
+        });
+
+        it('keeps certificate checks on for a remote host even when APP_ENV=dev', () => {
+            process.env.APP_ENV = 'dev';
+            const result = createEmailTransport({ transport: 'smtp', host: 'smtp.example.com', port: 587 }) as any;
+            expect(result.tls).toBeUndefined();
+        });
+
+        it('relaxes checks for a loopback host in dev', () => {
+            process.env.APP_ENV = 'dev';
+            const result = createEmailTransport({ transport: 'smtp', host: '127.0.0.1', port: 2525 }) as any;
+            expect(result.tls).toEqual({ rejectUnauthorized: false });
+        });
+
+        it('refuses an explicit request to disable checks outside dev or on a remote host', () => {
+            process.env.APP_ENV = 'dev';
+            expect(() =>
+                createEmailTransport({
+                    transport: 'smtp',
+                    host: 'smtp.example.com',
+                    port: 587,
+                    tls: { rejectUnauthorized: false },
+                }),
+            ).toThrow(/loopback/);
+        });
     });
 });

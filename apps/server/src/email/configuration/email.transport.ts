@@ -5,6 +5,21 @@ import { EmailTransportOptions } from './email.options';
 const loggerCtx = 'EmailTransport';
 
 /**
+ * Certificate checks for SMTP may be switched off only when `APP_ENV=dev` AND the server is on this
+ * machine (smtp4dev, Mailpit and similar, which use self-signed certificates). A remote host, or
+ * any environment other than dev, always verifies the certificate, so a staging or production
+ * server that is started with `APP_ENV=dev` by mistake does not send mail over unverified TLS to
+ * an arbitrary host.
+ */
+export function allowsInsecureSmtpTls(host: string | undefined, isDev: boolean): boolean {
+    if (!isDev || !host) {
+        return false;
+    }
+    const normalized = host.trim().toLowerCase().replace(/^\[|\]$/g, '');
+    return normalized === 'localhost' || normalized === '::1' || /^127(\.\d{1,3}){3}$/.test(normalized);
+}
+
+/**
  * Builds the Vendure EmailPlugin transport configuration from environment variables.
  *
  * Modes:
@@ -62,11 +77,16 @@ export function createEmailTransport(options: EmailTransportOptions) {
         port,
         secure,
         ...(user && { auth: { user, pass } }),
-        ...(isDev && {
+        ...(allowsInsecureSmtpTls(host, isDev) && {
             tls: { rejectUnauthorized: false },
         }),
-        ...(options.tls && { tls: options.tls }),
     };
+
+    if (options.tls?.rejectUnauthorized === false && !allowsInsecureSmtpTls(host, isDev)) {
+        throw new Error(
+            'Disabling SMTP certificate verification is allowed only when APP_ENV=dev and SMTP_HOST is a loopback address.',
+        );
+    }
 
     if (isDev) {
         Logger.verbose(
@@ -153,7 +173,9 @@ export async function verifySmtpConnection(
         port,
         secure,
         ...(user && { auth: { user, pass } }),
-        tls: { rejectUnauthorized: false },
+        ...(allowsInsecureSmtpTls(host, process.env.APP_ENV === 'dev') && {
+            tls: { rejectUnauthorized: false },
+        }),
     });
 
     try {

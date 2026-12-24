@@ -3,6 +3,7 @@ import {
     DefaultSchedulerPlugin,
     DefaultSearchPlugin,
     dummyPaymentHandler,
+    Logger,
     VendureConfig,
 } from '@vendure/core';
 import { AssetServerPlugin } from '@vendure/asset-server-plugin';
@@ -18,7 +19,6 @@ import { FavoritesPlugin } from './plugins/buyer-engagement/favorites';
 import { ReviewsPlugin } from './plugins/buyer-engagement/reviews';
 import { CustomerAvatarPlugin } from './plugins/customer-avatar/customer-avatar.plugin';
 import {
-    FeeMode,
     RazorpayCommercePlugin,
     razorpayWebhookRawBodyMiddleware,
 } from './plugins/razorpay-commerce';
@@ -29,6 +29,7 @@ import {
 import { createAssetServerOptions } from './infrastructure/asset-storage.config';
 import { createJobQueuePlugin } from './infrastructure/job-queue.config';
 import { assertProdEnv, resolveReviewSubmissionOpen, resolveTrustProxyHops } from './infrastructure/production-env';
+import { resolveRazorpayFeeConfig } from './infrastructure/razorpay-fee-config';
 import { createEmailPluginConfig } from './email/configuration/email.config';
 import { marketplaceNotificationDispatcher } from './notifications/marketplace-notification.dispatcher';
 
@@ -42,6 +43,12 @@ assertProdEnv(process.env, IS_DEV);
 const mcpTokenSecret = process.env.MCP_TOKEN_SECRET;
 if (!mcpTokenSecret) {
     throw new Error('MCP_TOKEN_SECRET is not set');
+}
+
+// ADR-014 per-order fee: invalid values throw, NETTED needs an explicit amount, defaults are logged.
+const razorpayFeeConfig = resolveRazorpayFeeConfig(process.env, { isDev: IS_DEV });
+for (const warning of razorpayFeeConfig.warnings) {
+    Logger.warn(warning, 'RazorpayFeeConfig');
 }
 
 // Unset or blank is 1; see resolveTrustProxyHops for why a blank value must not become 0.
@@ -222,15 +229,8 @@ export const config: VendureConfig = {
             allowMarketplacePromotions:
                 process.env.RAZORPAY_ALLOW_MARKETPLACE_PROMOTIONS === 'true',
             routeTransfersOnHoldByDefault: process.env.RAZORPAY_ROUTE_ON_HOLD === 'true',
-            feeMode:
-                process.env.RAZORPAY_PER_ORDER_FEE_MODE === FeeMode.NETTED
-                    ? FeeMode.NETTED
-                    : FeeMode.SHADOW,
-            perOrderFeeMinorUnits: Number.isFinite(
-                Number(process.env.RAZORPAY_PER_ORDER_FEE_PAISE),
-            )
-                ? Number(process.env.RAZORPAY_PER_ORDER_FEE_PAISE)
-                : 500,
+            feeMode: razorpayFeeConfig.feeMode,
+            perOrderFeeMinorUnits: razorpayFeeConfig.perOrderFeeMinorUnits,
         }),
     ],
 };
