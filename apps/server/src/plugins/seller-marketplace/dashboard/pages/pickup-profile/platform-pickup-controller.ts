@@ -20,6 +20,19 @@ export function pickupProfileMode(channelCode: string | null | undefined): Picku
     return channelCode === DEFAULT_CHANNEL_CODE ? 'platform' : 'seller';
 }
 
+/** The Pickup Profile landing page. It is the directory in the Default Channel and the seller's own form elsewhere. */
+export const PICKUP_PROFILE_LANDING_PATH = '/marketplace/pickup-profile';
+
+/**
+ * Where to send the user from the operator-only seller detail route (`/marketplace/pickup-profile/:sellerId`).
+ * The Dashboard keeps the URL when the Channel is switched, so a seller Channel can end up on a route that only
+ * exists for the Default Channel. Returns the landing page for a seller Channel and `null` otherwise. This only
+ * moves the user to a valid page; the detail page's own permission and Channel check still decides what it shows.
+ */
+export function pickupProfileDetailRedirect(channelCode: string | null | undefined): string | null {
+    return pickupProfileMode(channelCode) === 'seller' ? PICKUP_PROFILE_LANDING_PATH : null;
+}
+
 export interface DirectorySeller {
     sellerId: string;
     sellerName: string;

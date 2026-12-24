@@ -22,6 +22,7 @@ import {
     PlatformPickupController,
     filterDirectory,
     pageDirectory,
+    pickupProfileDetailRedirect,
     pickupProfileMode,
     type DirectorySeller,
     type PlatformPickupProfile,
@@ -198,6 +199,17 @@ const PAGE_SIZES = [10, 20, 30, 40, 50];
  * Channel there is no platform view, so the page says so instead of loading another seller's data.
  */
 export function PlatformPickupProfileDetailPage({ route }: Readonly<{ route: AnyRoute }>) {
+    const { activeChannel } = useChannel();
+    const navigate = route.useNavigate();
+    // The Dashboard keeps the URL when the Channel changes. In a seller Channel this route is not valid, so move to
+    // the landing page (the seller's own form). The page below keeps its own access check either way.
+    const redirectTo = pickupProfileDetailRedirect(activeChannel?.code);
+    useEffect(() => {
+        if (redirectTo) {
+            void navigate({ to: redirectTo, replace: true });
+        }
+    }, [redirectTo, navigate]);
+
     return (
         <ActiveChannelBound>
             <PlatformPickupProfileDetail sellerId={(route.useParams() as { sellerId: string }).sellerId} />

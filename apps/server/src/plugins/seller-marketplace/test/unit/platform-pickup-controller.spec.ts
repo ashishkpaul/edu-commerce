@@ -6,7 +6,9 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
     PlatformPickupController,
+    PICKUP_PROFILE_LANDING_PATH,
     filterDirectory,
+    pickupProfileDetailRedirect,
     pickupProfileMode,
     type DirectorySeller,
     type PlatformPickupDeps,
@@ -355,5 +357,39 @@ describe('filterDirectory', () => {
     });
     it('copes with sellers that have no channel or pincode', () => {
         expect(filterDirectory([{ sellerId: '1', sellerName: 'No Channel' }], 'x')).toEqual([]);
+    });
+});
+
+describe('seller detail route after a Channel switch', () => {
+    it('sends a seller Channel to the landing page', () => {
+        expect(PICKUP_PROFILE_LANDING_PATH).toBe('/marketplace/pickup-profile');
+        expect(pickupProfileDetailRedirect('geetu-academy')).toBe('/marketplace/pickup-profile');
+    });
+
+    it('keeps the Default Channel on the detail route', () => {
+        expect(pickupProfileDetailRedirect(DEFAULT_CHANNEL_CODE)).toBeNull();
+    });
+
+    it('does nothing until a Channel is known', () => {
+        expect(pickupProfileDetailRedirect(undefined)).toBeNull();
+        expect(pickupProfileDetailRedirect(null)).toBeNull();
+        expect(pickupProfileDetailRedirect('')).toBeNull();
+    });
+
+    it('lands on the directory in the Default Channel and on the form in a seller Channel', () => {
+        // The landing page picks its view from the same rule the redirect uses.
+        expect(pickupProfileMode(DEFAULT_CHANNEL_CODE)).toBe('platform');
+        expect(pickupProfileMode('geetu-academy')).toBe('seller');
+    });
+
+    it('leaves the operator-only guard on the detail page', () => {
+        const source = readFileSync(
+            join(__dirname, '../../dashboard/pages/pickup-profile/PlatformPickupProfileView.tsx'),
+            'utf8',
+        );
+        expect(source).toContain("hasPermissions(['ManageSellerVerification'])");
+        expect(source).toMatch(/const canView = allowed && platform;/);
+        expect(source).toContain('pickupProfileDetailRedirect(activeChannel?.code)');
+        expect(source).toContain('replace: true');
     });
 });
