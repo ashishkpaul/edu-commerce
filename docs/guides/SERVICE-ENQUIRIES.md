@@ -24,6 +24,15 @@ A `ServiceEnquiry` is the record for a **postpaid service** (`POSTPAID_SERVICE` 
 
 It is not for physical-product availability questions, and not for seller onboarding or portal-admin contact.
 
+| Listing classification | Behaviour |
+|---|---|
+| `POSTPAID_SERVICE` | Enquiry-based contact (this guide) |
+| `PREPAID_SERVICE` | Normal prepaid cart and checkout; not an enquiry |
+| `PHYSICAL_GOODS` | Not part of this feature. Held behind the proposed ADR-011 (DEC-030/032) and the `canListPhysicalGoods` readiness check |
+| `DIGITAL_DOWNLOAD` | Not supported in Release 1.0 (rejected until secure delivery exists) |
+
+**Settlement notice.** Each postpaid listing carries a public `postpaidNotice` field, defaulting to: *"Payment is agreed and settled directly between buyer and seller outside Saa9vi. Saa9vi does not collect or verify external postpaid payments."* The seller can edit the text per listing. It is shown wherever a storefront displays the field; no storefront page displays it yet.
+
 Rules that always hold (ARCH-008, ADR-003):
 
 - An enquiry never creates an Order, Payment or Fulfillment.
@@ -42,6 +51,7 @@ Rules that always hold (ARCH-008, ADR-003):
 | Seller Dashboard: list, detail, acknowledge, contacted, converted, close, audit notes | **Implemented** | Marketplace → Service Enquiries |
 | Seller reports completion; Customer confirms or disputes; portal resolves disputes | **Implemented, gated** | Off until `enablePostpaidCompletionWorkflow` is turned on (default `false`; `vendure-config.ts` does not set it) |
 | Customer receives the completion confirmation link | **Not implemented** | See section 4: nothing sends the link |
+| Storefront page where a Customer opens the link to inspect, confirm or dispute | **Not implemented** | The three Shop API calls exist (`inspectPostpaidCompletionToken`, `confirmPostpaidCompletion`, `disputePostpaidCompletion`); no storefront page uses them |
 | Expiry job closing enquiries whose confirmation link expired | **Implemented** | Runs hourly at minute 15; only has an effect once the workflow is enabled |
 | Review eligibility after a confirmed completion | **Implemented, gated** | Needs the completion workflow, and reviews stay closed in production (`REVIEWS_SUBMISSION_OPEN`, DEC-095, Legal retention gate in DEC-074 item 3) |
 | Guest enquiry claimed after login so it can become review-eligible | **Not implemented** | Open ADR-004 gate. A guest enquiry is not review-eligible and the review path reports "not found" |
@@ -52,6 +62,8 @@ Rules that always hold (ARCH-008, ADR-003):
 ### 3.1 Submitting an enquiry — API implemented, storefront form not implemented
 
 The intended steps: open a postpaid service listing, fill in name, email, optional phone and a message, and submit. No account is needed; a logged-in Customer's enquiry is linked to the account, a guest's is not (`buyerCustomerId` stays empty). The seller is emailed the enquiry code (for example `ENQ-3F2A9C1B`).
+
+The mutation is `submitServiceEnquiry(input: SubmitServiceEnquiryInput!)` with `productId` and `productVariantId` (optional), `buyerName`, `buyerEmail`, `buyerPhone` (optional) and `message`. The server validates the listing and variant and takes the seller and Channel from the listing. A successful call creates an `ENQ-…` code and snapshots the listing's pricing display mode and indicative price (section 5.5).
 
 The mutation exists, but until a storefront form is built this can only be exercised through the API.
 
@@ -66,7 +78,7 @@ An enquiry is refused when:
 
 ### 3.2 Tracking enquiries — API implemented
 
-A logged-in Customer can list their own enquiries through `myServiceEnquiries`. A guest has no list. Statuses are shown in section 6.
+A logged-in Customer can list their own enquiries through `myServiceEnquiries(skip, take)` (default 25 per page, at most 100). A guest has no list. Statuses are shown in section 7.
 
 ### 3.3 Confirming a completed service — implemented, gated; delivery of the link not implemented
 
@@ -75,9 +87,9 @@ Intended flow once the completion workflow is on: when the seller reports the se
 - **Confirm** → the enquiry becomes `REVIEW_ELIGIBLE`.
 - **Dispute** (category and reason) → the enquiry becomes `UNDER_REVIEW` for portal staff; no review is possible unless the portal resolves it that way.
 
-The confirmation page always states: *"Payment is agreed and settled directly between buyer and seller outside Saa9vi."* A review earned this way is labelled **"Buyer-confirmed service completion — payment not verified by Saa9vi"**, never "Verified Purchase".
+The inspect call returns the review label **"Buyer-confirmed service completion — payment not verified by Saa9vi"**, which a review earned this way carries; it is never "Verified Purchase". Confirmation proves the Customer confirmed the service was completed. It does not prove payment was made.
 
-**Gap:** no code emails or otherwise delivers the link to the Customer (section 4). Until that is built, a Customer has no way to reach the confirm or dispute step even when the workflow is switched on.
+**Gaps:** no code delivers the link to the Customer, and no storefront page exists to open it (section 4). Until both are built, a Customer has no way to reach the confirm or dispute step even when the workflow is switched on.
 
 A guest enquiry cannot become review-eligible (open ADR-004 gate).
 
@@ -85,10 +97,11 @@ A guest enquiry cannot become review-eligible (open ADR-004 gate).
 
 1. **No storefront enquiry form** (section 3.1).
 2. **The buyer confirmation link is never delivered.** When a seller reports completion, the server creates the token and queues a notification job, but the job only writes a log line, and no email handler for the completion event is registered (only the seller's new-enquiry email is). The raw token is not shown to the seller either. Re-reporting is not a workaround: a `COMPLETION_REPORTED` enquiry cannot be reported again, and an expired one is closed for good.
-3. **No Customer confirmation email** when an enquiry is submitted.
-4. **Guest claim** (ADR-004 open gate).
+3. **No storefront page** to open the link, inspect the completion report and confirm or dispute it.
+4. **No Customer receipt email** when an enquiry is submitted.
+5. **Guest claim** (ADR-004 open gate).
 
-These are documentation findings only; this guide proposes no code change. Closing them needs its own plan and owner approval.
+These are documentation findings only; this guide proposes no code change. Closing them needs its own plan and owner approval. **Recommendation: keep `enablePostpaidCompletionWorkflow` off in production until items 2 and 3 are built and verified end to end.**
 
 ## 5. Seller guide (Dashboard)
 
@@ -125,6 +138,10 @@ The server's state machine has the final say: a button can appear for a status t
 - The seller is `ACTIVE` with a verified contact email (`canAcceptPostpaidEnquiries`).
 - The listing's `serviceClassification` is `POSTPAID_SERVICE`.
 - New sellers get the enquiry permissions when provisioned. **Existing seller Roles need one `reconcileSellerOwnerRoles` run after deployment** ([RUNBOOK](../ops/RUNBOOK.md)).
+
+### 5.5 Pricing snapshot
+
+Each enquiry stores the listing's pricing display mode (`FIXED`, `FROM`, `INDICATIVE` or `ON_REQUEST`) and its indicative price text as they were when the enquiry was submitted. It records what the listing showed. It is not a Customer-proposed price, a quotation or the agreed amount, and no quotation or final-price record exists in this feature.
 
 ## 6. Portal operator guide
 
@@ -176,6 +193,16 @@ COMPLETION_REPORTED ──link expires (hourly job)──► CLOSED
 - **An enquiry was closed unexpectedly:** the hourly job closes `COMPLETION_REPORTED` enquiries whose link has expired.
 - **A seller seeing another seller's enquiries:** not possible; every lookup filters on the active Channel and a foreign id reads as "not found".
 
-## 10. Scope note
+## 10. Readiness checklist (before calling the feature production-ready)
+
+- [ ] Storefront enquiry form calls `submitServiceEnquiry` and shows a clear result.
+- [ ] A seller receives the new-enquiry email, and the seller can manage the enquiry in the right Channel.
+- [ ] Customer receipt email, if it is introduced.
+- [ ] Completion link delivery implemented, and a storefront page lets the Customer inspect, confirm or dispute.
+- [ ] Token expiry and the closed-enquiry behaviour tested end to end.
+- [ ] Guest claim built before guest enquiries are treated as review-eligible.
+- [ ] `enablePostpaidCompletionWorkflow` stays off until the delivery path passes end-to-end testing.
+
+## 11. Scope note
 
 Within the approved 1.0/1.1 scope (ADR-003, ADR-004). It touches no payment routing and no gated ADR (011, 012, 018, 022, 023). Enabling the completion workflow or building the missing delivery path is a separate decision.
