@@ -330,10 +330,10 @@ describe('the platform view is read-only (DEC-097)', () => {
             expect(source).not.toMatch(/MUTATION/);
             expect(source).not.toMatch(/geolocation/);
         }
-        // The only form control is the seller search box.
+        // The only form control is the table's own search box (Vendure's DataTable). No field edits a profile.
         const view = sources[0];
-        expect(view.match(/<Input\b/g)).toHaveLength(1);
-        expect(view).toMatch(/placeholder="Search sellers"/);
+        expect(view).not.toMatch(/<(Input|Textarea|Select|form)\b/);
+        expect(view).toMatch(/searchPlaceholder="Search by seller, channel or pincode\.\.\."/);
     });
 
     it('uses only the existing seller queue and sellerPickupProfile operations', () => {

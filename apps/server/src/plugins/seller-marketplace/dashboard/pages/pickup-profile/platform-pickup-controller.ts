@@ -171,3 +171,24 @@ export function filterDirectory(sellers: DirectorySeller[], query: string): Dire
         ),
     );
 }
+
+/**
+ * One page of the directory, sorted by seller name. The directory is a single unpaginated array from the server
+ * (`sellerVerificationQueue`), so the native table pages it here, in the browser. `page` is 1-based and is clamped
+ * into range, so a search that shrinks the list never leaves the table on a page that no longer exists.
+ */
+export function pageDirectory(
+    sellers: DirectorySeller[],
+    page: number,
+    perPage: number,
+): { rows: DirectorySeller[]; page: number; totalItems: number } {
+    const size = Math.max(1, Math.floor(perPage) || 1);
+    const sorted = [...sellers].sort((a, b) => a.sellerName.localeCompare(b.sellerName));
+    const lastPage = Math.max(1, Math.ceil(sorted.length / size));
+    const current = Math.min(Math.max(1, Math.floor(page) || 1), lastPage);
+    return {
+        rows: sorted.slice((current - 1) * size, current * size),
+        page: current,
+        totalItems: sorted.length,
+    };
+}
