@@ -18,6 +18,7 @@
 | `implementation/PLUGIN-ROADMAP.md` | Every plugin the project needs, its state, dependencies, blockers and build order |
 | `implementation/AI-GUIDE.md` | Step-by-step instructions for completing Phases 1–3 with AI coding agents (prompt templates, acceptance criteria, review checklist) |
 | `testing/seller-verification-e2e.md` | Onboarding verification guide: automated suite, live smoke test, category-assignment checks |
+| `guides/SERVICE-ENQUIRIES.md` | Service Enquiries guide for Customers, sellers and portal operators, with a status label for every feature (implemented, gated or not implemented) and the gaps that block the end-to-end flow |
 | `ops/RUNBOOK.md` | Access points, dashboard proxy, env/secrets inventory, pre-launch checklist |
 | `ops/ASSET-STORAGE.md` | S3-compatible asset storage on OCI: live check, copy of existing assets, Cloudflare `/assets` rules, cutover, rollback, credential rotation, recovery |
 
