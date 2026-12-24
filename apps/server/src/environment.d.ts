@@ -43,6 +43,9 @@ declare global {
             BBB_POLL_INTERVAL_SECONDS?: string;
             BBB_END_BUFFER_SECONDS?: string;
             BBB_CALLBACK_BASE_URL?: string;
+            /** ADR-014 per-order fee. Mode is `SHADOW` (default) or `NETTED`; amount is whole paise. Validated in infrastructure/razorpay-fee-config.ts. */
+            RAZORPAY_PER_ORDER_FEE_MODE?: string;
+            RAZORPAY_PER_ORDER_FEE_PAISE?: string;
         }
     }
 }

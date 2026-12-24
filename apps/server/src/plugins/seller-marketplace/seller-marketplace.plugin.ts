@@ -50,6 +50,7 @@ import { applicationExpiryScheduledTask } from './jobs/application-expiry.job';
 import { reconcileSellerCategoriesScheduledTask } from './jobs/reconcile-seller-categories.job';
 import { expireConfirmationTokensScheduledTask } from './jobs/expire-confirmation-tokens.job';
 import { verificationExpiryScheduledTask } from './jobs/verification-expiry.job';
+import { singleChannelInvariantScheduledTask } from './jobs/single-channel-invariant.job';
 import { SellerPickupProfileService } from './logistics/seller-pickup-profile.service';
 import { ContactTokenService } from './onboarding/contact-token.service';
 import { PhoneOtpService } from './onboarding/phone-otp.service';
@@ -184,6 +185,7 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
             expireConfirmationTokensScheduledTask,
             applicationExpiryScheduledTask,
             reconcileSellerCategoriesScheduledTask,
+            singleChannelInvariantScheduledTask,
         ];
 
         return config;
