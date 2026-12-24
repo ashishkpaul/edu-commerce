@@ -11,13 +11,38 @@ import React from 'react';
 
 import { MARKETPLACE_NAV_SECTION_ID } from './navigation.js';
 import { PickupProfilePage } from './pages/pickup-profile/PickupProfilePage.js';
+import { PlatformPickupProfileDetailPage } from './pages/pickup-profile/PlatformPickupProfileView.js';
+import { PostpaidDisputeDetailPage } from './pages/postpaid-disputes/PostpaidDisputeDetailPage.js';
 import { PostpaidDisputesPage } from './pages/postpaid-disputes/PostpaidDisputesPage.js';
 import { QuotaSettingsPage } from './pages/quota-settings/QuotaSettingsPage.js';
 import { SellerCategoriesPage } from './pages/seller-categories/SellerCategoriesPage.js';
 import { SellerVerificationPage } from './pages/seller-verification/SellerVerificationPage.js';
 import { ServiceEnquiriesPage } from './pages/service-enquiries/ServiceEnquiriesPage.js';
+import { ServiceEnquiryDetailPage } from './pages/service-enquiries/ServiceEnquiryDetailPage.js';
 
 export const marketplaceRoutes: DashboardRouteDefinition[] = [
+    // Detail pages open from the list rows. They have no navigation entry of their own.
+    {
+        path: '/marketplace/enquiries/$id',
+        loader: () => ({
+            breadcrumb: [{ path: '/marketplace/enquiries', label: 'Service Enquiries' }, 'Enquiry'],
+        }),
+        component: route => <ServiceEnquiryDetailPage route={route} />,
+    },
+    {
+        path: '/marketplace/pickup-profile/$sellerId',
+        loader: () => ({
+            breadcrumb: [{ path: '/marketplace/pickup-profile', label: 'Pickup Profile' }, 'Seller'],
+        }),
+        component: route => <PlatformPickupProfileDetailPage route={route} />,
+    },
+    {
+        path: '/marketplace/postpaid-disputes/$id',
+        loader: () => ({
+            breadcrumb: [{ path: '/marketplace/postpaid-disputes', label: 'Postpaid Disputes' }, 'Dispute'],
+        }),
+        component: route => <PostpaidDisputeDetailPage route={route} />,
+    },
     {
         path: '/marketplace/verification',
         component: () => <SellerVerificationPage />,
@@ -32,7 +57,8 @@ export const marketplaceRoutes: DashboardRouteDefinition[] = [
     },
     {
         path: '/marketplace/enquiries',
-        component: () => <ServiceEnquiriesPage />,
+        loader: () => ({ breadcrumb: [{ path: '/marketplace/enquiries', label: 'Service Enquiries' }] }),
+        component: route => <ServiceEnquiriesPage route={route} />,
         navMenuItem: {
             id: 'marketplace-enquiries',
             title: 'Service Enquiries',
@@ -44,7 +70,8 @@ export const marketplaceRoutes: DashboardRouteDefinition[] = [
     },
     {
         path: '/marketplace/postpaid-disputes',
-        component: () => <PostpaidDisputesPage />,
+        loader: () => ({ breadcrumb: [{ path: '/marketplace/postpaid-disputes', label: 'Postpaid Disputes' }] }),
+        component: route => <PostpaidDisputesPage route={route} />,
         navMenuItem: {
             id: 'marketplace-postpaid-disputes',
             title: 'Postpaid Disputes',
@@ -80,6 +107,7 @@ export const marketplaceRoutes: DashboardRouteDefinition[] = [
     },
     {
         path: '/marketplace/pickup-profile',
+        loader: () => ({ breadcrumb: [{ path: '/marketplace/pickup-profile', label: 'Pickup Profile' }] }),
         component: () => <PickupProfilePage />,
         navMenuItem: {
             id: 'marketplace-pickup-profile',

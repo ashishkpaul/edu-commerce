@@ -1,28 +1,31 @@
 import {
     Badge,
-    Button,
-    Card,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-    Input,
+    DataTable,
+    DetailPageButton,
+    FullWidthPageBlock,
     Page,
-    PageActionBar,
     PageBlock,
     PageLayout,
     PageTitle,
     api,
+    useChannel,
     usePermissions,
 } from '@/vdb/index.js';
-import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import type { AnyRoute } from '@tanstack/react-router';
+import type { ColumnDef } from '@tanstack/react-table';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+
+import { ActiveChannelBound } from '../../channel-binding.js';
 
 import { SELLER_PICKUP_DIRECTORY_QUERY, SELLER_PICKUP_PROFILE_QUERY } from '../../gql/operations.js';
 import {
     PlatformPickupController,
     filterDirectory,
+    pageDirectory,
+    pickupProfileMode,
     type DirectorySeller,
     type PlatformPickupProfile,
+    type PlatformPickupState,
 } from './platform-pickup-controller.js';
 
 interface DirectoryResponse {
@@ -55,224 +58,284 @@ function createController(): PlatformPickupController {
     });
 }
 
+const IDLE_STATE: PlatformPickupState = {
+    directory: { status: 'loading' },
+    selectedSellerId: null,
+    profile: { status: 'idle' },
+};
+const noopSubscribe = () => () => undefined;
+const idleState = () => IDLE_STATE;
+
 /**
- * Platform operators' read-only view of seller pickup profiles (DEC-097, ADR-017 §8.4). Shown only in the Default
- * Channel. Nothing here can change an address, a contact or a pickup point: the seller owns them and edits them
- * from the seller's own Channel. The caller renders this under `ActiveChannelBound`, so a Channel switch starts a
- * new controller and a reply for the previous Channel is ignored.
+ * Creates the controller in an effect (so React's development double-mount gets a fresh, undisposed one), and
+ * disposes it on unmount or when `enabled` changes. Returns the controller and its state; the state is idle until
+ * the controller exists.
+ */
+function useController(
+    enabled: boolean,
+    start: (controller: PlatformPickupController) => void,
+): { controller: PlatformPickupController | null; state: PlatformPickupState } {
+    const [controller, setController] = useState<PlatformPickupController | null>(null);
+    const startRef = useRef(start);
+    startRef.current = start;
+    useEffect(() => {
+        if (!enabled) return;
+        const next = createController();
+        setController(next);
+        startRef.current(next);
+        return () => {
+            next.dispose();
+            setController(null);
+        };
+    }, [enabled]);
+    const state = useSyncExternalStore(
+        controller ? controller.subscribe : noopSubscribe,
+        controller ? controller.getState : idleState,
+    );
+    return { controller, state };
+}
+
+/**
+ * Platform operators' read-only view of seller pickup profiles (DEC-097, ADR-017 §8.4), as a native Vendure table.
+ * Shown only in the Default Channel. Nothing here can change an address, a contact or a pickup point: the seller
+ * owns them and edits them from the seller's own Channel. The caller renders this under `ActiveChannelBound`, so a
+ * Channel switch starts a new controller and a reply for the previous Channel is ignored.
+ *
+ * The directory is one unpaginated array from the server, so search and paging happen in the browser.
+ *
+ * Vendure's `PageLayout` reads its blocks from its direct children (or one Fragment), so the blocks are written
+ * inline here rather than inside helper components.
  */
 export function PlatformPickupProfileView() {
     const { hasPermissions } = usePermissions();
     const allowed = hasPermissions(['ManageSellerVerification']);
-    const [controller, setController] = useState<PlatformPickupController | null>(null);
+    const { controller, state } = useController(allowed, c => void c.loadDirectory());
+    const [query, setQuery] = useState('');
+    const [page, setPage] = useState(1);
+    const [perPage, setPerPage] = useState(PAGE_SIZES[0]);
 
-    useEffect(() => {
-        if (!allowed) return;
-        const next = createController();
-        setController(next);
-        void next.loadDirectory();
-        return () => {
-            next.dispose();
-        };
-    }, [allowed]);
+    const sellers = state.directory.status === 'ready' ? state.directory.sellers : [];
+    const matched = useMemo(() => filterDirectory(sellers, query), [sellers, query]);
+    const view = useMemo(() => pageDirectory(matched, page, perPage), [matched, page, perPage]);
+
+    const columns = useMemo<ColumnDef<DirectorySeller>[]>(
+        () => [
+            {
+                id: 'sellerName',
+                header: 'Seller',
+                cell: ({ row }) => (
+                    <DetailPageButton id={row.original.sellerId} label={row.original.sellerName} />
+                ),
+            },
+            { id: 'channelCode', header: 'Channel', cell: ({ row }) => row.original.channelCode ?? '—' },
+            {
+                id: 'shipFromPostalCode',
+                header: 'Ship-from pincode',
+                cell: ({ row }) => row.original.shipFromPostalCode ?? '—',
+            },
+        ],
+        [],
+    );
 
     return (
         <Page pageId="seller-marketplace-pickup-profile-platform">
             <PageTitle>Seller Pickup Profiles</PageTitle>
-            <PageActionBar>
-                <Button
-                    variant="outline"
-                    onClick={() => void controller?.loadDirectory()}
-                    disabled={!controller}
-                >
-                    Refresh list
-                </Button>
-            </PageActionBar>
             <PageLayout>
-                <PageBlock column="main" blockId="platform-pickup-profiles" layout="bare">
-                    {!allowed ? (
-                        <Notice tone="error">
-                            Your role cannot view seller pickup profiles. Switch to your seller channel to
-                            manage your own.
+                {!allowed && (
+                    <PageBlock column="main" blockId="platform-pickup-no-access" layout="bare">
+                        <Notice>
+                            Your role cannot view seller pickup profiles. Switch to your seller channel to manage
+                            your own.
                         </Notice>
-                    ) : controller ? (
-                        <PlatformPickupContent controller={controller} />
-                    ) : null}
-                </PageBlock>
+                    </PageBlock>
+                )}
+                {allowed && state.directory.status === 'error' && (
+                    <PageBlock column="main" blockId="platform-pickup-error" layout="bare">
+                        <Notice>
+                            {state.directory.message}{' '}
+                            <button
+                                type="button"
+                                className="underline"
+                                onClick={() => void controller?.loadDirectory()}
+                            >
+                                Retry
+                            </button>
+                        </Notice>
+                    </PageBlock>
+                )}
+                {allowed && (
+                    <FullWidthPageBlock blockId="platform-pickup-profiles">
+                        <DataTable
+                            columns={columns}
+                            data={view.rows}
+                            totalItems={view.totalItems}
+                            isLoading={state.directory.status === 'loading'}
+                            page={view.page}
+                            itemsPerPage={perPage}
+                            disableViewOptions
+                            searchPlaceholder="Search by seller, channel or pincode..."
+                            onSearchTermChange={term => {
+                                setQuery(term);
+                                setPage(1);
+                            }}
+                            onPageChange={(_table, nextPage, nextPerPage) => {
+                                setPage(nextPage);
+                                setPerPage(nextPerPage);
+                            }}
+                            onRefresh={() => void controller?.loadDirectory()}
+                        />
+                    </FullWidthPageBlock>
+                )}
             </PageLayout>
         </Page>
     );
 }
 
-function PlatformPickupContent({ controller }: Readonly<{ controller: PlatformPickupController }>) {
-    const state = useSyncExternalStore(controller.subscribe, controller.getState);
-    const [query, setQuery] = useState('');
-    const sellers = state.directory.status === 'ready' ? state.directory.sellers : [];
-    const visible = useMemo(() => filterDirectory(sellers, query), [sellers, query]);
+const PAGE_SIZES = [10, 20, 30, 40, 50];
 
+/**
+ * One seller's pickup profile, read-only, for platform operators. Reached from the directory table. In a seller
+ * Channel there is no platform view, so the page says so instead of loading another seller's data.
+ */
+export function PlatformPickupProfileDetailPage({ route }: Readonly<{ route: AnyRoute }>) {
     return (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <Card>
-                <CardHeader>
-                    <CardTitle>Sellers</CardTitle>
-                    <CardDescription>
-                        Every provisioned seller. Pick one to see the pickup profile the seller saved. This
-                        view is read-only.
-                    </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                    <Input
-                        value={query}
-                        onChange={e => setQuery(e.target.value)}
-                        placeholder="Search sellers"
-                        disabled={state.directory.status !== 'ready'}
-                    />
-                    {state.directory.status === 'loading' && (
-                        <p className="text-sm text-muted-foreground">Loading sellers…</p>
-                    )}
-                    {state.directory.status === 'error' && (
-                        <Notice tone="error">
-                            {state.directory.message}{' '}
-                            <button
-                                type="button"
-                                className="underline"
-                                onClick={() => void controller.loadDirectory()}
-                            >
-                                Retry
-                            </button>
-                        </Notice>
-                    )}
-                    {state.directory.status === 'ready' && visible.length === 0 && (
-                        <p className="text-sm text-muted-foreground">
-                            {sellers.length === 0 ? 'No sellers have been provisioned yet.' : 'No seller matches.'}
-                        </p>
-                    )}
-                    <ul className="space-y-1">
-                        {visible.map(seller => (
-                            <li key={seller.sellerId}>
-                                <button
-                                    type="button"
-                                    onClick={() => void controller.selectSeller(seller.sellerId)}
-                                    aria-pressed={state.selectedSellerId === seller.sellerId}
-                                    className={`w-full rounded-md border px-3 py-2 text-left text-sm ${
-                                        state.selectedSellerId === seller.sellerId
-                                            ? 'border-primary bg-accent'
-                                            : 'hover:bg-accent/50'
-                                    }`}
-                                >
-                                    <span className="block font-medium">{seller.sellerName}</span>
-                                    <span className="block text-xs text-muted-foreground">
-                                        {seller.channelCode ?? 'no channel'}
-                                        {seller.shipFromPostalCode ? ` · ${seller.shipFromPostalCode}` : ''}
-                                    </span>
-                                </button>
-                            </li>
-                        ))}
-                    </ul>
-                </CardContent>
-            </Card>
-            <ProfilePanel controller={controller} sellers={sellers} />
-        </div>
+        <ActiveChannelBound>
+            <PlatformPickupProfileDetail sellerId={(route.useParams() as { sellerId: string }).sellerId} />
+        </ActiveChannelBound>
     );
 }
 
-function ProfilePanel({
-    controller,
-    sellers,
-}: Readonly<{ controller: PlatformPickupController; sellers: DirectorySeller[] }>) {
-    const state = useSyncExternalStore(controller.subscribe, controller.getState);
+function PlatformPickupProfileDetail({ sellerId }: Readonly<{ sellerId: string }>) {
+    const { activeChannel } = useChannel();
+    const { hasPermissions } = usePermissions();
+    const allowed = hasPermissions(['ManageSellerVerification']);
+    const platform = pickupProfileMode(activeChannel?.code) === 'platform';
+    const canView = allowed && platform;
+    const { controller, state } = useController(canView, c => {
+        void c.loadDirectory();
+        void c.selectSeller(sellerId);
+    });
+
+    const sellerName =
+        state.directory.status === 'ready'
+            ? state.directory.sellers.find(s => s.sellerId === sellerId)?.sellerName
+            : undefined;
     const { profile } = state;
-    const sellerName = sellers.find(s => s.sellerId === state.selectedSellerId)?.sellerName;
 
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{sellerName ? `${sellerName} · pickup profile` : 'Pickup profile'}</CardTitle>
-                <CardDescription>
-                    Read-only. The seller edits these details from their own channel; operators cannot change
-                    the address, contact or pickup point.
-                </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-                {profile.status === 'idle' && (
-                    <p className="text-sm text-muted-foreground">Select a seller to see its pickup profile.</p>
+        <Page pageId="seller-marketplace-pickup-profile-platform-detail">
+            <PageTitle>{sellerName ? `${sellerName} · pickup profile` : 'Pickup profile'}</PageTitle>
+            <PageLayout>
+                {!canView && (
+                    <PageBlock column="main" blockId="platform-pickup-detail-no-access" layout="bare">
+                        <Notice>
+                            Seller pickup profiles can be viewed by platform operators in the Default channel.
+                            Sellers edit their own from their own channel.
+                        </Notice>
+                    </PageBlock>
                 )}
-                {profile.status === 'loading' && (
-                    <p className="text-sm text-muted-foreground">Loading pickup profile…</p>
+                {canView && (
+                    <PageBlock column="main" blockId="platform-pickup-detail-note" layout="bare">
+                        <p className="text-sm text-muted-foreground">
+                            Read-only. The seller edits these details from their own channel; operators cannot
+                            change the address, contact or pickup point.
+                        </p>
+                        {profile.status === 'loading' && (
+                            <p className="mt-2 text-sm text-muted-foreground">Loading pickup profile…</p>
+                        )}
+                        {profile.status === 'none' && (
+                            <p className="mt-2 text-sm text-muted-foreground">
+                                This seller has not saved a pickup profile yet.
+                            </p>
+                        )}
+                        {profile.status === 'error' && (
+                            <div className="mt-2">
+                                <Notice>
+                                    {profile.message}{' '}
+                                    <button
+                                        type="button"
+                                        className="underline"
+                                        onClick={() => void controller?.reloadSelected()}
+                                    >
+                                        Retry
+                                    </button>
+                                </Notice>
+                            </div>
+                        )}
+                    </PageBlock>
                 )}
-                {profile.status === 'error' && (
-                    <Notice tone="error">
-                        {profile.message}{' '}
-                        <button type="button" className="underline" onClick={() => void controller.reloadSelected()}>
-                            Retry
-                        </button>
-                    </Notice>
+                {canView && profile.status === 'ready' && (
+                    <>
+                        <PageBlock column="main" blockId="platform-pickup-contact" title="Contact">
+                            <Fields
+                                rows={[
+                                    ['Contact name', profile.profile.contactName],
+                                    ['Contact phone', profile.profile.contactPhone],
+                                ]}
+                            />
+                        </PageBlock>
+                        <PageBlock column="main" blockId="platform-pickup-address" title="Address">
+                            <Fields
+                                rows={[
+                                    ['Address line 1', profile.profile.addressLine1],
+                                    ['Address line 2', profile.profile.addressLine2 ?? '—'],
+                                    ['Landmark', profile.profile.landmark ?? '—'],
+                                    ['City', profile.profile.city],
+                                    ['District', profile.profile.district],
+                                    ['State code', profile.profile.stateCode],
+                                    ['Pincode', profile.profile.postalCode],
+                                ]}
+                            />
+                        </PageBlock>
+                        <PageBlock column="side" blockId="platform-pickup-point" title="Pickup point">
+                            <PickupPoint profile={profile.profile} />
+                        </PageBlock>
+                    </>
                 )}
-                {profile.status === 'none' && (
-                    <p className="text-sm text-muted-foreground">
-                        This seller has not saved a pickup profile yet.
-                    </p>
-                )}
-                {profile.status === 'ready' && <ProfileDetails profile={profile.profile} />}
-            </CardContent>
-        </Card>
+            </PageLayout>
+        </Page>
     );
 }
 
-function ProfileDetails({ profile }: Readonly<{ profile: PlatformPickupProfile }>) {
-    const rows: Array<[string, string]> = [
-        ['Contact name', profile.contactName],
-        ['Contact phone', profile.contactPhone],
-        ['Address line 1', profile.addressLine1],
-        ['Address line 2', profile.addressLine2 ?? '—'],
-        ['Landmark', profile.landmark ?? '—'],
-        ['City', profile.city],
-        ['District', profile.district],
-        ['State code', profile.stateCode],
-        ['Pincode', profile.postalCode],
-    ];
+function PickupPoint({ profile }: Readonly<{ profile: PlatformPickupProfile }>) {
     return (
-        <div className="space-y-4">
-            <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
-                {rows.map(([label, value]) => (
-                    <div key={label}>
-                        <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
-                        <dd>{value}</dd>
-                    </div>
-                ))}
-            </dl>
-            <div className="space-y-1 text-sm">
-                <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium text-muted-foreground">Pickup point</span>
-                    <Badge variant={profile.hasPickupPoint ? 'success' : 'warning'}>
-                        {profile.hasPickupPoint ? 'Captured' : 'Not captured'}
-                    </Badge>
-                </div>
-                {profile.hasPickupPoint && profile.latitude != null && profile.longitude != null && (
-                    <p className="text-muted-foreground">
-                        {profile.latitude.toFixed(5)}, {profile.longitude.toFixed(5)}
-                        {profile.coordinateAccuracyM != null
-                            ? ` (accuracy about ${Math.round(profile.coordinateAccuracyM)} m)`
-                            : ''}
-                        {profile.coordinatesCapturedAt
-                            ? ` · captured ${new Date(profile.coordinatesCapturedAt).toLocaleString()}`
-                            : ''}
-                    </p>
-                )}
-            </div>
+        <div className="space-y-2 text-sm">
+            <Badge variant={profile.hasPickupPoint ? 'success' : 'warning'}>
+                {profile.hasPickupPoint ? 'Captured' : 'Not captured'}
+            </Badge>
+            {profile.hasPickupPoint && profile.latitude != null && profile.longitude != null && (
+                <p className="text-muted-foreground">
+                    {profile.latitude.toFixed(5)}, {profile.longitude.toFixed(5)}
+                    {profile.coordinateAccuracyM != null
+                        ? ` (accuracy about ${Math.round(profile.coordinateAccuracyM)} m)`
+                        : ''}
+                    {profile.coordinatesCapturedAt
+                        ? ` · captured ${new Date(profile.coordinatesCapturedAt).toLocaleString()}`
+                        : ''}
+                </p>
+            )}
         </div>
     );
 }
 
-function Notice({ tone, children }: Readonly<{ tone: 'error'; children: React.ReactNode }>) {
+function Fields({ rows }: Readonly<{ rows: Array<[string, string]> }>) {
+    return (
+        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+            {rows.map(([label, value]) => (
+                <div key={label}>
+                    <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+                    <dd className="break-words">{value}</dd>
+                </div>
+            ))}
+        </dl>
+    );
+}
+
+function Notice({ children }: Readonly<{ children: React.ReactNode }>) {
     return (
         <div
             role="alert"
-            className={
-                tone === 'error'
-                    ? 'rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive'
-                    : ''
-            }
+            className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive"
         >
             {children}
         </div>
