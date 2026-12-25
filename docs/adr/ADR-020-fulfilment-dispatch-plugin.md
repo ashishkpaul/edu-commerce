@@ -70,6 +70,7 @@ ReviewsPlugin
 - `fulfilment-contracts` is a small folder with no dependencies: the event classes (for example a delivery-outcome event carrying evidence level and failure attribution) and the enums `DeliveryEvidenceLevel` and `FailureAttribution`. Both sides import it; neither imports the other. This keeps `SellerMarketplacePlugin` free of any import from the dispatch plugin, so ADR-015's rule that provider failures do not count against a seller is enforced by data carried in the event, not by shared code.
 - `ReviewsPlugin` decides review eligibility (ADR-004, with the ADR-017 §5 minimum) from the same event, not by reading Dispatch's tables.
 - The dispatch plugin reads seller data through `SellerMarketplacePlugin` services, never by touching its tables.
+- The driver service is an external delivery-facts provider only: it has no Vendure credentials, API access or Fulfillment authority. The Saa9vi dispatch worker independently verifies its signed events and owns Saa9vi Fulfillment transitions (ADR-017 §4 and the approved Saa9vi profile in the [contract amendment draft](../implementation/DRIVER-SERVICE-CONTRACT-AMENDMENT.md)).
 
 ### 4. Money stays out
 
@@ -86,7 +87,7 @@ Delivery fees, netting and rider or partner payouts are decided by ADR-018 and i
 - **Put it all in `SellerMarketplacePlugin`.** Rejected: that plugin is already the largest and carries six accepted ADRs of work; a public webhook endpoint with provider secrets, per-zone rollout and provider SDKs have different risk, ownership and release rhythm; a bug here would sit in the same module as seller onboarding.
 - **One plugin per provider (`LocalHubPlugin`, `CourierPlugin`, …).** Rejected for now: ADR-017 puts every provider behind one interface, and the shared parts (inbox, worker, evidence, veto) would have to live somewhere anyway.
 - **Put it in `PortalServicesPlugin`.** Rejected: that plugin is billing and entitlements. Delivery state is not a billing concern, and ADR-018's money questions are not decided.
-- **Move dispatch into `driver-micro-services`.** Rejected by ADR-012 of that repository and by ADR-017 principle: Vendure keeps Fulfillment state; the driver service reports facts only.
+- **Move Vendure Fulfillment management into `driver-micro-services`.** Rejected: the driver service reports facts only; Saa9vi independently verifies events and owns its Fulfillment state. The driver repository must formally accept the Saa9vi-specific ADR-012 profile before this integration is implemented.
 - **Let the plugins import each other's event classes directly.** Rejected: it makes a cycle between the dispatch and seller plugins the first time a reliability event flows back, which ARCHITECTURE §4 forbids.
 
 ---

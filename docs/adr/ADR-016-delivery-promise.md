@@ -11,7 +11,7 @@
 
 ## Context
 
-A buyer of a physical product needs to know *when it will arrive*, and the platform needs a dated promise to measure seller reliability against (ADR-015 §4). The platform operates no delivery system: sellers deliver with their own staff or their own courier (ADR-011 §4). So the platform cannot *measure* transit time. It can compute a **promise** from facts it already holds.
+A buyer of a physical product needs to know *when it will arrive*, and the platform needs a dated promise to measure seller reliability against (ADR-015 §4). The platform needs to distinguish an estimated delivery window from actual operational service coverage. The platform cannot infer that a delivery provider or rider is available merely because two pincodes can be classified into one of the zones below. It can compute a **promise** from facts it already holds.
 
 ### Reference material studied (design reference only, nothing copied)
 
@@ -140,7 +140,7 @@ The calculator and the stored promise use a small interface, `DeliveryPromisePro
 - A new Super Admin settings area for zone bounds.
 - A stored promise per seller Order, which ADR-015's reliability metrics depend on.
 - The estimate is only as honest as the seller's settings and the bounds; a wide range is shown rather than a false precision.
-- The platform never promises delivery by a courier it does not operate; the label says "Estimated".
+- The platform offers a courier option only when the provider's serviceability is confirmed for the route; the displayed transit window remains labelled "Estimated". A direct contract or aggregator connection does not itself guarantee coverage.
 
 ---
 

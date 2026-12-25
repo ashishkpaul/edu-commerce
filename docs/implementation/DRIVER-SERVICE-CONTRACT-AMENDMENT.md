@@ -1,8 +1,9 @@
 # Driver-service contract amendment — draft for review
 
-**Status:** Draft, for the owner's review. Not accepted, not started.
-**Date:** 25 December 2026
+**Status:** Saa9vi owner direction approved for this documentation update; driver-repository amendment remains unaccepted and implementation has not started.
+**Date:** 25 December 2026 (owner direction recorded 25 December 2026)
 **Applies to:** the `ashishkpaul/driver-micro-services` repository (its own ADRs and code). Nothing here can be changed from this repository.
+**Scope:** This amendment is only for the `local-hub` integration: local rider and local fleet-partner dispatch/delivery operations. It does not make the driver service Saa9vi's national/inter-city or international courier integration layer. Those carriers are separate provider integrations orchestrated by Saa9vi Shipping.
 **Needed by:** [ADR-017](../adr/ADR-017-automated-fulfilment-integration.md) §8.3 and the local-hub lane of `FulfilmentDispatchPlugin` ([ADR-020](../adr/ADR-020-fulfilment-dispatch-plugin.md)).
 **Checked against:** driver-service `main` at commit `7a368c5` (read only) and the installed Vendure 3.9.0 source.
 
@@ -19,7 +20,9 @@ The driver repository's ADR-012 (*Fulfillment vs Delivery Boundary*, Accepted, 2
 
 ADR-017 §4 requires the opposite on the Saa9vi side: a worker that consumes the driver service's signed events and performs `Pending → Shipped` and `Shipped → Delivered` through `transitionFulfillmentToState`, with notifications following from `FulfillmentStateTransitionEvent`. ADR-017 says both rules hold because the driver service itself only reports facts. That reads the ADR-012 prohibition as binding the driver service alone. ADR-012's wording ("Inbound delivery events MUST NOT call `transitionFulfillmentToState`") is about the Vendure side too, so the two cannot both be accepted as written.
 
-**Options for the owner:**
+**Saa9vi owner decision (25 December 2026): Option A approved as the direction.** Amend ADR-012 with a profile limited to Saa9vi-created deliveries. The driver service remains facts-only and has no Vendure credentials, API access or Fulfillment authority. The amendment must still be accepted in the driver repository; this document cannot amend that repository by itself.
+
+**Options considered:**
 
 | Option | What it means |
 |---|---|
@@ -27,7 +30,7 @@ ADR-017 §4 requires the opposite on the Saa9vi side: a worker that consumes the
 | B. Supersede ADR-012 with a new ADR in the driver repository | Same content as A, as a new decision. More paperwork, cleaner history |
 | C. Change ADR-017 to match ADR-012 | Delivery facts are stored and shown, and a human or Super Admin performs every `Shipped` and `Delivered`. Removes the automation that ADR-017, ADR-004 review eligibility and the reliability metrics rely on |
 
-Until one is accepted, no code that consumes delivery events may be written.
+Until the driver repository formally accepts the amendment, no code that consumes its delivery events may be written.
 
 ## 2. What the driver service does today, and what must change
 
@@ -46,11 +49,11 @@ Until one is accepted, no code that consumes delivery events may be written.
 
 ## 3. Decisions for the owner
 
-Nothing in this section is decided. Where a recommendation changes accepted text in ADR-017, it says so: that text needs the owner's approval before it changes.
+The Saa9vi owner approved the directions below on 25 December 2026. This records Saa9vi's intended integration contract; it does not constitute acceptance by the driver repository or authorise implementation before the gates in section 5 close.
 
 ### 3.1 ADR-012 option
 
-Section 1: A, B or C.
+**Approved: Option A.** Amend driver ADR-012 with a Saa9vi integration profile. The driver service reports delivery facts only and never accesses Vendure credentials, APIs or Fulfillment state. Saa9vi independently verifies signed events and controls its own Fulfillment transitions. This profile applies only to Saa9vi-created deliveries; other consumers retain the existing ADR-012 contract. Driver-repository acceptance remains an external gate.
 
 ### 3.2 Service authentication for the create call
 
@@ -58,9 +61,9 @@ Section 1: A, B or C.
 |---|---|
 | (a) Scoped service credential on `POST /deliveries` | Reuses the existing create service and its idempotency interceptor. Needs a non-human credential type, a scope that allows only create and cancel, and signed requests |
 | (b) Extend `events/seller-order-ready` | Already shared-secret, but it is a create-**and-dispatch** event shaped for the older seller flow, and dispatch timing would no longer be under the Saa9vi job's control |
-| (c) **Recommended:** a dedicated service-to-service route (create and cancel) that calls the same create service | Scoped credential, signed request with timestamp (the same scheme as the inbound events in section 3.4), a stable idempotency key (`dispatchRequestId`) and a durable dispatch reference in the response. No human JWT, no Vendure credentials held by the driver service |
+| (c) **Approved: dedicated service-to-service route (create and cancel)** | Scoped service credentials, signed requests with timestamps, stable idempotency key (`dispatchRequestId`) and durable dispatch reference. No human JWT and no Vendure credentials held by the driver service. The route calls the same internal delivery-creation service as other entry points; it does not duplicate dispatch logic |
 
-Option (c) differs from ADR-017 §8.3 item 1, which says no separate `/dispatches` endpoint is needed. If the owner prefers to keep that text, option (a) is the nearest fit. Whichever is chosen, the call is idempotent on `dispatchRequestId` and on the seller order id.
+This approved direction amends ADR-017 §8.3 item 1: use a dedicated service-to-service dispatch route rather than reusing the human-authenticated `POST /deliveries` or the immediate-dispatch `events/seller-order-ready` route. Engineering must finalize the route path, schemas, scopes, credential lifecycle, timestamp window and replay protection. The operation is idempotent on `dispatchRequestId`; retries return the same durable dispatch reference.
 
 ### 3.3 Cancellation semantics
 
@@ -69,18 +72,17 @@ Four different things can look like "cancelled". They must not be mixed, because
 | Case | Who or what | Dispatch status | Fulfillment effect |
 |---|---|---|---|
 | Seller cancels, dispatch `QUEUED` (not yet sent) | Seller | `CANCELLED` | `Pending → Cancelled` by the seller's request; the queued job is dropped or its `cancelDispatch` is a no-op |
-| Seller cancels, dispatch `ACCEPTED`, rider not yet at pickup | Seller | see the owner decision below | see below |
+| Seller cancels, dispatch `ACCEPTED` | Seller | `CANCEL_REQUESTED` until provider response | No immediate Fulfillment transition; worker cancels only after provider acknowledgement |
 | Provider cancels the delivery (no rider found, provider decision) | Driver service event | `FAILED` (dispatch failed) | **None.** The Fulfillment stays `Pending`; operations and the seller are alerted and the seller may deliver themselves (ADR-017 §6) or retry. Not a Fulfillment cancel |
 | A delivery attempt fails (buyer absent) | Driver service event | `ATTEMPT_FAILED`, not terminal until the final-attempt flag | None until the return completes |
-| Return to seller confirmed (`RETURNED`) | Driver service event | `RETURNED` | The **worker** may perform `Shipped → Cancelled`, only after the confirmed `RETURNED` event |
+| Return to seller confirmed (`RETURNED`) | Driver service event | `RETURNED` | Record return evidence and alert Operations/seller. **No Fulfillment transition** until ADR-011 defines return, stock restoration and refund handling |
 | `Delivered → Cancelled` | Nobody on the provider lane | n/a | Only the audited Super Admin override, running the worker path (section 4) |
 
-**Owner decision for `ACCEPTED`:**
+**Approved: Option 2 — `CANCEL_REQUESTED`.**
 
-1. ADR-017 §8.8 as written: cancel the Fulfillment first, then a job calls `cancelDispatch`; a late event is quarantined (§8.9). Simple, and the Fulfillment is the source of truth, but the rider may already be travelling and the provider call can still be refused after pickup.
-2. Proposed: the seller's request records `CANCEL_REQUESTED` on the dispatch and the job calls `cancelDispatch`; the worker cancels the Fulfillment only after the provider acknowledges. The driver service allows cancel only from `PENDING` and `ASSIGNED` and returns a conflict after pickup, so the answer is deterministic: acknowledged means the Fulfillment is cancelled, a conflict means the cancel is refused and the delivery continues. It amends accepted ADR-017 §8.8 and needs the owner's approval.
+For an `ACCEPTED` dispatch, the seller's request records `CANCEL_REQUESTED` and a job requests provider cancellation. The worker cancels the Vendure Fulfillment only after provider acknowledgement. If the provider refuses because pickup has started, the seller's cancellation is rejected and delivery continues. Cancellation and pickup events must be serialized through one idempotent state-processing path. A `QUEUED` dispatch (not yet sent) can be cancelled immediately by the seller.
 
-Until decided, the veto rule in section 4 allows the seller's `Pending → Cancelled` only while the dispatch is `QUEUED`.
+The veto rule therefore allows a person to perform `Pending → Cancelled` only while the dispatch is `QUEUED`; an `ACCEPTED` cancellation is completed by the worker after acknowledgement.
 
 ### 3.4 Event contract
 
@@ -92,7 +94,7 @@ One canonical, versioned set, used by the driver ADR-009, ADR-016, ADR-017 §8.3
 | `DELIVERY_PICKED_UP_V1` | pickup time, pickup proof reference | Worker: `Pending → Shipped`; generate the handover code (ADR-017 §8.1) |
 | `DELIVERY_ATTEMPT_FAILED_V1` | attempt number, `final` flag, reason code | Record evidence; non-terminal unless `final`; no Fulfillment transition |
 | `DELIVERY_DELIVERED_V1` | handover verified flag, proximity result, timestamps | Worker: `Shipped → Delivered` if the evidence level allows (ADR-017 §6) |
-| `DELIVERY_RETURNED_V1` | return time, reason | Worker: `Shipped → Cancelled` (return path) |
+| `DELIVERY_RETURNED_V1` | return time, reason | Record return evidence and alert Operations/seller; **no Fulfillment transition** until ADR-011 defines the return workflow |
 | `DELIVERY_CANCELLED_V1` | cancel source, time | Per the cases in section 3.3 |
 
 **Envelope on every event:** event name, version, unique event id (the Saa9vi inbox key is `(provider, event id)`), delivery id, `dispatchRequestId`, occurrence time, emit time. Signature headers: `X-Signature` (HMAC-SHA256 over `timestamp + "." + raw body`) and `X-Timestamp`, mandatory.
@@ -132,7 +134,7 @@ ADR-017 §8.2 decides a 30-day purge after a terminal status. "Purge" has to nam
 Verified by reading the installed Vendure 3.9.0 source (not yet by a run on a scratch server): the default Fulfillment process allows `Created → Pending`, `Pending → Shipped | Delivered | Cancelled`, `Shipped → Delivered | Cancelled`, `Delivered → Cancelled`. A handler's `onFulfillmentTransition` runs for Fulfillments created with that handler and vetoes by returning `false` or a string. The automatic `Created → Pending` runs in the seller's request. Proposed rules:
 
 1. Always allow `Created → Pending`.
-2. For a person (seller or administrator), veto every other transition on a provider-managed Fulfillment, except `Pending → Cancelled` while the dispatch is `QUEUED` (and while `ACCEPTED` only if the owner chooses section 3.3 option 1).
+2. For a person (seller or administrator), veto every other transition on a provider-managed Fulfillment, except `Pending → Cancelled` while the dispatch is `QUEUED`. For `ACCEPTED`, the seller records `CANCEL_REQUESTED`; only the worker may cancel the Fulfillment after provider acknowledgement.
 3. Veto `Shipped → Cancelled` and `Delivered → Cancelled` for everyone except the system worker (Vendure allows both by default and creates stock movements for them).
 4. Recognise the system worker by an explicit marker, not by the absence of a user, which other internal code paths share.
 5. The Super Admin override is an audited plugin mutation that runs the same worker path; it never bypasses the veto.
@@ -156,7 +158,8 @@ Tests required before the veto is accepted (unit and scratch-server): a seller c
 
 ## 5. Order of work
 
-1. Owner decides section 3.
-2. Owner accepts the ADR-012 amendment or superseding ADR in the driver repository.
-3. The amendment package is written and reviewed in that repository as one change.
-4. Saa9vi side, in order: contracts folder, plugin skeleton and veto spike (section 4), then the dispatch job and inbound inbox (roadmap §3.6).
+1. Saa9vi owner direction is recorded in section 3; do not reopen those three choices without a new owner decision.
+2. Driver-repository owner reviews and formally accepts/merges the ADR-012 Saa9vi integration profile.
+3. Driver repository finalizes the service-to-service API, canonical versioned events, HMAC signatures, handover verifier and retention implementation as one reviewed contract change.
+4. Saa9vi engineering finalizes the API/event contract, then proves the worker marker and Fulfillment veto on a Vendure 3.9.0 scratch server.
+5. Only after those gates: contracts folder, plugin skeleton, dispatch job and inbound inbox (roadmap §3.6).
