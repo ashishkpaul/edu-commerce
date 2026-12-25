@@ -6,7 +6,7 @@
 **Releases:** 1.1+ (with ADR-017)  
 **Amends:** [ARCHITECTURE.md](../architecture/ARCHITECTURE.md) §4 (adds a plugin to the target layout; §14 rule 2 requires an ADR for this)  
 **Extends:** [ADR-017](ADR-017-automated-fulfilment-integration.md) (which defines the behaviour but never names the plugin that owns it)  
-**Related:** [ADR-001](ADR-001-seller-channel-tenancy.md), [ADR-015](ADR-015-seller-compliance-and-operational-standards.md), [ADR-019](ADR-019-production-runtime-infrastructure.md)
+**Related:** [ADR-001](ADR-001-seller-channel-tenancy.md), [ADR-015](ADR-015-seller-compliance-and-operational-standards.md), [ADR-019](ADR-019-production-runtime-infrastructure.md), [ADR-024](ADR-024-saa9vi-shipping-strategy.md) (courier and aggregator adapters are future providers behind the same interface)
 
 ---
 

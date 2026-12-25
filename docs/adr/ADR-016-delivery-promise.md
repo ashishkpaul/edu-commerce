@@ -62,6 +62,8 @@ Each (ship-from, buyer) pair is classified from `PincodeRegion`, first match win
 3. `SAME_STATE`
 4. `OTHER_STATE`
 
+*Amended 25 Dec 2026 by [ADR-024](ADR-024-saa9vi-shipping-strategy.md) §4: these values classify **delivery estimates only**. They are not provider coverage zones and never establish that a rider, fleet partner or carrier serves a destination; each provider supplies or confirms its own service area.*
+
 An unknown pincode yields **no estimate** (the page asks for a valid pincode). `ENROLMENT_NUMBER` sellers (ADR-015 §2) never reach `OTHER_STATE` for goods.
 
 ### 3. Seller setting: a delivery-estimate shipping calculator
@@ -111,7 +113,7 @@ It is shown as a date range, for example "Get it by 17-18 Dec", labelled "Estima
 The calculator and the stored promise use a small interface, `DeliveryPromiseProvider`, with `SELLER_ZONE` as the only v1 provider. Two later providers fit it without changing the storefront:
 
 - **Courier APIs** (Shiprocket, Delhivery) returning real transit estimates, under the existing courier-integration gate.
-- **Platform drivers** (the separate driver service): a minutes-based ETA and SLA tier. It needs pickup and drop **coordinates at delivery creation only** (geocoded on demand), not in search, so the ADR-015 pin-code model is untouched. Before adoption: settle whether driver events may move the Vendure order to Shipped and Delivered (the driver service's README and its ADR-012 disagree), and decide who may set `Delivered`. Proof of drop-off would give `Delivered` real evidence and resolve the ADR-004 concern. This is a separate ADR, only when the driver service is approved: see [ADR-017](ADR-017-automated-fulfilment-integration.md) (technical integration, including the Shipped/Delivered ownership question) and [ADR-018](ADR-018-platform-delivery-fees-and-settlement.md) (money).
+- *(Amended 25 Dec 2026 by [ADR-024](ADR-024-saa9vi-shipping-strategy.md) §3 and §4: courier and aggregator providers are separate adapters under Saa9vi Shipping, offered only where their serviceability is confirmed, and the driver service is the local lane only.)* **Platform drivers** (the separate driver service): a minutes-based ETA and SLA tier. It needs pickup and drop **coordinates at delivery creation only** (geocoded on demand), not in search, so the ADR-015 pin-code model is untouched. Before adoption: settle whether driver events may move the Vendure order to Shipped and Delivered (the driver service's README and its ADR-012 disagree; owner direction of 25 Dec 2026: a Saa9vi worker verifies signed driver events and performs the transitions, pending acceptance of an ADR-012 profile in the driver repository, DEC-101), and decide who may set `Delivered`. Proof of drop-off would give `Delivered` real evidence and resolve the ADR-004 concern. This is a separate ADR, only when the driver service is approved: see [ADR-017](ADR-017-automated-fulfilment-integration.md) (technical integration, including the Shipped/Delivered ownership question) and [ADR-018](ADR-018-platform-delivery-fees-and-settlement.md) (money).
 
 ### 9. Release plan
 
