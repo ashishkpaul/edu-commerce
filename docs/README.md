@@ -13,7 +13,8 @@
 | `governance/PAYMENT-OPTIONS-COMPARISON-DEC-100.md` | Comparison of marketplace payment options (seller Razorpay, seller QR / COD, Razorpay Route); no option chosen |
 | `governance/ADR-018-SIGNOFF-PACK.md` | The four Finance/Legal questions that gate delivery fees and rider pay |
 | `governance/CA-REVIEW-BRIEF-DEC-099.md` | Question list for the CA on three marketplace payment scenarios (seller Razorpay, seller QR / COD, Route): Section 52, the income-tax e-commerce provision, the ₹5 fee, GST, invoicing, refunds, reconciliation |
-| `adr/` | ADR-001 … ADR-023, next number ADR-024 (index in `adr/README.md`; ADR-011 physical goods, ADR-012 seller categories and ADR-018 platform delivery fees (deferred, with a Finance/Legal [sign-off pack](governance/ADR-018-SIGNOFF-PACK.md)) are **Proposed**; ADR-013 storefront deployment, ADR-014 optional portal revenue services, ADR-015 seller compliance, ADR-016 delivery promise and ADR-017 automated fulfilment, ADR-019 production runtime infrastructure and ADR-020 fulfilment dispatch plugin are **Accepted** as directions with open gates; ADR-021 and ADR-022 are Accepted or Accepted (direction); ADR-023 fee bearer is **Proposed**, see the index for each status) |
+| `adr/` | ADR-001 … ADR-024, next number ADR-025 (index in `adr/README.md`; ADR-011 physical goods, ADR-012 seller categories and ADR-018 platform delivery fees (deferred, with a Finance/Legal [sign-off pack](governance/ADR-018-SIGNOFF-PACK.md)) are **Proposed**; ADR-013 storefront deployment, ADR-014 optional portal revenue services, ADR-015 seller compliance, ADR-016 delivery promise and ADR-017 automated fulfilment, ADR-019 production runtime infrastructure and ADR-020 fulfilment dispatch plugin are **Accepted** as directions with open gates; ADR-021 and ADR-022 are Accepted or Accepted (direction); ADR-023 fee bearer is **Proposed**, see the index for each status) |
+| `adr/ADR-024-saa9vi-shipping-strategy.md` | Saa9vi Shipping strategy: local direct delivery, local fleet partners and national/international courier integrations; commercial terms remain gated |
 | `storefront/ROUTES.md` | Storefront route inventory (existing + Phase 2 seller pages) |
 | `implementation/PLUGIN-ROADMAP.md` | Every plugin the project needs, its state, dependencies, blockers and build order |
 | `implementation/DRIVER-SERVICE-CONTRACT-AMENDMENT.md` | Draft for owner review: the driver service's ADR-012 conflict with ADR-017, what its code does today, the changes and decisions needed, and the proposed Fulfillment veto rules |
@@ -38,7 +39,7 @@
 2. Material changes require a new ADR or explicit supersession
 3. Implementation PRs must link to the relevant ADR
 4. Release = `Planned → Implemented → Tested → Production` (PR lists are not completion evidence)
-5. ADRs are numbered sequentially; next available: 014 (the index in `adr/README.md` is authoritative)
+5. ADRs are numbered sequentially; next available: 025 (the index in `adr/README.md` is authoritative)
 
 ## Quick links
 
