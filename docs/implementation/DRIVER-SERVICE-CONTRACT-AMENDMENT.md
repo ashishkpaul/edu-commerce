@@ -91,7 +91,7 @@ One canonical, versioned set, used by the driver ADR-009, ADR-016, ADR-017 §8.3
 | Event (proposed) | Carries (besides the envelope) | Saa9vi action |
 |---|---|---|
 | `DELIVERY_ACCEPTED_V1` | rider display name and masked contact reference | `dispatchStatus = ACCEPTED`; no Fulfillment transition |
-| `DELIVERY_PICKED_UP_V1` | pickup time, pickup proof reference | Worker: `Pending → Shipped`; generate the handover code (ADR-017 §8.1) |
+| `DELIVERY_PICKED_UP_V1` | pickup time, pickup proof reference | Worker: `Pending → Shipped`; then **Saa9vi** (never the driver service) generates the handover code at that moment (ADR-017 §8.1 item 1) |
 | `DELIVERY_ATTEMPT_FAILED_V1` | attempt number, `final` flag, reason code | Record evidence; non-terminal unless `final`; no Fulfillment transition |
 | `DELIVERY_DELIVERED_V1` | `handoverVerified` flag, proximity result, timestamps | Worker: `Shipped → Delivered` only if `handoverVerified` is true on the `local-hub` lane; otherwise quarantine and alert (section 3.7). The event never carries the code or verifier |
 | `DELIVERY_RETURNED_V1` | return time, reason | Record return evidence and alert Operations/seller; **no Fulfillment transition** until ADR-011 defines the return workflow |
@@ -151,7 +151,7 @@ Two separate facts, two owners. The **Driver Platform** confirms the physical ha
 
 `setHandoverVerifier` accepts only a verifier (section 3.5), never a code, with a **`verifierGeneration`** number that Saa9vi increments on every issue and resend. The driver service stores a verifier only if its generation is **higher** than the stored one, atomically, and that replaces and invalidates the previous generation; a delayed retry of an older generation is refused and can never overwrite a newer one. The wrong-attempt counter and the lock belong to the delivery, not the generation, so a resend does not reset them (resend is rate limited, ADR-017 §8.1 item 2).
 
-**Read delivery status** returns the delivery identity (`deliveryId`, `dispatchRequestId`), the status, and for a delivered delivery the verification evidence (`handoverVerified`, `verifiedAt`, `verifierGeneration`, proximity result). It uses the same service credential and signing as the other operations.
+**Read delivery status** returns the delivery identity (`deliveryId`, `dispatchRequestId`), the status, and for a delivered delivery the verification evidence (`handoverVerified`, `verifiedAt`, `verifierGeneration`, proximity result). It is an authenticated request and response (same scoped service credential and signed request as the other operations, over TLS). It is not a delivery event: events stay independently signed with their own event id, and a status response is never applied directly but only through the inbox validation described below.
 
 **How it works in practice**
 
