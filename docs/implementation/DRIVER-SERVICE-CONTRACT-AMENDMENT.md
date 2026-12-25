@@ -1,4 +1,4 @@
-# Driver-service contract amendment — draft for review
+# Driver-service contract amendment — approved Saa9vi direction, draft for the driver repository
 
 **Status:** Saa9vi owner direction approved for this documentation update; driver-repository amendment remains unaccepted and implementation has not started.
 **Date:** 25 December 2026 (owner direction recorded 25 December 2026)
@@ -26,7 +26,7 @@ ADR-017 §4 requires the opposite on the Saa9vi side: a worker that consumes the
 
 | Option | What it means |
 |---|---|
-| A. Amend ADR-012 with a profile for Saa9vi-created deliveries | Keeps ADR-012's rules for any other consumer. For deliveries created by Saa9vi under ADR-017: the driver service still never calls Vendure state, credentials or Admin API; Saa9vi's own worker validates a verified event and performs the transition. Recommended, because it keeps one rule about who may touch Fulfillment state |
+| A. Amend ADR-012 with a profile for Saa9vi-created deliveries | Keeps ADR-012's rules for any other consumer. For deliveries created by Saa9vi under ADR-017: the driver service still never calls Vendure state, credentials or Admin API; Saa9vi's own worker validates a verified event and performs the transition. Approved (DEC-101), because it keeps one rule about who may touch Fulfillment state |
 | B. Supersede ADR-012 with a new ADR in the driver repository | Same content as A, as a new decision. More paperwork, cleaner history |
 | C. Change ADR-017 to match ADR-012 | Delivery facts are stored and shown, and a human or Super Admin performs every `Shipped` and `Delivered`. Removes the automation that ADR-017, ADR-004 review eligibility and the reliability metrics rely on |
 
@@ -36,7 +36,7 @@ Until the driver repository formally accepts the amendment, no code that consume
 
 | # | Today (verified in code) | Needed (ADR-017 §8.3) |
 |---|---|---|
-| 1 | `POST /deliveries` is behind a user login token (JWT) and a policy guard and, as read, only creates the delivery record (whether assignment follows was not confirmed). The only shared-secret route is `POST /events/seller-order-ready`, which creates and dispatches at once (scores drivers, creates an offer) with a payload of ids and pickup and drop coordinates only | **Decide the service authentication model** (section 3.2), then extend the create payload with `dispatchRequestId` (`fulfillmentId:attempt`), contact name and phone for both ends, address lines, landmark, city, pincode, `coordSource`, `coordAccuracyM` |
+| 1 | `POST /deliveries` is behind a user login token (JWT) and a policy guard and, as read, only creates the delivery record (whether assignment follows was not confirmed). The only shared-secret route is `POST /events/seller-order-ready`, which creates and dispatches at once (scores drivers, creates an offer) with a payload of ids and pickup and drop coordinates only | **Dedicated service-to-service dispatch route, approved direction** (section 3.2), then extend the create payload with `dispatchRequestId` (`fulfillmentId:attempt`), contact name and phone for both ends, address lines, landmark, city, pincode, `coordSource`, `coordAccuracyM` |
 | 2 | Signature headers on inbound `events/*` are checked only when `ENFORCE_WEBHOOK_SIGNATURE=true`; default is off | Signature and timestamp mandatory, no environment opt-out |
 | 3 | Outbound webhooks carry `event`, `version: 1`, a body `timestamp`, a random `eventId` per emit and an `X-Webhook-Secret` header. No HMAC of the body, no timestamp header | `X-Signature` (HMAC-SHA256 over `timestamp + "." + raw body`) and `X-Timestamp`; keep the unique event id (the Saa9vi inbox key is `(provider, event id)`) |
 | 4 | Handover code made with `Math.floor(100000 + Math.random() * 900000)`, stored in plaintext on the delivery, 3 wrong attempts | Saa9vi sends an HMAC (per-delivery salt and shared secret); the service stores and verifies only that, never generates or returns the code; 5 attempts |

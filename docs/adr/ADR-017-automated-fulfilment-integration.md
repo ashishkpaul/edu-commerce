@@ -5,7 +5,7 @@
 **Owners:** Product / Architecture / Engineering / Operations  
 **Releases:** 1.1+ (feature-flagged; pilot zone first, see Release plan and section 8)  
 **Extends:** [ADR-011](ADR-011-physical-goods.md) §4 (shipping), §5 (stock location and ship-from), §7 (fulfilment); [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md) §5 (payment boundary); [ADR-016](ADR-016-delivery-promise.md) §8 (later providers)  
-**Related:** [ADR-002](ADR-002-free-marketplace.md), [ADR-004](ADR-004-buyer-engagement.md) (what `Delivered` means), [ADR-015](ADR-015-seller-compliance-and-operational-standards.md) (reliability metrics, pin-code areas)  
+**Related:** [ADR-002](ADR-002-free-marketplace.md), [ADR-004](ADR-004-buyer-engagement.md) (what `Delivered` means), [ADR-015](ADR-015-seller-compliance-and-operational-standards.md) (reliability metrics, pin-code areas), [ADR-024](ADR-024-saa9vi-shipping-strategy.md) (Saa9vi Shipping: the local-hub lane here is one channel; courier and aggregator adapters are separate)  
 **Defers to:** [ADR-018](ADR-018-platform-delivery-fees-and-settlement.md) for every question about money (delivery fees, rider and partner payouts, tax)
 
 ---
@@ -149,7 +149,7 @@ Steps 1 to 2 are what the production pilot needs, built in `FulfilmentDispatchPl
 
 ### 8. Production v1 operating profile
 
-These are the defaults the first live pilot runs with. They are conservative on purpose: one local delivery provider, one small operational service area, prepaid orders, no money flows. The pilot is limited to the explicit pincode allowlist and `local-hub` / `manual`; it is not enabled across every pincode in an ADR-016 estimate zone. Every value that is a number is a **zone setting** in `DispatchZoneConfig`, so Operations can tune it without a deploy.
+These are the defaults the first live pilot runs with. They are conservative on purpose: one local delivery provider, one small operational service area, prepaid orders, no money flows. The pilot is limited to the explicit pincode allowlist and `local-hub` / `manual`; it is not enabled across every pincode in an ADR-016 estimate zone. Every value that is a number is a **zone setting** in `DispatchZoneConfig` (in this plugin a "zone" means an operational service area, never an ADR-016 estimate zone), so Operations can tune it without a deploy.
 
 | # | Topic | v1 default | Why |
 |---|---|---|---|
