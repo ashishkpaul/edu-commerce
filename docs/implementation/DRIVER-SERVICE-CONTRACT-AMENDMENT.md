@@ -1,0 +1,162 @@
+# Driver-service contract amendment — draft for review
+
+**Status:** Draft, for the owner's review. Not accepted, not started.
+**Date:** 25 December 2026
+**Applies to:** the `ashishkpaul/driver-micro-services` repository (its own ADRs and code). Nothing here can be changed from this repository.
+**Needed by:** [ADR-017](../adr/ADR-017-automated-fulfilment-integration.md) §8.3 and the local-hub lane of `FulfilmentDispatchPlugin` ([ADR-020](../adr/ADR-020-fulfilment-dispatch-plugin.md)).
+**Checked against:** driver-service `main` at commit `7a368c5` (read only) and the installed Vendure 3.9.0 source.
+
+This document collects what the driver service must change, what it does today, and the decisions the owner has to make before the change is written. It is a study and review aid; it authorises no code.
+
+## 1. Conflict to resolve first: ADR-012 versus ADR-017
+
+The driver repository's ADR-012 (*Fulfillment vs Delivery Boundary*, Accepted, 23 January 2026) says:
+
+- "In **v1**, driver-originated events **MUST NOT** cause Fulfillment state transitions."
+- Inbound delivery events (`DELIVERY_*_V1`) must not call `transitionFulfillmentToState`, modify `Fulfillment.state` or use `FulfillmentProcess`.
+- Delivery completion must not trigger customer notifications, refunds or payment capture.
+- "Vendure MUST remain **passive** with respect to delivery outcomes"; Vendure may only store delivery metadata (in `SellerOrder.customFields`) and show it read-only.
+
+ADR-017 §4 requires the opposite on the Saa9vi side: a worker that consumes the driver service's signed events and performs `Pending → Shipped` and `Shipped → Delivered` through `transitionFulfillmentToState`, with notifications following from `FulfillmentStateTransitionEvent`. ADR-017 says both rules hold because the driver service itself only reports facts. That reads the ADR-012 prohibition as binding the driver service alone. ADR-012's wording ("Inbound delivery events MUST NOT call `transitionFulfillmentToState`") is about the Vendure side too, so the two cannot both be accepted as written.
+
+**Options for the owner:**
+
+| Option | What it means |
+|---|---|
+| A. Amend ADR-012 with a profile for Saa9vi-created deliveries | Keeps ADR-012's rules for any other consumer. For deliveries created by Saa9vi under ADR-017: the driver service still never calls Vendure state, credentials or Admin API; Saa9vi's own worker validates a verified event and performs the transition. Recommended, because it keeps one rule about who may touch Fulfillment state |
+| B. Supersede ADR-012 with a new ADR in the driver repository | Same content as A, as a new decision. More paperwork, cleaner history |
+| C. Change ADR-017 to match ADR-012 | Delivery facts are stored and shown, and a human or Super Admin performs every `Shipped` and `Delivered`. Removes the automation that ADR-017, ADR-004 review eligibility and the reliability metrics rely on |
+
+Until one is accepted, no code that consumes delivery events may be written.
+
+## 2. What the driver service does today, and what must change
+
+| # | Today (verified in code) | Needed (ADR-017 §8.3) |
+|---|---|---|
+| 1 | `POST /deliveries` is behind a user login token (JWT) and a policy guard and, as read, only creates the delivery record (whether assignment follows was not confirmed). The only shared-secret route is `POST /events/seller-order-ready`, which creates and dispatches at once (scores drivers, creates an offer) with a payload of ids and pickup and drop coordinates only | **Decide the service authentication model** (section 3.2), then extend the create payload with `dispatchRequestId` (`fulfillmentId:attempt`), contact name and phone for both ends, address lines, landmark, city, pincode, `coordSource`, `coordAccuracyM` |
+| 2 | Signature headers on inbound `events/*` are checked only when `ENFORCE_WEBHOOK_SIGNATURE=true`; default is off | Signature and timestamp mandatory, no environment opt-out |
+| 3 | Outbound webhooks carry `event`, `version: 1`, a body `timestamp`, a random `eventId` per emit and an `X-Webhook-Secret` header. No HMAC of the body, no timestamp header | `X-Signature` (HMAC-SHA256 over `timestamp + "." + raw body`) and `X-Timestamp`; keep the unique event id (the Saa9vi inbox key is `(provider, event id)`) |
+| 4 | Handover code made with `Math.floor(100000 + Math.random() * 900000)`, stored in plaintext on the delivery, 3 wrong attempts | Saa9vi sends an HMAC (per-delivery salt and shared secret); the service stores and verifies only that, never generates or returns the code; 5 attempts |
+| 5 | The drop-off check skips the geofence when the entered code equals the string `BYPASS_GEO` | Remove it; apply the `coordSource` and `coordAccuracyM` rule from ADR-017 §8 item 6 |
+| 6 | On an invalid shared secret the service logs the received value | Never log a submitted secret |
+| 7 | Event names in code (`DELIVERY_ASSIGNED`, `DELIVERY_PICKUP_CONFIRMED`, `DELIVERY_DROPOFF_CONFIRMED`, `DELIVERY_FAILED`, `DELIVERY_CANCELLED`) differ from ADR-009 (`DELIVERY_PICKED_UP_V1`, `DELIVERY_DELIVERED_V1`) and from ADR-017 §8.3 (`ACCEPTED`, `PICKED_UP`, `DELIVERY_ATTEMPT_FAILED`, `DELIVERED`, `RETURNED`) | One canonical set, versioned, used by all three documents and the Saa9vi contract (section 3.4) |
+| 8 | Cancel is allowed only from `PENDING` and `ASSIGNED` (its transition table); after pickup the move is refused with a conflict error | A provider `cancelDispatch` the Saa9vi job can call and retry; a cancel arriving after pickup is refused with a clear result |
+| 9 | README shows driver events moving the Vendure order to `Shipped` and `Delivered` | Corrected to the facts-only model chosen in section 1 |
+| 10 | No purge of buyer coordinates, address or phone found in the code (only audit-log and event-archive clean-up exist) | 30-day purge and 15-minute rider-app masking (ADR-017 §8.2) |
+
+## 3. Decisions for the owner
+
+Nothing in this section is decided. Where a recommendation changes accepted text in ADR-017, it says so: that text needs the owner's approval before it changes.
+
+### 3.1 ADR-012 option
+
+Section 1: A, B or C.
+
+### 3.2 Service authentication for the create call
+
+| Option | Notes |
+|---|---|
+| (a) Scoped service credential on `POST /deliveries` | Reuses the existing create service and its idempotency interceptor. Needs a non-human credential type, a scope that allows only create and cancel, and signed requests |
+| (b) Extend `events/seller-order-ready` | Already shared-secret, but it is a create-**and-dispatch** event shaped for the older seller flow, and dispatch timing would no longer be under the Saa9vi job's control |
+| (c) **Recommended:** a dedicated service-to-service route (create and cancel) that calls the same create service | Scoped credential, signed request with timestamp (the same scheme as the inbound events in section 3.4), a stable idempotency key (`dispatchRequestId`) and a durable dispatch reference in the response. No human JWT, no Vendure credentials held by the driver service |
+
+Option (c) differs from ADR-017 §8.3 item 1, which says no separate `/dispatches` endpoint is needed. If the owner prefers to keep that text, option (a) is the nearest fit. Whichever is chosen, the call is idempotent on `dispatchRequestId` and on the seller order id.
+
+### 3.3 Cancellation semantics
+
+Four different things can look like "cancelled". They must not be mixed, because only some may change a Vendure Fulfillment.
+
+| Case | Who or what | Dispatch status | Fulfillment effect |
+|---|---|---|---|
+| Seller cancels, dispatch `QUEUED` (not yet sent) | Seller | `CANCELLED` | `Pending → Cancelled` by the seller's request; the queued job is dropped or its `cancelDispatch` is a no-op |
+| Seller cancels, dispatch `ACCEPTED`, rider not yet at pickup | Seller | see the owner decision below | see below |
+| Provider cancels the delivery (no rider found, provider decision) | Driver service event | `FAILED` (dispatch failed) | **None.** The Fulfillment stays `Pending`; operations and the seller are alerted and the seller may deliver themselves (ADR-017 §6) or retry. Not a Fulfillment cancel |
+| A delivery attempt fails (buyer absent) | Driver service event | `ATTEMPT_FAILED`, not terminal until the final-attempt flag | None until the return completes |
+| Return to seller confirmed (`RETURNED`) | Driver service event | `RETURNED` | The **worker** may perform `Shipped → Cancelled`, only after the confirmed `RETURNED` event |
+| `Delivered → Cancelled` | Nobody on the provider lane | n/a | Only the audited Super Admin override, running the worker path (section 4) |
+
+**Owner decision for `ACCEPTED`:**
+
+1. ADR-017 §8.8 as written: cancel the Fulfillment first, then a job calls `cancelDispatch`; a late event is quarantined (§8.9). Simple, and the Fulfillment is the source of truth, but the rider may already be travelling and the provider call can still be refused after pickup.
+2. Proposed: the seller's request records `CANCEL_REQUESTED` on the dispatch and the job calls `cancelDispatch`; the worker cancels the Fulfillment only after the provider acknowledges. The driver service allows cancel only from `PENDING` and `ASSIGNED` and returns a conflict after pickup, so the answer is deterministic: acknowledged means the Fulfillment is cancelled, a conflict means the cancel is refused and the delivery continues. It amends accepted ADR-017 §8.8 and needs the owner's approval.
+
+Until decided, the veto rule in section 4 allows the seller's `Pending → Cancelled` only while the dispatch is `QUEUED`.
+
+### 3.4 Event contract
+
+One canonical, versioned set, used by the driver ADR-009, ADR-016, ADR-017 §8.3 and the Saa9vi contract. Names below are **proposed**; the recommendation is to take the names the code already emits, add the `_V1` suffix and add the return events.
+
+| Event (proposed) | Carries (besides the envelope) | Saa9vi action |
+|---|---|---|
+| `DELIVERY_ACCEPTED_V1` | rider display name and masked contact reference | `dispatchStatus = ACCEPTED`; no Fulfillment transition |
+| `DELIVERY_PICKED_UP_V1` | pickup time, pickup proof reference | Worker: `Pending → Shipped`; generate the handover code (ADR-017 §8.1) |
+| `DELIVERY_ATTEMPT_FAILED_V1` | attempt number, `final` flag, reason code | Record evidence; non-terminal unless `final`; no Fulfillment transition |
+| `DELIVERY_DELIVERED_V1` | handover verified flag, proximity result, timestamps | Worker: `Shipped → Delivered` if the evidence level allows (ADR-017 §6) |
+| `DELIVERY_RETURNED_V1` | return time, reason | Worker: `Shipped → Cancelled` (return path) |
+| `DELIVERY_CANCELLED_V1` | cancel source, time | Per the cases in section 3.3 |
+
+**Envelope on every event:** event name, version, unique event id (the Saa9vi inbox key is `(provider, event id)`), delivery id, `dispatchRequestId`, occurrence time, emit time. Signature headers: `X-Signature` (HMAC-SHA256 over `timestamp + "." + raw body`) and `X-Timestamp`, mandatory.
+
+**Handling (ADR-017 §4):** a duplicate event id is acknowledged and ignored; a late or out-of-order event that does not fit the dispatch status is quarantined and shown to operations, never applied; an unknown event name or version is quarantined; an event outside the five-minute clock skew is rejected. The driver service today treats `FAILED` as terminal with no outgoing transition, so `ATTEMPT_FAILED` (non-terminal) and `RETURNED` (terminal) need new states there.
+
+### 3.5 Handover code contract (proposed, to confirm with the driver amendment)
+
+| Item | Proposal |
+|---|---|
+| Who knows the code | The buyer (Order page and email, ADR-017 §8.1) and Saa9vi. The rider enters what the buyer tells them. The rider app and the driver service's rider API never receive the plaintext code or any reusable verification material |
+| What Saa9vi sends the driver service | A verifier, not the code: `HMAC-SHA256(key, "v1" + "." + deliveryId + "." + dispatchRequestId + "." + salt + "." + code)`, hex encoded, with a per-delivery random salt, a version tag and a key id. The salt is sent with the verifier because the service must recompute it |
+| Where the key lives | One shared secret per environment, identified by a key id so it can be rotated; held in server configuration only, never in a job payload or log. Rotation: the service accepts the previous key id for in-flight deliveries for a stated period |
+| Honest limit | A 6-digit code is only 1,000,000 values. A party holding both the salt and the verifier can find the code offline in moments. The protection is that the rider app never holds them, plus the attempt limit and the lock. The service holds them, so the driver service database is inside the trust boundary |
+| Validity | Created when the Fulfillment is `Shipped`; expiry stated per zone; single use; a regenerated code (buyer resend or failed-attempt retry) replaces the verifier and invalidates the previous one |
+| Limits | 5 wrong entries, then a 15-minute lock visible to operations (ADR-017 §8.1 item 5) |
+| Evidence returned on success | Verified flag, proximity result and its inputs, verification time, attempt count. Never the code or verifier |
+| Driver service today | Generates its own code with `Math.random`, stores it in plaintext, 3 attempts; all three change for Saa9vi-created deliveries |
+
+### 3.6 Retention scope (Legal confirms the period)
+
+ADR-017 §8.2 decides a 30-day purge after a terminal status. "Purge" has to name every place the data lives.
+
+| Place | Data | Treatment (proposed) |
+|---|---|---|
+| Driver service primary database | Coordinates, street address, buyer phone | Purged or anonymised 30 days after the terminal status |
+| Driver service events, outbox and archive | Event payloads | Payloads carry ids only where possible; archived payloads follow the same 30 days; the archive clean-up exists but its retention was not checked here |
+| Driver service logs and audit logs | Request and error logs | No buyer address or phone logged; audit logs keep ids and have their own 90-day clean-up today |
+| Object storage | Proof photos (if any) | Same 30 days, or the Legal-set evidence period, whichever is stated |
+| Backups | Everything above | Not edited; they expire on the backup schedule. A deletion promise for immutable backups would be false |
+| Exports and reports | Ad hoc extracts | No buyer address or phone in standard exports; ad hoc extracts are covered by the Legal retention rule |
+| Saa9vi database | `DeliveryDropPin`, inbox payloads, `DeliveryHandoverCode` | Pin purged on its own schedule (§8.4); inbox payloads limited to ids and evidence; handover code removed after use or expiry; order and invoice records keep their statutory period |
+| Saa9vi job payloads | Dispatch jobs | Identifiers only (ADR-019) |
+
+## 4. Vendure side: veto rules and worker marker (for ADR-017 §4)
+
+Verified by reading the installed Vendure 3.9.0 source (not yet by a run on a scratch server): the default Fulfillment process allows `Created → Pending`, `Pending → Shipped | Delivered | Cancelled`, `Shipped → Delivered | Cancelled`, `Delivered → Cancelled`. A handler's `onFulfillmentTransition` runs for Fulfillments created with that handler and vetoes by returning `false` or a string. The automatic `Created → Pending` runs in the seller's request. Proposed rules:
+
+1. Always allow `Created → Pending`.
+2. For a person (seller or administrator), veto every other transition on a provider-managed Fulfillment, except `Pending → Cancelled` while the dispatch is `QUEUED` (and while `ACCEPTED` only if the owner chooses section 3.3 option 1).
+3. Veto `Shipped → Cancelled` and `Delivered → Cancelled` for everyone except the system worker (Vendure allows both by default and creates stock movements for them).
+4. Recognise the system worker by an explicit marker, not by the absence of a user, which other internal code paths share.
+5. The Super Admin override is an audited plugin mutation that runs the same worker path; it never bypasses the veto.
+
+### Worker marker
+
+What the source shows, and what that means for the design:
+
+- `withTransaction` does **not** pass the same context object on: it calls `originalCtx.copy()`, and `copy()` is `Object.assign(Object.create(prototype), this, ...)`. A registry of context objects (for example a `WeakSet`) would lose the marker at the first transaction.
+- `copy()` does carry own enumerable properties, including symbol-keyed ones. A marker stored under a **module-private `Symbol`** therefore survives a transaction and a copy.
+- `serialize()` writes a fixed list of fields and drops the session token, so the marker does **not** survive a job. That is wanted: the worker must build its context fresh in each job, never reuse a serialised one.
+
+Proposed mechanism:
+
+1. A single factory in the dispatch plugin (`createSystemWorkerContext(...)`) builds the worker's context and sets the marker under a `Symbol` that is not exported. The only exported function is `isSystemWorkerContext(ctx)`, which the veto handler calls.
+2. The factory is called from only two places: the dispatch worker and the audited Super Admin service. Neither takes a context from a request or from job data.
+3. Request input can never carry the marker: it is a symbol property, set by our code only, and a serialised context does not contain it.
+4. Fail closed: if the handler cannot see the marker (a copy path that drops it), the transition is vetoed and logged.
+
+Tests required before the veto is accepted (unit and scratch-server): a seller context, an administrator context (including Super Admin without the audited path), an ordinary internal context, a context rebuilt with `deserialize()`, a `copy()` of each, and a plain object with a similar-looking property all fail `isSystemWorkerContext`; the worker's context passes after `withTransaction` and after `copy()`; the worker's `Pending → Shipped` runs through the same hook that vetoes the person; a seller's manual `Shipped`, `Delivered`, `Shipped → Cancelled` and `Delivered → Cancelled` are refused; `Created → Pending` is allowed; the Super Admin path is audited.
+
+## 5. Order of work
+
+1. Owner decides section 3.
+2. Owner accepts the ADR-012 amendment or superseding ADR in the driver repository.
+3. The amendment package is written and reviewed in that repository as one change.
+4. Saa9vi side, in order: contracts folder, plugin skeleton and veto spike (section 4), then the dispatch job and inbound inbox (roadmap §3.6).

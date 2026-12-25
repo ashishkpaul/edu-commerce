@@ -21,7 +21,7 @@ Commercial questions (who owns a delivery fee, how riders and partners are paid,
 | Observed | Consequence here |
 |---|---|
 | Today's contract (its ADR-023) dispatches when the seller Order reaches `PaymentSettled`, i.e. before the goods are packed. Status comes back as a webhook and is recorded as Order custom fields, not as Fulfillment transitions | Saa9vi must change the **trigger** (section 2) and own the **state transitions** (section 4). The driver service's contract needs a matching amendment in its own repo |
-| Its ADR-012 forbids driver events from causing Fulfillment transitions; its README describes driver events moving the order to Shipped and Delivered | Resolved here: the driver service only reports facts. A Saa9vi-side consumer performs every transition, so both rules hold |
+| Its ADR-012 forbids driver events from causing Fulfillment transitions; its README describes driver events moving the order to Shipped and Delivered | **Provisional, not resolved.** The proposal is that the driver service only reports facts and a Saa9vi-side consumer performs every transition. The driver ADR-012 forbids driver events from causing Fulfillment transitions on the Vendure side too, so this needs an owner decision and an accepted amendment in the driver repository (open gate "ADR-012 reconciliation" below; [draft](../implementation/DRIVER-SERVICE-CONTRACT-AMENDMENT.md)) |
 | Drop-off needs a 6-digit OTP, optional proof URL and driver coordinates, and the service rejects a drop-off more than 250 m from the stored drop coordinates | The drop coordinates must exist at dispatch time and the buyer must receive an OTP (open gates) |
 | Driver earnings are computed "assuming a base rate per delivery"; no payout ledger or payout flow exists | Payouts are not built; nothing in this ADR depends on them (ADR-018) |
 | Pickup and drop are plain `lat/lon` pairs; no street address, phone number or contact name is carried | The payload must be extended (section 3) |
@@ -36,6 +36,8 @@ Commercial questions (who owns a delivery fee, how riders and partners are paid,
 | `OrderService.transitionFulfillmentToState(ctx, id, state)` returns an error result for an invalid move and publishes `FulfillmentStateTransitionEvent` | `order.service.ts`, `fulfillment.service.ts` | Webhook workers use it; downstream listeners (notifications, reliability, reviews) already hang off the event |
 | A handler may define `onFulfillmentTransition`, which receives `{ ctx, orders, fulfillment }` and can veto a transition by returning a string | `fulfillment-handler.ts`, `fulfillment-state.ts` | Can stop sellers marking `Delivered` by hand on a provider-dispatched Fulfillment |
 | `Fulfillment` accepts custom fields | `custom-field-types.ts` | Dispatch status and delivery evidence are stored on the Fulfillment |
+
+*Re-checked 25 Dec 2026 against the installed Vendure 3.9.0 source (`default-fulfillment-process`, `fulfillment-handler`, `order.service`): the rows above hold. Two default moves are not in the table and matter for the veto: `Shipped → Cancelled` and `Delivered → Cancelled` are both legal, and cancelling creates Cancellation and Allocation stock movements. The automatic `Created → Pending` runs in the seller's own request context. The hands-on proof is an open gate.*
 
 ---
 
@@ -112,6 +114,8 @@ The **job** (payload: identifiers only, never addresses or phones, per [ADR-019]
 | Returned to seller | Fulfillment `Cancelled` and the return path in ADR-011 §8 (details are an open gate) |
 
 4. **Manual override is closed on provider lanes.** The handler's `onFulfillmentTransition` rejects `Shipped` and `Delivered` set by a seller or administrator on a provider-dispatched Fulfillment. Only the system actor may set them. A Super Admin override exists for disputes and is audited. Manual-lane Fulfillments are unaffected.
+
+   *Veto rules (proposed 25 Dec 2026, to be proved on a scratch server before coding; see the driver-service amendment draft).* (a) Always allow `Created → Pending`, which runs in the seller's request. (b) For a person, veto every other transition on a provider-managed Fulfillment, except `Pending → Cancelled` while the dispatch is `QUEUED` or, subject to the owner decision on cancellation of an `ACCEPTED` dispatch, `ACCEPTED` (section 8 item 8; amendment draft section 3). (c) Veto `Shipped → Cancelled` and `Delivered → Cancelled` for everyone except the system worker; Vendure allows both by default. (d) Recognise the system worker by an explicit marker set by our code on its request context, not by the absence of a user. (e) The Super Admin override runs the same worker path.
 5. **Order state, notifications, reliability and review eligibility** follow from `FulfillmentStateTransitionEvent` exactly as in ADR-011 §7, now with evidence.
 
 ### 5. Delivery evidence
@@ -188,12 +192,12 @@ Two points for Legal, not decided here: (a) the Digital Personal Data Protection
 
 Saa9vi cannot make these changes. They are the checklist the pilot depends on, kept deliberately small:
 
-1. **Create endpoint.** The existing `POST /deliveries` (already behind an idempotency interceptor) is the dispatch endpoint; there is no separate `/dispatches`. Extend `CreateDeliveryDto` (today: seller order id, channel id, pickup and drop latitude and longitude, seller name and address, expected times) with `dispatchRequestId` (the idempotency key, equal to `fulfillmentId:attempt`), contact name and phone for both ends, address lines, landmark, city, pincode, `coordSource` and `coordAccuracyM`. Coordinates stay **required** in v1 (resolved by section 8.4 or by geocoding): riders navigate by them and the proximity check needs them; if neither exists the dispatch fails in Saa9vi before any call.
+1. **Create endpoint.** The existing `POST /deliveries` (already behind an idempotency interceptor) is the dispatch endpoint; there is no separate `/dispatches`. *(25 Dec 2026: today it needs a user login token, so a service authentication model must be chosen; see the open gates.)* Extend `CreateDeliveryDto` (today: seller order id, channel id, pickup and drop latitude and longitude, seller name and address, expected times) with `dispatchRequestId` (the idempotency key, equal to `fulfillmentId:attempt`), contact name and phone for both ends, address lines, landmark, city, pincode, `coordSource` and `coordAccuracyM`. Coordinates stay **required** in v1 (resolved by section 8.4 or by geocoding): riders navigate by them and the proximity check needs them; if neither exists the dispatch fails in Saa9vi before any call.
 2. **Trigger.** The driver service does not itself listen for `PaymentSettled`; that dispatch comes from a Vendure-side webhook mapping described in its ADR-008. Saa9vi does **not** wire that mapping. Dispatch happens only when Saa9vi creates the delivery at Fulfillment creation.
 3. **Handover code.** Accept the HMAC from Saa9vi and stop generating or storing a plaintext code for Saa9vi-created deliveries; raise the attempt limit to 5; use a secure generator for any code it still creates itself; never return code or hash to the rider app.
 4. **Proximity.** Apply the rule in item 6 of the table using `coordSource` and `coordAccuracyM`. Remove the `BYPASS_GEO` path rather than gating it on `NODE_ENV`, because an environment check can be mis-set.
-5. **Outbound webhooks.** Signed with HMAC-SHA256 over `timestamp + "." + raw body` (headers `X-Signature` and `X-Timestamp`), each with a unique `externalEventId`, for `ACCEPTED`, `PICKED_UP`, `DELIVERY_ATTEMPT_FAILED`, `DELIVERED` (with evidence) and `RETURNED`.
-6. **Facts only.** It never writes order or Fulfillment state, and its README is corrected to say so (ADR-012 prevails).
+5. **Outbound webhooks.** Signed with HMAC-SHA256 over `timestamp + "." + raw body` (headers `X-Signature` and `X-Timestamp`), each with a unique `externalEventId`, for `ACCEPTED`, `PICKED_UP`, `DELIVERY_ATTEMPT_FAILED`, `DELIVERED` (with evidence) and `RETURNED`. Signature and timestamp are mandatory with no environment opt-out (today the inbound check is off unless `ENFORCE_WEBHOOK_SIGNATURE` is set, and outbound webhooks carry only a shared secret). The service never logs a submitted secret. *(25 Dec 2026: the event names in its code and in its ADR-009 differ from this list; one set must be chosen.)*
+6. **Facts only.** It never writes order or Fulfillment state, and its README is corrected to say so (its ADR-012 boundary for the driver service is kept; the conflict with section 4 is the first open gate below).
 7. **Retention.** The 30-day purge and the 15-minute rider-app masking from section 8.2.
 
 #### 8.4 Location capture
@@ -257,10 +261,14 @@ Saa9vi cannot make these changes. They are the checklist the pilot depends on, k
 
 ## Open gates
 
-Closed by section 8: handover-code owner, channel and limits, per-zone configuration location, driver-service amendment content, README versus ADR-012, minimum evidence level for reviews, failed-attempt handling, the cancellation sequence, location capture, the provider-side retention period (30 days, Legal confirms) and the initial pilot zone and rider arrangement.
+Closed by section 8: handover-code owner, channel and limits, per-zone configuration location, driver-service amendment content, minimum evidence level for reviews, failed-attempt handling, the cancellation sequence, location capture, the provider-side retention period (30 days, Legal confirms) and the initial pilot zone and rider arrangement.
 
 | Gate | Owner | Blocks |
 |---|---|---|
+| **Reconcile the driver repository's ADR-012 with section 4.** ADR-012 (Accepted) says that in v1 inbound `DELIVERY_*_V1` events must not call `transitionFulfillmentToState`, Vendure must stay passive and delivery must not trigger customer notifications; section 4 has a Saa9vi worker do exactly that. Needs an accepted amendment or superseding ADR in that repository. Options and draft: [DRIVER-SERVICE-CONTRACT-AMENDMENT](../implementation/DRIVER-SERVICE-CONTRACT-AMENDMENT.md) | Owner / Architecture | Any code that consumes delivery events; local-hub lane |
+| Service authentication for the create call (`POST /deliveries` needs a user login token; the shared-secret route `events/seller-order-ready` dispatches at once) | Engineering | Dispatch job |
+| One canonical, versioned set of event names across the driver code, its ADR-009 and section 8.3 | Engineering | Inbox mapping |
+| Veto spike on a scratch server with the installed Vendure: the rules under section 4 item 4, including that `Created → Pending` is allowed and both `Cancelled` moves are refused for people | Engineering | Phase 1 exit |
 | Geocoding provider and terms. Now a fallback (no buyer pin, no seller GPS) rather than the main source; the provider's storage terms must allow the handling in section 8.2 | Engineering / Legal | Local-hub lane for buyers without a pin |
 | Delivering the driver-service amendment (section 8.3) in its own repository | Engineering | Local-hub lane |
 | Legal confirmation of: the 30-day purge, its interplay with the one-year processing-log minimum, the location-capture consent wording (section 8.4), and Finance's statutory retention period for order records | Legal / Finance | Pilot go-live |
