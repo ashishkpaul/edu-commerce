@@ -177,6 +177,7 @@ The principle: **the code is known only to the buyer and the verifier, never to 
 5. **Limits.** Single use, expiry, maximum **5** wrong attempts, then a 15-minute lock; lock events are visible to operations.
 6. **Result.** A correct entry produces `VERIFIED_HANDOVER` evidence with the code check as the proof and the proximity result (item 6 of the table) as a supplementary signal.
 7. **Guest buyers** get the code by email only.
+8. **Workflow and failure paths** (verifier sent after pickup, "verifier pending", resend, two sellers means two labelled codes, a `Delivered` event without `handoverVerified` is quarantined, reconciliation for a lost event): see [DRIVER-SERVICE-CONTRACT-AMENDMENT](../implementation/DRIVER-SERVICE-CONTRACT-AMENDMENT.md) section 3.7 *(proposed 25 Dec 2026, inside the DEC-101 direction)*.
 
 #### 8.2 Personal data and retention
 

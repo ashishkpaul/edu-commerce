@@ -53,7 +53,7 @@ The Saa9vi owner approved the directions below on 25 December 2026. This records
 
 ### 3.1 ADR-012 option
 
-**Approved: Option A.** Amend driver ADR-012 with a Saa9vi integration profile. The driver service reports delivery facts only and never accesses Vendure credentials, APIs or Fulfillment state. Saa9vi independently verifies signed events and controls its own Fulfillment transitions. This profile applies only to Saa9vi-created deliveries; other consumers retain the existing ADR-012 contract. Driver-repository acceptance remains an external gate.
+**Approved: Option A.** The profile text must also contain the delivery handover workflow in section 3.7. Amend driver ADR-012 with a Saa9vi integration profile. The driver service reports delivery facts only and never accesses Vendure credentials, APIs or Fulfillment state. Saa9vi independently verifies signed events and controls its own Fulfillment transitions. This profile applies only to Saa9vi-created deliveries; other consumers retain the existing ADR-012 contract. Driver-repository acceptance remains an external gate.
 
 ### 3.2 Service authentication for the create call
 
@@ -93,7 +93,7 @@ One canonical, versioned set, used by the driver ADR-009, ADR-016, ADR-017 §8.3
 | `DELIVERY_ACCEPTED_V1` | rider display name and masked contact reference | `dispatchStatus = ACCEPTED`; no Fulfillment transition |
 | `DELIVERY_PICKED_UP_V1` | pickup time, pickup proof reference | Worker: `Pending → Shipped`; generate the handover code (ADR-017 §8.1) |
 | `DELIVERY_ATTEMPT_FAILED_V1` | attempt number, `final` flag, reason code | Record evidence; non-terminal unless `final`; no Fulfillment transition |
-| `DELIVERY_DELIVERED_V1` | handover verified flag, proximity result, timestamps | Worker: `Shipped → Delivered` if the evidence level allows (ADR-017 §6) |
+| `DELIVERY_DELIVERED_V1` | `handoverVerified` flag, proximity result, timestamps | Worker: `Shipped → Delivered` only if `handoverVerified` is true on the `local-hub` lane; otherwise quarantine and alert (section 3.7). The event never carries the code or verifier |
 | `DELIVERY_RETURNED_V1` | return time, reason | Record return evidence and alert Operations/seller; **no Fulfillment transition** until ADR-011 defines the return workflow |
 | `DELIVERY_CANCELLED_V1` | cancel source, time | Per the cases in section 3.3 |
 
@@ -128,6 +128,45 @@ ADR-017 §8.2 decides a 30-day purge after a terminal status. "Purge" has to nam
 | Exports and reports | Ad hoc extracts | No buyer address or phone in standard exports; ad hoc extracts are covered by the Legal retention rule |
 | Saa9vi database | `DeliveryDropPin`, inbox payloads, `DeliveryHandoverCode` | Pin purged on its own schedule (§8.4); inbox payloads limited to ids and evidence; handover code removed after use or expiry; order and invoice records keep their statutory period |
 | Saa9vi job payloads | Dispatch jobs | Identifiers only (ADR-019) |
+
+### 3.7 Delivery handover workflow (proposed detail inside the DEC-101 direction)
+
+Two separate facts, two owners. The **Driver Platform** confirms the physical handover (the rider entered the buyer's code and it verified). **Saa9vi** confirms the commercial delivery by validating that signed fact and moving the Fulfillment to `Delivered`. The buyer is **not** asked to confirm again afterwards: giving the rider the code is the confirmation.
+
+**Sequence**
+
+| # | Step | Owner |
+|---|---|---|
+| 1 | Rider picks up; the driver service emits a signed `DELIVERY_PICKED_UP_V1` | Driver service |
+| 2 | Inbox validates it; the worker moves `Pending → Shipped` | Saa9vi |
+| 3 | Saa9vi generates the code, stores it encrypted, emails it to the buyer and shows it on the Order page | Saa9vi |
+| 4 | A job sends the verifier (section 3.5) to the driver service for this delivery, idempotent on `dispatchRequestId` | Saa9vi |
+| 5 | Rider arrives and asks the recipient for the code; the rider app never shows it | Rider, recipient |
+| 6 | Rider enters it; the driver service checks it against the verifier, applies attempt limit, lock and the proximity rule | Driver service |
+| 7 | On success it records the verification and emits a signed, unique `DELIVERY_DELIVERED_V1` with `handoverVerified = true` and no code | Driver service |
+| 8 | Inbox validates signature, timestamp, event id, delivery reference and that the Fulfillment is `Shipped`; the worker moves `Shipped → Delivered` with `VERIFIED_HANDOVER` evidence | Saa9vi |
+| 9 | `FulfillmentStateTransitionEvent` drives the notifications: the seller of **that** seller Order and the buyer | Saa9vi |
+
+**What this adds to the contract.** Step 4 happens after pickup, because the code is generated at `Shipped` (ADR-017 §8.1 item 1), so the service-to-service API needs a fourth operation beside create and cancel: *set handover verifier*. DEC-101 names only create and cancel, so this is an addition for the owner to confirm. The alternative is to generate the code at dispatch creation, which contradicts "not earlier" in §8.1. A *read delivery status* operation is also needed for reconciliation (below); both are part of the contract Engineering finalises.
+
+**How it works in practice**
+
+| Situation | Handling (proposed) |
+|---|---|
+| Verifier not yet at the driver service when the rider enters a code | The service answers "verifier pending", which is **not** a wrong attempt and does not count toward the limit. The rider retries. The Saa9vi job retries step 4 and alerts operations if it is still missing after a set time |
+| Buyer cannot give the code (lost email, no data) | The order page and the email both carry it; the buyer can request a rate-limited resend; a resend replaces the verifier and invalidates the previous code. Operations cannot read the code |
+| Rider cannot complete the handover | The rider records a failed attempt with a reason (ADR-017 §8 item 7: at most 2 attempts). It is non-terminal and the Fulfillment stays `Shipped` |
+| Code validity | A per-zone setting, long enough to cover the delivery window plus one retry; it must not expire between attempt 1 and attempt 2 |
+| Five wrong entries | 15-minute lock visible to operations (ADR-017 §8.1 item 5); the delivery is not failed by the lock alone |
+| Buyer ordered from two sellers | There are two Fulfillments and therefore **two codes**. The email and the Order page label each code with the seller and the parcel so the buyer gives the right one |
+| The person at the door is not the buyer (gift, family) | The code goes to the buyer's account email; the buyer shares it with the recipient. The email says to give it only when the rider is physically present |
+| `DELIVERY_DELIVERED_V1` without `handoverVerified` on `local-hub` | Not applied: quarantined and alerted (a rider cannot close a delivery without the code in the pilot) |
+| The event is lost or late | Saa9vi's reconciliation reads the delivery status from the driver service for Fulfillments left `Shipped` too long and feeds what it finds through the same inbox path, never around it |
+| Duplicate event | Ignored by the inbox; no second transition or notification |
+| Event for a Fulfillment that is no longer `Shipped` (cancelled, already `Delivered`) | Recorded, quarantined and alerted; changes nothing |
+| Dispute: buyer says the code was never used, or the code could not be produced | Only the audited Super Admin override applies (ADR-017 §4 item 4). Its evidence level must not be `VERIFIED_HANDOVER`; whether such a delivery counts for review eligibility is an owner decision (ADR-017 §5 minimum level) |
+
+**Safeguards (all already in ADR-017 §8.1 or section 3.5):** six-digit `crypto.randomInt` code, verifier only at the service, attempt limit and lock, expiry, single use, audit of who verified and when, nothing about the code in logs or events.
 
 ## 4. Vendure side: veto rules and worker marker (for ADR-017 §4)
 
