@@ -4,7 +4,8 @@
 **Date:** 25 December 2026  
 **Owners:** Product / Architecture / Operations  
 **Releases:** Phased; local delivery pilot first  
-**Related:** ADR-002 (zero commission), ADR-011 (physical goods), ADR-016 (delivery promise), ADR-017 (dispatch integration), ADR-018 (delivery fees and settlement), ADR-020 (Vendure plugin ownership)
+**Amends:** ADR-016 §2, §8 and Consequences (provider serviceability and courier promise boundary)  
+**Related:** ADR-002 (zero commission), ADR-011 (physical goods), ADR-017 (dispatch integration), ADR-018 (delivery fees and settlement), ADR-020 (Vendure plugin ownership)
 
 ---
 
