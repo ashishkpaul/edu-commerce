@@ -127,6 +127,7 @@ The **job** (payload: identifiers only, never addresses or phones, per [ADR-019]
 | `SELLER_REPORTED` | Seller recorded it | `manual` lane (1.x) |
 | `CARRIER_REPORTED` | Courier's signed status says delivered | `courier-api` |
 | `VERIFIED_HANDOVER` | OTP entered by the buyer and/or photo proof, with a proximity check | `local-hub` |
+| `ADMIN_OVERRIDE` | A Super Admin resolved a dispute (audited); not proof of handover and never review-eligible | Super Admin override |
 
 The draft rule "Delivered only with proof of delivery" is workable for the local hub but not for couriers, whose status feeds rarely carry proof. Levels let each lane be honest. **Minimum level for review eligibility (decided, closes the ADR-004 gate):** provider lanes require at least `CARRIER_REPORTED`; the manual lane stays `SELLER_REPORTED` as in 1.x. In v1 the only provider lane is `local-hub`, so a review on it needs `VERIFIED_HANDOVER`. A Super Admin override (section 4, rule 4) records level `ADMIN_OVERRIDE`, which is never review-eligible.
 
