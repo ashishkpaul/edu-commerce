@@ -29,6 +29,7 @@
 | [ADR-021](ADR-021-guest-checkout-policy.md) | Guest checkout policy: authenticated buyer required for marketplace checkout; guest enquiries remain available | Accepted | 1.0+ |
 | [ADR-022](ADR-022-promotion-policy-across-split.md) | Promotion policy across the Order split: no marketplace promotions in 1.0, fail-closed settlement invariant | Accepted (direction) | 1.0+ |
 | [ADR-023](ADR-023-fee-bearer-decision.md) | Gateway and transfer fee-bearer decision: platform bears both Razorpay fees during the pilot, capped (needs Finance/Legal) | Proposed | 1.0+ |
+| [ADR-024](ADR-024-saa9vi-shipping-strategy.md) | Saa9vi Shipping strategy: local direct delivery, local fleet partners and national/international courier integrations | Accepted (strategy direction; implementation gated) | Phased |
 
 ## Cross-ADR amendments
 
@@ -50,6 +51,7 @@ Where one ADR changes or extends a section of another. Read the later ADR for th
 | ADR-021 | Decides that marketplace payment requires an authenticated buyer; guest enquiries stay open | ADR-013 §5 (checkout), ADR-004 (guest enquiry claim) |
 | ADR-022 | Promotion policy and settlement invariant across the Order split | ADR-013 §3 and §8; ADR-014 §3 (netting) |
 | ADR-023 | Platform bears gateway and transfer fees (pilot, capped); per-order fee is separate | ADR-002 decision 4, ADR-013 §2, ADR-014 §3 |
+| ADR-024 | Defines Saa9vi Shipping provider channels and separates provider serviceability from delivery estimates | ADR-016 §2, §8 and Consequences |
 
 ---
 
@@ -67,7 +69,7 @@ Each ADR contains:
 
 ## Numbering
 
-ADRs are numbered sequentially from 001. The temporary `ADR-DRAFT-*` set was retired on 2026-12-04 when this repository's numbering was finalized. Next available number: 024.
+ADRs are numbered sequentially from 001. The temporary `ADR-DRAFT-*` set was retired on 2026-12-04 when this repository's numbering was finalized. Next available number: 025.
 
 ---
 
