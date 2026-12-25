@@ -1,6 +1,6 @@
 # Saa9vi Documentation
 
-**Version:** 1.3 · **Last updated:** 8 December 2026
+**Version:** 1.3 · **Last updated:** 25 December 2026
 
 ## Document map
 
@@ -13,7 +13,7 @@
 | `governance/PAYMENT-OPTIONS-COMPARISON-DEC-100.md` | Comparison of marketplace payment options (seller Razorpay, seller QR / COD, Razorpay Route); no option chosen |
 | `governance/ADR-018-SIGNOFF-PACK.md` | The four Finance/Legal questions that gate delivery fees and rider pay |
 | `governance/CA-REVIEW-BRIEF-DEC-099.md` | Question list for the CA on three marketplace payment scenarios (seller Razorpay, seller QR / COD, Route): Section 52, the income-tax e-commerce provision, the ₹5 fee, GST, invoicing, refunds, reconciliation |
-| `adr/` | ADR-001 … ADR-020 (index in `adr/README.md`; ADR-011 physical goods, ADR-012 seller categories and ADR-018 platform delivery fees (deferred, with a Finance/Legal [sign-off pack](governance/ADR-018-SIGNOFF-PACK.md)) are **Proposed**; ADR-013 storefront deployment, ADR-014 optional portal revenue services, ADR-015 seller compliance, ADR-016 delivery promise and ADR-017 automated fulfilment and ADR-019 production runtime infrastructure and ADR-020 fulfilment dispatch plugin are **Accepted** as directions with open gates) |
+| `adr/` | ADR-001 … ADR-023, next number ADR-024 (index in `adr/README.md`; ADR-011 physical goods, ADR-012 seller categories and ADR-018 platform delivery fees (deferred, with a Finance/Legal [sign-off pack](governance/ADR-018-SIGNOFF-PACK.md)) are **Proposed**; ADR-013 storefront deployment, ADR-014 optional portal revenue services, ADR-015 seller compliance, ADR-016 delivery promise and ADR-017 automated fulfilment, ADR-019 production runtime infrastructure and ADR-020 fulfilment dispatch plugin are **Accepted** as directions with open gates; ADR-021 and ADR-022 are Accepted or Accepted (direction); ADR-023 fee bearer is **Proposed**, see the index for each status) |
 | `storefront/ROUTES.md` | Storefront route inventory (existing + Phase 2 seller pages) |
 | `implementation/PLUGIN-ROADMAP.md` | Every plugin the project needs, its state, dependencies, blockers and build order |
 | `implementation/DRIVER-SERVICE-CONTRACT-AMENDMENT.md` | Draft for owner review: the driver service's ADR-012 conflict with ADR-017, what its code does today, the changes and decisions needed, and the proposed Fulfillment veto rules |
