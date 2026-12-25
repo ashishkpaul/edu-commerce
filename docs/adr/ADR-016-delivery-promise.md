@@ -140,7 +140,7 @@ The calculator and the stored promise use a small interface, `DeliveryPromisePro
 - A new Super Admin settings area for zone bounds.
 - A stored promise per seller Order, which ADR-015's reliability metrics depend on.
 - The estimate is only as honest as the seller's settings and the bounds; a wide range is shown rather than a false precision.
-- The platform never promises delivery by a courier it does not operate; the label says "Estimated".
+- The platform offers a courier option only when the provider's serviceability is confirmed for the route; the displayed transit window remains labelled "Estimated". A direct contract or aggregator connection does not itself guarantee coverage.
 
 ---
 
