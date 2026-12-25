@@ -11,7 +11,7 @@
 
 ## Context
 
-A buyer of a physical product needs to know *when it will arrive*, and the platform needs a dated promise to measure seller reliability against (ADR-015 §4). The platform operates no delivery system: sellers deliver with their own staff or their own courier (ADR-011 §4). So the platform cannot *measure* transit time. It can compute a **promise** from facts it already holds.
+A buyer of a physical product needs to know *when it will arrive*, and the platform needs a dated promise to measure seller reliability against (ADR-015 §4). The platform needs to distinguish an estimated delivery window from actual operational service coverage. The platform cannot infer that a delivery provider or rider is available merely because two pincodes can be classified into one of the zones below. It can compute a **promise** from facts it already holds.
 
 ### Reference material studied (design reference only, nothing copied)
 
