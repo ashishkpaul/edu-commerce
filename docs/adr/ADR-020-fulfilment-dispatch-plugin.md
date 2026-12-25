@@ -105,6 +105,7 @@ Delivery fees, netting and rider or partner payouts are decided by ADR-018 and i
 
 - Import check: `SellerMarketplacePlugin` has no import from `FulfilmentDispatchPlugin`; `fulfilment-contracts` imports neither.
 - A provider failure event does not change a seller's reliability counters; a seller-fault event does (ADR-015, ADR-017 §6).
+- On a provider-managed Fulfillment a person cannot set `Shipped` or `Delivered`, nor cancel a `Shipped` or `Delivered` one, while `Created → Pending` still works in the seller's request (ADR-017 §4 item 4).
 - With every zone disabled, no dispatch job is created and a seller-created Fulfillment with `manual-fulfillment` behaves as before.
 - With the dispatch plugin registered, a migration run on an empty database and on a populated one succeeds without any flag set.
 - A review on a provider lane becomes possible only after the contract event carries `VERIFIED_HANDOVER` (or `CARRIER_REPORTED` for future courier lanes).
@@ -115,6 +116,6 @@ Delivery fees, netting and rider or partner payouts are decided by ADR-018 and i
 
 | Gate | Owner |
 |---|---|
-| Final plugin name and folder (`apps/server/src/plugins/fulfilment-dispatch/`) and the home of `fulfilment-contracts` (a shared folder under `plugins/`) | Engineering |
-| Confirm that registering the plugin with all zones disabled has no effect on existing fulfilment behaviour, using the installed Vendure version | Engineering |
+| Final plugin name and folder (`apps/server/src/plugins/fulfilment-dispatch/`) and the home of `fulfilment-contracts` (a shared folder under `plugins/`). *Proposed 25 Dec 2026: `apps/server/src/plugins/fulfilment-contracts/`; file names are settled in the implementation PR* | Engineering |
+| Confirm that registering the plugin with all zones disabled has no effect on existing fulfilment behaviour, using the installed Vendure version. *Source re-read on Vendure 3.9.0 on 25 Dec 2026 (see ADR-017 §4 item 4); the run on a scratch server is outstanding* | Engineering |
 | Whether the operations page is part of this plugin's Dashboard extension or of the platform Super Admin section (ADR-007) | Product / Engineering |
