@@ -127,6 +127,7 @@ The **job** (payload: identifiers only, never addresses or phones, per [ADR-019]
 | `SELLER_REPORTED` | Seller recorded it | `manual` lane (1.x) |
 | `CARRIER_REPORTED` | Courier's signed status says delivered | `courier-api` |
 | `VERIFIED_HANDOVER` | OTP entered by the buyer and/or photo proof, with a proximity check | `local-hub` |
+| `ADMIN_OVERRIDE` | A Super Admin resolved a dispute (audited); not proof of handover and never review-eligible | Super Admin override |
 
 The draft rule "Delivered only with proof of delivery" is workable for the local hub but not for couriers, whose status feeds rarely carry proof. Levels let each lane be honest. **Minimum level for review eligibility (decided, closes the ADR-004 gate):** provider lanes require at least `CARRIER_REPORTED`; the manual lane stays `SELLER_REPORTED` as in 1.x. In v1 the only provider lane is `local-hub`, so a review on it needs `VERIFIED_HANDOVER`. A Super Admin override (section 4, rule 4) records level `ADMIN_OVERRIDE`, which is never review-eligible.
 
@@ -177,6 +178,7 @@ The principle: **the code is known only to the buyer and the verifier, never to 
 5. **Limits.** Single use, expiry, maximum **5** wrong attempts, then a 15-minute lock; lock events are visible to operations.
 6. **Result.** A correct entry produces `VERIFIED_HANDOVER` evidence with the code check as the proof and the proximity result (item 6 of the table) as a supplementary signal.
 7. **Guest buyers** get the code by email only.
+8. **Workflow and failure paths** (verifier sent after pickup, "verifier pending", resend, two sellers means two labelled codes, a `Delivered` event without `handoverVerified` is quarantined, reconciliation for a lost event): see [DRIVER-SERVICE-CONTRACT-AMENDMENT](../implementation/DRIVER-SERVICE-CONTRACT-AMENDMENT.md) section 3.7 *(proposed 25 Dec 2026, inside the DEC-101 direction)*.
 
 #### 8.2 Personal data and retention
 
