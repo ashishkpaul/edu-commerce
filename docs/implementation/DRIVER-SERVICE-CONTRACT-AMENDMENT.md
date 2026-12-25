@@ -3,6 +3,7 @@
 **Status:** Saa9vi owner direction approved for this documentation update; driver-repository amendment remains unaccepted and implementation has not started.
 **Date:** 25 December 2026 (owner direction recorded 25 December 2026)
 **Applies to:** the `ashishkpaul/driver-micro-services` repository (its own ADRs and code). Nothing here can be changed from this repository.
+**Scope:** This amendment is only for the `local-hub` integration: local rider and local fleet-partner dispatch/delivery operations. It does not make the driver service Saa9vi's national/inter-city or international courier integration layer. Those carriers are separate provider integrations orchestrated by Saa9vi Shipping.
 **Needed by:** [ADR-017](../adr/ADR-017-automated-fulfilment-integration.md) §8.3 and the local-hub lane of `FulfilmentDispatchPlugin` ([ADR-020](../adr/ADR-020-fulfilment-dispatch-plugin.md)).
 **Checked against:** driver-service `main` at commit `7a368c5` (read only) and the installed Vendure 3.9.0 source.
 
