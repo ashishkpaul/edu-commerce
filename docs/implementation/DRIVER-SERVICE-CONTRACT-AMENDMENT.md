@@ -133,7 +133,7 @@ ADR-017 §8.2 decides a 30-day purge after a terminal status. "Purge" has to nam
 Verified by reading the installed Vendure 3.9.0 source (not yet by a run on a scratch server): the default Fulfillment process allows `Created → Pending`, `Pending → Shipped | Delivered | Cancelled`, `Shipped → Delivered | Cancelled`, `Delivered → Cancelled`. A handler's `onFulfillmentTransition` runs for Fulfillments created with that handler and vetoes by returning `false` or a string. The automatic `Created → Pending` runs in the seller's request. Proposed rules:
 
 1. Always allow `Created → Pending`.
-2. For a person (seller or administrator), veto every other transition on a provider-managed Fulfillment, except `Pending → Cancelled` while the dispatch is `QUEUED` (and while `ACCEPTED` only if the owner chooses section 3.3 option 1).
+2. For a person (seller or administrator), veto every other transition on a provider-managed Fulfillment, except `Pending → Cancelled` while the dispatch is `QUEUED`. For `ACCEPTED`, the seller records `CANCEL_REQUESTED`; only the worker may cancel the Fulfillment after provider acknowledgement.
 3. Veto `Shipped → Cancelled` and `Delivered → Cancelled` for everyone except the system worker (Vendure allows both by default and creates stock movements for them).
 4. Recognise the system worker by an explicit marker, not by the absence of a user, which other internal code paths share.
 5. The Super Admin override is an audited plugin mutation that runs the same worker path; it never bypasses the veto.
