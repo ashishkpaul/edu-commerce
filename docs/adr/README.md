@@ -51,6 +51,7 @@ Where one ADR changes or extends a section of another. Read the later ADR for th
 | ADR-021 | Decides that marketplace payment requires an authenticated buyer; guest enquiries stay open | ADR-013 §5 (checkout), ADR-004 (guest enquiry claim) |
 | ADR-022 | Promotion policy and settlement invariant across the Order split | ADR-013 §3 and §8; ADR-014 §3 (netting) |
 | ADR-023 | Platform bears gateway and transfer fees (pilot, capped); per-order fee is separate | ADR-002 decision 4, ADR-013 §2, ADR-014 §3 |
+| ADR-024 | Defines Saa9vi Shipping provider channels and separates provider serviceability from delivery estimates | ADR-016 §2, §8 and Consequences |
 
 ---
 
