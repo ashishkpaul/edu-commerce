@@ -37,6 +37,8 @@ export const E2E_EMAIL_TOKEN_KEY = 'e2e-email-token-key-not-a-real-secret';
 export function createMarketplaceE2eConfig(
     overrides: PartialVendureConfig = {},
     port = 3050,
+    /** Test-only plugins appended after the marketplace plugin (event recorders and the like). */
+    extraPlugins: NonNullable<PartialVendureConfig['plugins']> = [],
 ): Required<VendureConfig> {
     // The OTP is delivered as an AES-GCM token; the fixture decrypts it with the application's own
     // function, which reads this variable. Test-process only.
@@ -55,6 +57,7 @@ export function createMarketplaceE2eConfig(
                     // The real default (true) is kept: sellers are approved through approveSeller.
                     notificationDispatcher: async () => undefined,
                 }),
+                ...extraPlugins,
             ],
             paymentOptions: { paymentMethodHandlers: [dummyPaymentHandler] },
             ...overrides,
