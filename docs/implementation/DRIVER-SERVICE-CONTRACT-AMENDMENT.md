@@ -174,7 +174,7 @@ Two separate facts, two owners. The **Driver Platform** confirms the physical ha
 
 ## 4. Vendure side: veto rules and worker marker (for ADR-017 §4)
 
-Verified by reading the installed Vendure 3.9.0 source (not yet by a run on a scratch server): the default Fulfillment process allows `Created → Pending`, `Pending → Shipped | Delivered | Cancelled`, `Shipped → Delivered | Cancelled`, `Delivered → Cancelled`. A handler's `onFulfillmentTransition` runs for Fulfillments created with that handler and vetoes by returning `false` or a string. The automatic `Created → Pending` runs in the seller's request. Proposed rules:
+Verified by reading the installed Vendure 3.9.0 source and then proved by a run on a scratch server (26 Dec 2026, see "Proof result" below): the default Fulfillment process allows `Created → Pending`, `Pending → Shipped | Delivered | Cancelled`, `Shipped → Delivered | Cancelled`, `Delivered → Cancelled`. A handler's `onFulfillmentTransition` runs for Fulfillments created with that handler and vetoes by returning `false` or a string. The automatic `Created → Pending` runs in the seller's request. Proposed rules:
 
 1. Always allow `Created → Pending`.
 2. For a person (seller or administrator), veto every other transition on a provider-managed Fulfillment, except `Pending → Cancelled` while the dispatch is `QUEUED`. For `ACCEPTED`, the seller records `CANCEL_REQUESTED`; only the worker may cancel the Fulfillment after provider acknowledgement.
@@ -199,10 +199,31 @@ Proposed mechanism:
 
 Tests required before the veto is accepted (unit and scratch-server): a seller context, an administrator context (including Super Admin without the audited path), an ordinary internal context, a context rebuilt with `deserialize()`, a `copy()` of each, and a plain object with a similar-looking property all fail `isSystemWorkerContext`; the worker's context passes after `withTransaction` and after `copy()`; the worker's `Pending → Shipped` runs through the same hook that vetoes the person; a seller's manual `Shipped`, `Delivered`, `Shipped → Cancelled` and `Delivered → Cancelled` are refused; `Created → Pending` is allowed; the Super Admin path is audited.
 
+### Proof result (26 Dec 2026, Vendure 3.9.0, scratch server)
+
+A throwaway harness (not committed) registered a `FulfillmentHandler` whose `onFulfillmentTransition` called `evaluateProviderTransition` and logged the context. It created paid orders in a seller Channel through the Admin API and drove transitions both as Super Admin (Admin API) and through a worker built with `createSystemWorkerContext` inside `connection.withTransaction`.
+
+| Case | Result |
+|---|---|
+| Person creates Fulfillment (`Created → Pending` runs in the request) | Allowed (`activeUserId` set, no marker) |
+| Person `Pending → Cancelled`, dispatch `QUEUED` | Allowed |
+| Person `Pending → Cancelled`, dispatch `ACCEPTED` | Refused with the "request cancellation instead" message |
+| Person `Pending → Cancelled`, no dispatch status | Refused (fail closed) |
+| Person `Pending → Shipped`, `Pending → Delivered`, `Shipped → Delivered` | Refused |
+| Person `Shipped → Cancelled`, `Delivered → Cancelled` (default process allows both) | Refused |
+| Worker context, `Pending → Shipped` inside `withTransaction` | Allowed, marker seen; order moved to `PartiallyShipped` |
+| Worker context after `copy()`, `Shipped → Delivered` | Allowed; order moved to `PartiallyDelivered` |
+| Worker context, `Shipped → Cancelled` | Allowed by the hook (when to use it is worker policy; see ADR-011 §8) |
+| Context rebuilt with `serialize()`/`deserialize()` | Refused (marker not carried) |
+| Ordinary internal context with no marker (no user) | Refused (absence of a user is not a marker) |
+| Fulfillment created with `manual-fulfillment`, same server | Unaffected: `Shipped`, `Delivered` and `Delivered → Cancelled` all work |
+
+Notes for the real plugin: the hook only applies to Fulfillments created with the provider handler; the plugin must **add** its handler to `shippingOptions.fulfillmentHandlers` in its `configuration` hook (a plain `mergeConfig` replaces the array and drops `manualFulfillmentHandler`); the harness bypassed the marketplace single-seller interceptor and seller-readiness order process only to build a paid order, so this proves the Vendure hook and context mechanics, not the marketplace checkout. Passing this proof does not authorise building the plugin; the other gates stay open.
+
 ## 5. Order of work
 
 1. Saa9vi owner direction is recorded in section 3; do not reopen those three choices without a new owner decision.
 2. Driver-repository owner reviews and formally accepts/merges the ADR-012 Saa9vi integration profile.
 3. Driver repository finalizes the service-to-service API, canonical versioned events, HMAC signatures, handover verifier and retention implementation as one reviewed contract change.
-4. Saa9vi engineering finalizes the API/event contract, then proves the worker marker and Fulfillment veto on a Vendure 3.9.0 scratch server.
+4. Saa9vi engineering finalizes the API/event contract, then proves the worker marker and Fulfillment veto on a Vendure 3.9.0 scratch server (the veto proof is done, 26 Dec 2026; see section 4).
 5. Only after those gates: contracts folder, plugin skeleton, dispatch job and inbound inbox (roadmap §3.6).
