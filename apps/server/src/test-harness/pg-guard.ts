@@ -17,6 +17,8 @@ export interface E2eDatabaseConnection {
     password: string;
 }
 
+// Exact, fail-closed allow-list. Other spellings of loopback (127.0.0.2, ::ffff:127.0.0.1, 127.1, 0.0.0.0)
+// are refused on purpose: ask for `localhost` or `127.0.0.1` instead of guessing what an address resolves to.
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
 export class UnsafeE2eDatabaseError extends Error {}
@@ -46,9 +48,16 @@ export function resolveE2eDatabase(env: Record<string, string | undefined>): E2e
     if (url.protocol !== 'postgres:' && url.protocol !== 'postgresql:') {
         throw new UnsafeE2eDatabaseError('E2E_PG_ADMIN_URL must be a postgres:// URL.');
     }
+    // libpq lets `hostaddr` override the host that is checked below, so it is not accepted at all.
+    if (url.searchParams.has('hostaddr') || url.searchParams.has('service')) {
+        throw new UnsafeE2eDatabaseError('E2E_PG_ADMIN_URL must not use hostaddr or service.');
+    }
     // A Unix-socket directory may be given as ?host=/tmp (the form the other integration tests use).
     const socketDir = url.searchParams.get('host');
     const host = socketDir ?? decodeURIComponent(url.hostname);
+    if (host.includes(',')) {
+        throw new UnsafeE2eDatabaseError('E2E_PG_ADMIN_URL must name exactly one host.');
+    }
     const isSocket = host.startsWith('/');
     if (!isSocket && !LOCAL_HOSTS.has(host.toLowerCase())) {
         throw new UnsafeE2eDatabaseError(
@@ -61,4 +70,26 @@ export function resolveE2eDatabase(env: Record<string, string | undefined>): E2e
         username: decodeURIComponent(url.username || 'postgres'),
         password: decodeURIComponent(url.password),
     };
+}
+
+export interface E2eRoleInfo {
+    rolsuper: boolean;
+    rolcreatedb: boolean;
+}
+
+/**
+ * The harness role must be a dedicated, non-superuser role that can create databases. A superuser (or a
+ * role that owns application databases) could drop far more than the `e2e_*` databases the initializer
+ * intends to, so a mistake or a name collision would be destructive. Use a dedicated PostgreSQL instance
+ * or at least a dedicated role (see README).
+ */
+export function assertDedicatedE2eRole(role: E2eRoleInfo): void {
+    if (role.rolsuper) {
+        throw new UnsafeE2eDatabaseError(
+            'The end-to-end role is a PostgreSQL superuser. Use a dedicated role: CREATE ROLE e2e LOGIN CREATEDB PASSWORD \'...\' NOSUPERUSER.',
+        );
+    }
+    if (!role.rolcreatedb) {
+        throw new UnsafeE2eDatabaseError('The end-to-end role needs the CREATEDB attribute (and nothing more).');
+    }
 }

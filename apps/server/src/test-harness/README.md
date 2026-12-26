@@ -10,7 +10,15 @@ E2E_PG_ADMIN_URL='postgres://<user>:<password>@localhost:5432/postgres' npm run 
 E2E_PG_ADMIN_URL='postgres://postgres:<password>@localhost:5432/postgres?host=/tmp' npm run test:e2e -w server
 ```
 
-The role needs permission to create databases. Each test file gets its own database `e2e_<file name>`, dropped and recreated on every run, created with `synchronize: true` (Vendure's initializer). That is allowed only here; it is why `pg-guard.ts` refuses a non-local host, a production environment and a set `REDIS_HOST`. It does not read `DB_HOST`, `DB_NAME` or any application database variable.
+Use a **dedicated PostgreSQL instance** (a container or a separate local cluster) and a **dedicated role** that has `CREATEDB` and nothing else:
+
+```sql
+CREATE ROLE e2e LOGIN CREATEDB NOSUPERUSER PASSWORD '<choose one>';
+```
+
+A local server is not automatically disposable. `global-setup.ts` refuses to run when the role is a superuser or lacks `CREATEDB`, so the role can only drop databases it created itself (it cannot drop a database owned by another role; a stale `e2e_*` database created by a superuser must be dropped by an administrator once).
+
+The role needs permission to create databases. Each test file gets its own database `e2e_<file name>`, dropped and recreated on every run, created with `synchronize: true` (Vendure's initializer). That is allowed only here; it is why `pg-guard.ts` refuses a non-local host (exact spellings `localhost`, `127.0.0.1`, `[::1]` or a `?host=/socket/dir` only; other loopback forms such as `::ffff:127.0.0.1`, `127.0.0.2` or `0.0.0.0` are refused, as are `hostaddr`, `service` and multi-host URLs), a production environment and a set `REDIS_HOST`. It does not read `DB_HOST`, `DB_NAME` or any application database variable.
 
 ## What this does and does not prove
 

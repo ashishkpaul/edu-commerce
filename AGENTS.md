@@ -29,7 +29,7 @@ Run from the repo root.
   - Append a path to run a subset.
   - PostgreSQL migration tests are skipped unless `BBB_TEST_PG_ADMIN_URL` / `REVIEWS_TEST_PG_ADMIN_URL` is set. Report skips; a skipped test is not a pass.
   - `apps/server/vitest.config.ts` lists test folders. Add yours if a new spec is not matched.
-- End-to-end (real Vendure server on a throwaway local PostgreSQL): `E2E_PG_ADMIN_URL=postgres://<user>:<password>@localhost:5432/postgres npm run test:e2e -w server`. It drops and recreates databases named `e2e_<test file>`, so the guard in `apps/server/src/test-harness/pg-guard.ts` refuses non-local hosts, production, and a set `REDIS_HOST`. Not part of `npm test`. See `apps/server/src/test-harness/README.md`.
+- End-to-end (real Vendure server on a throwaway local PostgreSQL): `E2E_PG_ADMIN_URL=postgres://<e2e-role>:<password>@localhost:5432/postgres npm run test:e2e -w server` (use a dedicated PostgreSQL instance and a dedicated `CREATEDB` role that is not a superuser; the run refuses a superuser). It drops and recreates databases named `e2e_<test file>`, so the guard in `apps/server/src/test-harness/pg-guard.ts` refuses non-local hosts, production, and a set `REDIS_HOST`. Not part of `npm test`. See `apps/server/src/test-harness/README.md`.
 - Storefront: `npm test -w storefront`, `npm run upgrade:validate -w storefront`
 - Commits: conventional commit messages.
 

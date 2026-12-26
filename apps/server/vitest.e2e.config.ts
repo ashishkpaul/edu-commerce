@@ -10,6 +10,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
     test: {
         include: ['src/**/test/e2e/**/*.e2e.spec.ts'],
+        globalSetup: ['src/test-harness/global-setup.ts'],
         testTimeout: 120_000,
         hookTimeout: 240_000,
         // One server and one database per file, never in parallel: they share a port.
