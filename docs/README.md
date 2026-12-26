@@ -19,6 +19,7 @@
 | `implementation/PLUGIN-ROADMAP.md` | Every plugin the project needs, its state, dependencies, blockers and build order |
 | `implementation/DRIVER-SERVICE-CONTRACT-AMENDMENT.md` | Saa9vi owner-approved integration direction for the driver service: proposed ADR-012 Saa9vi profile, service-to-service dispatch API, cancellation semantics, event and handover contracts, worker-marker proof requirements; driver-repository acceptance remains pending |
 | `implementation/AI-GUIDE.md` | Step-by-step instructions for completing Phases 1–3 with AI coding agents (prompt templates, acceptance criteria, review checklist) |
+| `testing/VENDURE-PLUGIN-TESTING.md` | Proposed Vendure-first procedure and test standard for custom plugins on Vendure 3.9.0; baseline not yet verified by an automated run |
 | `testing/seller-verification-e2e.md` | Onboarding verification guide: automated suite, live smoke test, category-assignment checks |
 | `guides/SERVICE-ENQUIRIES.md` | Service Enquiries guide for Customers, sellers and portal operators, with a status label for every feature (implemented, gated or not implemented) and the gaps that block the end-to-end flow |
 | `ops/RUNBOOK.md` | Access points, dashboard proxy, env/secrets inventory, pre-launch checklist |

@@ -44,6 +44,7 @@ So the target is **seven custom plugins** (one partly built, six to build), plus
 
 - Plugins talk through DTOs and domain events; none writes another's tables; no cycles (ARCHITECTURE §4).
 - `fulfilment-contracts` has no imports of any plugin (ADR-020).
+- Every custom plugin needs a Vendure-first justification before build: the native capability, configuration or extension point checked, the tier in [VENDURE-ALIGNMENT](../architecture/VENDURE-ALIGNMENT.md), and the gap that remains ([VENDURE-PLUGIN-TESTING](../testing/VENDURE-PLUGIN-TESTING.md) §1, §5). Plugins already built are not re-opened by this rule; it applies to new work and to the next change of an existing plugin.
 - Every plugin follows ADR-019: jobs carry identifiers only and are idempotent, and Redis is never the record.
 
 ---

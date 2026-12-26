@@ -177,12 +177,25 @@ Never edit these by hand.
 - Docs are updated when behaviour, env vars, routes or decision status change (`docs/ops/RUNBOOK.md` for env and operator steps).
 - New seller permissions: existing Roles need the `reconcileSellerOwnerRoles` mutation; record it in the runbook.
 
+## Vendure-first rule
+
+Before proposing or building custom Vendure functionality:
+
+1. Check the exact installed Vendure version (3.9.0) and the matching official source and docs, not `master`.
+2. Check whether Vendure already provides it natively, then through configuration, then through a documented extension point.
+3. Where the design depends on how Vendure behaves, prove it with an automated test on a disposable server. Reading source is not proof.
+4. Record why native functionality is not enough (tier in `docs/architecture/VENDURE-ALIGNMENT.md`) before proposing custom code. Do not duplicate native features.
+5. Test custom plugins at the layers that apply, including denial and Channel-isolation cases. A successful TypeScript build is not proof that a plugin works.
+
+Detail: `docs/testing/VENDURE-PLUGIN-TESTING.md` (a proposed standard; its baseline is not yet verified by an automated run).
+
 ## Where to look
 
 | Topic | Source |
 |---|---|
 | Invariants, plugin boundaries | `docs/architecture/ARCHITECTURE.md` |
 | Vendure native vs project policy | `docs/architecture/VENDURE-ALIGNMENT.md` |
+| Vendure plugin and test standard | `docs/testing/VENDURE-PLUGIN-TESTING.md` |
 | Plugin order and rules | `docs/implementation/PLUGIN-ROADMAP.md` |
 | Env, database modes, upgrades | `docs/ops/RUNBOOK.md` |
 | Storefront routes | `docs/storefront/ROUTES.md` |
