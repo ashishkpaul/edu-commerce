@@ -1,6 +1,6 @@
 # Vendure plugin development and testing standard
 
-**Status:** Proposed standard (26 Dec 2026). Not yet verified by an automated baseline run; see §7.
+**Status:** Proposed standard (26 Dec 2026). The e2e harness exists (smoke test only); the baseline is not yet verified by an automated run; see §7.
 **Applies to:** every custom Vendure plugin or Vendure extension in this repository, on Vendure `3.9.0`.
 **Related:** [VENDURE-ALIGNMENT](../architecture/VENDURE-ALIGNMENT.md) (what is native), [AI-GUIDE](../implementation/AI-GUIDE.md), [PLUGIN-ROADMAP](../implementation/PLUGIN-ROADMAP.md), `AGENTS.md` (the short mandatory rule).
 
@@ -40,14 +40,15 @@ Rules for all layers:
 
 ## 3. Disposable server for API and end-to-end tests
 
-Current repository fact (checked 26 Dec 2026): `@vendure/testing` is **not installed**, and existing tests are Vitest unit and PostgreSQL integration specs. Vendure documents `@vendure/testing` (`createTestEnvironment`, `registerInitializer`, `populateForTesting`) as the standard harness; adopting it means adding a dev dependency and verifying it against 3.9.0 and PostgreSQL, which is a separate approved step (see §7), not something a plugin PR does silently.
+Current repository fact (26 Dec 2026, harness PR): `@vendure/testing` 3.9.0 and `unplugin-swc` are dev dependencies, and `apps/server/src/test-harness` boots a real Vendure server on a throwaway local PostgreSQL (`npm run test:e2e -w server`, with `E2E_PG_ADMIN_URL`; see its README). It currently has one smoke test; it proves the harness works, not any marketplace behaviour. Existing specs remain Vitest unit and PostgreSQL integration tests.
 
-Until that is decided, a disposable server may be bootstrapped with the repository's own configuration (`mergeConfig` over `vendure-config.ts`) against a throwaway PostgreSQL database, following these rules, learned in the dispatch veto spike:
+Rules for end-to-end tests, partly learned in the dispatch veto spike:
 
-- `mergeConfig` replaces arrays. A harness that sets `shippingOptions.fulfillmentHandlers` must include `manualFulfillmentHandler`, or shipping methods that reference `manual-fulfillment` become invalid. A real plugin must push to the array in its `configuration` hook.
-- The marketplace `SingleSellerOrderInterceptor` and the seller-readiness order process block paid orders in a bare seller Channel. A harness that bypasses them proves Vendure mechanics, not the marketplace checkout; say so in the report. Marketplace checkout needs its own test through the real configuration.
-- Scratch servers use their own port and database, never `synchronize: true` on PostgreSQL, and never the production environment. Migrations run only against the disposable database.
-- Scratch harness files stay out of commits.
+- Vendure's PostgreSQL initializer drops and recreates a database named `e2e_<test file>` and sets `synchronize: true` on it. That is acceptable only on a disposable local database, so the harness guard refuses non-local hosts, a production environment and a set `REDIS_HOST`, and never reads the application `DB_*` variables. Use a dedicated PostgreSQL instance and a dedicated non-superuser role with only `CREATEDB`; the run refuses a superuser role. Synchronised schemas do not exercise migrations; migration tests stay in the `*.integration.spec.ts` files.
+- The harness does not import `vendure-config.ts`; each test lists the plugins it needs, so no production secret or setting is involved.
+- `mergeConfig` replaces arrays. A test that sets `shippingOptions.fulfillmentHandlers` must include `manualFulfillmentHandler`, or shipping methods that reference `manual-fulfillment` become invalid. A real plugin must push to the array in its `configuration` hook.
+- The marketplace `SingleSellerOrderInterceptor` and the seller-readiness order process block paid orders in a bare seller Channel. A test that bypasses them proves Vendure mechanics, not the marketplace checkout; say so in the report. Marketplace checkout needs its own test through the real configuration (Default Channel cart, payment, core `OrderSplitter`).
+- Scratch servers and harness databases never touch the production environment. Throwaway scratch scripts stay out of commits; committed tests belong in `src/**/test/e2e/`.
 
 ## 4. Plugin pattern checklist
 
@@ -78,8 +79,9 @@ This page is a standard, not evidence. The following are open and are closed onl
 
 - A native capability inventory for Vendure 3.9.0 (Sellers and Channels, roles, products and Channel assignment, orders, payments, shipping and Fulfillment handlers, state machines, events, jobs, scheduled tasks, assets, APIs, custom fields), each with package, configuration and extension points. [VENDURE-ALIGNMENT](../architecture/VENDURE-ALIGNMENT.md) holds the current partial map and its stated assumptions.
 - A repeatable fixture builder and baseline suite (sellers, buyers, goods with stock, services, orders with dummy payment, Fulfillments, Channel isolation, permissions).
-- A decision on adopting `@vendure/testing` for 3.9.0 on PostgreSQL, or a documented in-repo harness.
+- A clean run of **all** migrations on a fresh disposable database. Today only the BBB and Reviews migrations have integration tests; the harness's synchronised schema does not replace this. Not in PR A.
+- ~~A decision on adopting `@vendure/testing`~~ Done: adopted and smoke-tested on 3.9.0 and PostgreSQL (harness PR). Still open: it uses Vendure's `T_` test ID strategy, which marketplace code that assumes numeric IDs may not tolerate; the first fixture suite must show this.
 - A repeatable automated version of the dispatch veto and marker proof, including the transition matrix, `copy()`, `withTransaction`, `deserialize()`, look-alike contexts, a job boundary, order roll-up and a `manual-fulfillment` regression.
-- Proposed locations for that work (not created yet): `apps/server/src/test-harness/` for the fixture builder and server bootstrap, `apps/server/src/plugins/fulfilment-dispatch/test/e2e/` for the dispatch suite, and `apps/server/src/plugins/seller-marketplace/test/e2e/` for the native-baseline and Channel-isolation suites.
+- Proposed locations for that work (the folder `apps/server/src/test-harness/` now exists with the bootstrap; the rest is not created): `apps/server/src/test-harness/` for the fixture builder, `apps/server/src/plugins/fulfilment-dispatch/test/e2e/` for the dispatch suite, and `apps/server/src/plugins/seller-marketplace/test/e2e/` for the native-baseline and Channel-isolation suites.
 
 Starting any of this needs its own approved plan. It does not authorise building a production plugin.
