@@ -4,6 +4,8 @@
 
 Purpose: say, for each part of Saa9vi, how it lands on Vendure at ground level, so nobody mistakes project policy or custom code for Vendure standard.
 
+**Vendure-first rule.** Before a custom plugin or entity is proposed, check the installed 3.9.0 source and docs for a native capability, configuration or documented extension point, prove behaviour that matters by an automated test, and record the tier and the gap here. Procedure and test layers: [VENDURE-PLUGIN-TESTING](../testing/VENDURE-PLUGIN-TESTING.md). A tier below is a reading unless §4 or a test says otherwise; the full native capability inventory and the native-versus-custom matrix per planned plugin are not yet written and are not yet verified by an automated run.
+
 ## 1. The four ground-level tiers
 
 | Tier | Meaning | Rule |
