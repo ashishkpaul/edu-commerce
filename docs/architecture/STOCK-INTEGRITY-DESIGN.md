@@ -80,4 +80,16 @@ On a disposable server using the PR A and B harness, in both ID configurations, 
 | D4 | P3: approve S2 (flag and notify) as the minimum, and say who acts on a flagged shortfall (seller, platform operator) |
 | D5 | P3: whether S3 (reserve at checkout) is wanted for the pilot at all; it waits for the payment design |
 
+### Review notes (27 Dec 2026)
+
+Recorded after a pasted external review of this page and the owner's answers in session. Only D1 was confirmed by the owner for action; the rest are proposals from the review and are **not** owner decisions.
+
+| # | Position | Status |
+|---|---|---|
+| D1 | Run the Option A proof, test-only, in both ID configurations, with no change to production strategies | **Owner confirmed**; proof tracked in its own tests-only PR |
+| D2 | Amend ADR-013 §4/§8 | Waits for the proof result |
+| D3 | Aggregate-Order cancellation policy | Must be decided before any production implementation |
+| D4 | S2 (detect `StockShortfallEvent`, create an actionable exception) in principle. Review addition: notify **both** the seller and the platform operator; the operator owns monitoring and escalation, the seller owns inventory correction. S2 only detects: the buyer's recovery or refund needs a separately approved process (payment capability, not authorised) | Proposed in review; not an owner decision |
+| D5 | Do not reserve stock at checkout for the local-seller pilot (abandoned carts would hold scarce stock of small shops) | Deferred, as proposed here |
+
 Until those are decided the baseline tests keep pinning the current behaviour as findings, and nothing in production code changes.
