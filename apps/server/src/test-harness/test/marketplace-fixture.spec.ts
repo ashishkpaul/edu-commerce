@@ -68,3 +68,13 @@ describe('e2e ID helpers', () => {
         expect(isEncodedId(null)).toBe(false);
     });
 });
+
+describe('failure injector stays test-only', () => {
+    it('no application code imports the failure injector', () => {
+        const offenders = walk(SRC)
+            .filter(f => !(rel(f).startsWith('test-harness/') || /\/test\//.test(rel(f))))
+            .filter(f => /failure-injection/.test(readFileSync(f, 'utf8')))
+            .map(rel);
+        expect(offenders).toEqual([]);
+    });
+});
