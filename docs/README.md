@@ -8,6 +8,7 @@
 |---|---|
 | `architecture/ARCHITECTURE.md` | Canonical architecture, invariants, plugins, commerce model, releases |
 | `architecture/VENDURE-ALIGNMENT.md` | Which parts are Vendure-native, extension-point, custom or project policy; claims corrected against Vendure source |
+| `architecture/ORDER-BY-CODE-ACCESS-NOTE.md` | Proposal (documentation only): security assessment of `orderByCode` anonymous access and the two-hour window, evidence from test B3.10c, options O0–O4 and owner decisions; nothing approved |
 | `architecture/flows/seller-onboarding.md` | Seller onboarding end-to-end (application → OTP → auto-provision → dashboard) |
 | `governance/DECISION-REGISTER.md` | Accepted decisions, conditional gates, open items, ADR index |
 | `governance/PAYMENT-OPTIONS-COMPARISON-DEC-100.md` | Comparison of marketplace payment options (seller Razorpay, seller QR / COD, Razorpay Route); no option chosen |
