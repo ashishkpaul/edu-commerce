@@ -27,7 +27,7 @@ const isPaymentTransition = (from: OrderState, to: OrderState) =>
     from === 'ArrangingPayment' && (to === 'PaymentAuthorized' || to === 'PaymentSettled');
 
 /** Delegates everything to `target`, with `overrides` taking precedence; methods run with the target as `this`. */
-function delegating<T extends object>(target: T, overrides: Partial<Record<keyof T, unknown>>): T {
+export function delegating<T extends object>(target: T, overrides: Partial<Record<keyof T, unknown>>): T {
     return new Proxy(target, {
         get(t, prop, receiver) {
             if (prop in overrides) return (overrides as Record<PropertyKey, unknown>)[prop];
