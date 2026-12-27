@@ -195,9 +195,13 @@ describe(`B2 stock and rollback [ids=${currentIdStrategy()}]`, () => {
         const start = await stockOf(fx, 'A-PHYS-2');
         const one = await checkoutUpToPayment(fx, fx.buyers.b1, 'b1', [{ sku: 'A-PHYS-2', quantity: 2 }]);
         const two = await checkoutUpToPayment(fx, fx.buyers.b2, 'b2', [{ sku: 'A-PHYS-2', quantity: 2 }]);
+        clearRecordedEvents();
         const first = await pay(fx.buyers.b1.shop, fx.paymentMethodCode);
         const second = two.stoppedAt ? undefined : await pay(fx.buyers.b2.shop, fx.paymentMethodCode);
         const end = await stockOf(fx, 'A-PHYS-2');
+        await new Promise(resolve => setTimeout(resolve, 500));
+        const shortfalls = recordedEvents.filter(e => e.name === 'StockShortfallEvent' && e.source === 'delivered-after-commit');
+        observe('B2.5b-shortfall', { StockShortfallEventsDelivered: shortfalls.map(e => e.detail) });
         observe('B2.5b', {
             firstStoppedAt: one.stoppedAt ?? null,
             secondStoppedAt: two.stoppedAt ?? null,
@@ -217,6 +221,10 @@ describe(`B2 stock and rollback [ids=${currentIdStrategy()}]`, () => {
                 allocatedEnd: end.stockAllocated,
                 status: 'open: Vendure core does not re-check stock at payment; no marketplace guard does either. Needs owner decision.',
             });
+        }
+        if (second && second.state === 'PaymentSettled') {
+            // Vendure 3.9 core reports the shortfall through StockShortfallEvent (it neither refunds nor cancels).
+            expect(shortfalls).toHaveLength(1);
         }
         // Hard assertion: stock is never allocated beyond what was on hand.
         expect(end.stockAllocated).toBeLessThanOrEqual(end.stockOnHand);

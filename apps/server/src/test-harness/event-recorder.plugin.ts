@@ -7,6 +7,7 @@ import {
     PaymentStateTransitionEvent,
     PluginCommonModule,
     StockMovementEvent,
+    StockShortfallEvent,
     TransactionalConnection,
     VendureEvent,
     VendurePlugin,
@@ -83,6 +84,7 @@ const WATCHED_EVENTS: Array<new (...args: any[]) => VendureEvent> = [
     OrderEvent,
     PaymentStateTransitionEvent,
     StockMovementEvent,
+    StockShortfallEvent,
 ];
 
 function describeEvent(e: any): Record<string, unknown> {
@@ -96,6 +98,8 @@ function describeEvent(e: any): Record<string, unknown> {
             return { paymentId: String(e.payment.id), from: e.fromState, to: e.toState };
         case StockMovementEvent:
             return { type: e.type, movements: e.stockMovements.map((m: any) => `${m.type}:${m.quantity}`) };
+        case StockShortfallEvent:
+            return { orderId: String(e.order.id), shortfalls: e.shortfalls.map((x: any) => `${x.productVariantId}:${x.requested}->${x.allocated}`) };
         default:
             return {};
     }
