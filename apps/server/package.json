@@ -16,6 +16,8 @@
     "start": "vendure start all",
     "test": "vitest run",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "test:e2e:marketplace": "vitest run --config vitest.e2e.config.ts src/plugins/seller-marketplace/test/e2e",
+    "test:e2e:marketplace:numeric": "E2E_ID_STRATEGY=default vitest run --config vitest.e2e.config.ts src/plugins/seller-marketplace/test/e2e",
     "typecheck": "tsc --noEmit",
     "s3:assets": "ts-node --transpile-only src/infrastructure/s3-asset-sync.ts",
     "s3:live-check": "ts-node --transpile-only src/infrastructure/s3-live-check.ts",
