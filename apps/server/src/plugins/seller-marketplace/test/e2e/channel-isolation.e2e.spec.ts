@@ -303,6 +303,22 @@ describe(`B3 channel isolation [ids=${currentIdStrategy()}]`, () => {
                 status: 'open: core default; decide whether the marketplace needs a stricter strategy',
             });
         }
+        // What an anonymous holder of the code can read (Shop API Order fields; personal data fields reported by name only).
+        const probe = await attempt(anon, gql`query($code: String!){ orderByCode(code:$code){
+            code state totalWithTax
+            customer { emailAddress phoneNumber firstName lastName }
+            shippingAddress { fullName streetLine1 city postalCode phoneNumber }
+            billingAddress { fullName streetLine1 }
+            payments { state transactionId method }
+            fulfillments { trackingCode state }
+            lines { quantity productVariant { sku } }
+        } }`, { code: b1Code });
+        const filled = (o: any, prefix = ''): string[] =>
+            Object.entries(o ?? {}).flatMap(([k, v]) =>
+                Array.isArray(v) ? (v.length ? [`${prefix}${k}[]`] : [])
+                : v && typeof v === 'object' ? filled(v, `${prefix}${k}.`)
+                : v !== null && v !== undefined && v !== '' ? [`${prefix}${k}`] : []);
+        observe('B3.10c-exposure', { fieldsReturnedToAnonymousHolder: probe.ok ? filled(probe.data.orderByCode) : outcomeOf(probe) });
         // A guessed or malformed code opens nothing.
         const wrong = await attempt(anon, gql`query { orderByCode(code: "NOT-A-REAL-CODE"){ id } }`);
         expect(wrong.ok ? wrong.data.orderByCode : null).toBeNull();
