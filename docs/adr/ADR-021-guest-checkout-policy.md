@@ -1,6 +1,6 @@
 # ADR-021 — Guest Checkout Policy
 
-**Status:** Accepted  
+**Status:** Accepted. **Amendment 1 proposed (27 Dec 2026), awaiting owner approval** (see the end of this page)  
 **Date:** 11 December 2026 · **Revised:** 12 December 2026  
 **Owners:** Product / Engineering  
 **Releases:** 1.0+  
@@ -61,3 +61,40 @@ A post-payment guest Order has to be tied to a Customer for the review claim (AD
 | Metric and threshold for abandonment at the login step | Product | Post-launch review |
 | ADR for email-OTP sign-in at checkout (if the threshold is exceeded) | Product / Engineering | Guest-friendly checkout |
 ---
+
+---
+
+## Amendment 1 (Proposed, 27 Dec 2026): login before checkout
+
+**Status:** Proposed. Documentation only. Nothing below is implemented or authorised until the owner approves the plan in [`docs/implementation/LOGIN-BEFORE-CHECKOUT-PLAN.md`](../implementation/LOGIN-BEFORE-CHECKOUT-PLAN.md).
+**Why:** Test evidence (PR #98, tests only) showed the accepted rule above is **not enforced** at the order boundary: a guest who only set an email reached `ArrangingPayment` and, with the harness payment handler, `PaymentSettled` (finding G3). The guard this ADR calls for was never implemented. Separately, Vendure's default lets an anonymous caller read any order placed in the last two hours by its code, including a registered buyer's name, email and delivery address (B3.10c, `ORDER-BY-CODE-ACCESS-NOTE.md`).
+**Change in emphasis:** the original decision stopped guests at the payment boundary and left guest contact entry in place. The amendment moves the login wall **earlier, to the start of checkout**, which removes the guest-order cases entirely (no guest Order, contact entry, address entry for completion, payment or confirmation).
+
+### Revised policy
+
+| Operation | Guest | Authenticated buyer |
+|---|---|---|
+| Browse the marketplace, view products | Allowed | Allowed |
+| Add products to the cart, view the cart | Allowed | Allowed |
+| Enter checkout | Login or registration required | Allowed |
+| Enter contact or shipping details | Not permitted | Allowed |
+| Initiate payment | Not permitted | Allowed |
+| View an order confirmation | Not permitted | Own orders only |
+| Service enquiries (postpaid) | Unchanged: allowed, no Order or Payment | Allowed |
+
+### Direction
+
+1. Keep guest browsing and guest carts.
+2. Checkout redirects a guest to sign-in or registration and returns the buyer to checkout afterwards.
+3. The guest cart is preserved through authentication.
+4. **Enforcement is on the server**, not only in the storefront. Vendure-native configuration first (proved in PR #101, tests only): `DefaultGuestCheckoutStrategy({ allowGuestCheckouts: false })` makes `setCustomerForOrder` fail for a guest, and Vendure's own default order process then refuses `ArrangingPayment` for an order without a Customer. Whether to add the explicit `ctx.activeUserId` guard this ADR originally named, as defence in depth, is an owner decision in the plan.
+5. Anonymous order-code access is disabled with Vendure's `DefaultOrderByCodeAccessStrategy('0s')`; the authenticated owner keeps access (PR #98 O1.1 and PR #101 L5).
+
+### Consequences
+
+- No guest-order claim flow, guest refund path or guest "my orders" view is needed; the "Alternatives considered" table is unchanged (full guest checkout stays deferred; email-OTP sign-in at the login wall stays the preferred follow-up).
+- The handover-code-by-email path for a buyer without an account (ADR-017 §8) no longer applies to marketplace orders; it is not changed by this amendment.
+- Guest contact entry in the storefront checkout (`GuestCustomerInput`, `setCustomerForOrder`) becomes unused.
+- A guest session can still store a shipping address through the Shop API (it can never complete an order); closing that needs custom code and is an owner decision in the plan.
+- Open risk: the registration and email-verification path may not keep the guest cart (the storefront verify action does not send the guest session token); the plan requires a test before implementation.
+- Reversing or relaxing this amendment needs a superseding ADR.
