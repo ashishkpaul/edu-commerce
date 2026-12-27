@@ -26,14 +26,17 @@ export default async function CheckoutPage() {
     const currencyCode = await getActiveCurrencyCode();
     const t = await getTranslations({locale, namespace: 'Checkout'});
     const customer = await getActiveCustomer();
-    const isGuest = !customer;
+
+    // Login before checkout (ADR-021 Amendment 1): guests keep browsing and their cart, but checkout needs an
+    // account. The cart is merged on login and the buyer returns here. The server enforces the same rule.
+    if (!customer) {
+        return redirect({href: '/sign-in?redirectTo=/checkout', locale});
+    }
 
     const [orderRes, addressesRes, countries, shippingMethodsRes, paymentMethodsRes] =
         await Promise.all([
             query(GetActiveOrderForCheckoutQuery, {}, {useAuthToken: true, currencyCode}),
-            isGuest
-                ? Promise.resolve({ data: { activeCustomer: null } })
-                : query(GetCustomerAddressesQuery, {}, {useAuthToken: true}),
+            query(GetCustomerAddressesQuery, {}, {useAuthToken: true}),
             getAvailableCountriesCached(locale),
             query(GetEligibleShippingMethodsQuery, {}, {useAuthToken: true, currencyCode}),
             query(GetEligiblePaymentMethodsQuery, {}, {useAuthToken: true, currencyCode}),
@@ -63,7 +66,6 @@ export default async function CheckoutPage() {
                 countries={countries}
                 shippingMethods={shippingMethods}
                 paymentMethods={paymentMethods}
-                isGuest={isGuest}
             >
                 <CheckoutFlow/>
             </CheckoutProvider>

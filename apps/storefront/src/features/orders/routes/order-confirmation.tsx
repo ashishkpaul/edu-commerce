@@ -9,6 +9,8 @@ import {notFound} from 'next/navigation';
 import {getRouteLocale} from '@/platform/i18n/server';
 import {getTranslations} from 'next-intl/server';
 import {query} from '@/platform/vendure/api';
+import {redirect} from '@/platform/i18n/navigation';
+import {getActiveCustomer} from '@/features/account/customer';
 import {graphql} from '@/platform/vendure/graphql';
 
 const GetOrderByCodeQuery = graphql(`
@@ -59,8 +61,16 @@ export async function OrderConfirmation({paramsPromise}: OrderConfirmationProps)
     const locale = await getRouteLocale();
     const t = await getTranslations({locale, namespace: 'OrderConfirmation'});
 
-    const {data} = await query(GetOrderByCodeQuery, {code}, {useAuthToken: true});
-    const order = data.orderByCode;
+    // Order access is owner-only (ADR-021 Amendment 1): a guest signs in first and returns here.
+    const customer = await getActiveCustomer();
+    if (!customer) {
+        return redirect({href: `/sign-in?redirectTo=${encodeURIComponent(`/order-confirmation/${code}`)}`, locale});
+    }
+
+    // The server refuses an order that belongs to someone else (or does not exist) with the same error.
+    const order = await query(GetOrderByCodeQuery, {code}, {useAuthToken: true})
+        .then(result => result.data.orderByCode)
+        .catch(() => null);
 
     if (!order) {
         notFound();

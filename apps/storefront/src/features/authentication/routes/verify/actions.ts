@@ -13,10 +13,12 @@ export async function verifyAccountAction(token: string, password?: string) {
     }
 
     try {
+        // useAuthToken sends the guest session token, so Vendure merges the guest cart into the verified buyer
+        // (without it the cart stays stranded in the guest session; proved by registration-cart.e2e.spec.ts R1/R2).
         const result = await mutate(VerifyCustomerAccountMutation, {
             token,
             password: password || undefined,
-        });
+        }, {useAuthToken: true});
 
         const verifyResult = result.data.verifyCustomerAccount;
 

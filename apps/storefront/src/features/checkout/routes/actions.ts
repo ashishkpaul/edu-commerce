@@ -1,7 +1,7 @@
 'use server';
 
 import {mutate} from '@/platform/vendure/api';
-import {SetOrderShippingAddressMutation, SetOrderBillingAddressMutation, SetOrderShippingMethodMutation, AddPaymentToOrderMutation, TransitionOrderToStateMutation, SetCustomerForOrderMutation} from '@/features/checkout/graphql';
+import {SetOrderShippingAddressMutation, SetOrderBillingAddressMutation, SetOrderShippingMethodMutation, AddPaymentToOrderMutation, TransitionOrderToStateMutation} from '@/features/checkout/graphql';
 import {CreateCustomerAddressMutation} from '@/features/account/graphql';
 import {revalidatePath, updateTag} from 'next/cache';
 import {redirect} from '@/platform/i18n/navigation';
@@ -135,48 +135,4 @@ export async function placeOrder(paymentMethodCode: string) {
 
     const locale = await getLocale();
     redirect({href: `/order-confirmation/${orderCode}`, locale});
-}
-
-interface GuestCustomerInput {
-    emailAddress: string;
-    firstName: string;
-    lastName: string;
-    phoneNumber?: string;
-}
-
-export type SetCustomerForOrderResult =
-    | { success: true }
-    | { success: false; errorCode: 'EMAIL_CONFLICT'; message: string }
-    | { success: false; errorCode: 'GUEST_CHECKOUT_DISABLED'; message: string }
-    | { success: false; errorCode: 'NO_ACTIVE_ORDER'; message: string }
-    | { success: false; errorCode: 'UNKNOWN'; message: string };
-
-export async function setCustomerForOrder(
-    input: GuestCustomerInput
-): Promise<SetCustomerForOrderResult> {
-    const result = await mutate(
-        SetCustomerForOrderMutation,
-        { input },
-        { useAuthToken: true }
-    );
-
-    const response = result.data.setCustomerForOrder;
-
-    switch (response.__typename) {
-        case 'Order': {
-            const locale = await getLocale();
-            revalidatePath(`/${locale}/checkout`);
-            return { success: true };
-        }
-        case 'AlreadyLoggedInError':
-            return { success: true };
-        case 'EmailAddressConflictError':
-            return { success: false, errorCode: 'EMAIL_CONFLICT', message: response.message };
-        case 'GuestCheckoutError':
-            return { success: false, errorCode: 'GUEST_CHECKOUT_DISABLED', message: response.message };
-        case 'NoActiveOrderError':
-            return { success: false, errorCode: 'NO_ACTIVE_ORDER', message: response.message };
-        default:
-            return { success: false, errorCode: 'UNKNOWN', message: 'Unknown error' };
-    }
 }
