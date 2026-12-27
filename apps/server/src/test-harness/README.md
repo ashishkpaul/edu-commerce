@@ -33,4 +33,18 @@ The role needs permission to create databases. Each test file gets its own datab
 - Dummy payment handlers and fake providers only; no real credentials.
 - E2E tests live in `src/**/test/e2e/*.e2e.spec.ts` and run with `vitest.e2e.config.ts` (swc, for decorator metadata). `src/test-harness` is excluded from the production build (`tsconfig.json`).
 
+## Marketplace baseline (PR B)
+
+`src/plugins/seller-marketplace/test/e2e/*.e2e.spec.ts` boot the real marketplace plugin and run the baseline in `docs/testing/PR-B-BASELINE-TEST-PLAN.md`. Run both ID configurations, as two separate processes:
+
+```bash
+E2E_PG_ADMIN_URL=postgres://<e2e-role>:<password>@localhost:5432/postgres npm run test:e2e:marketplace -w server          # T_ IDs
+E2E_PG_ADMIN_URL=postgres://<e2e-role>:<password>@localhost:5432/postgres npm run test:e2e:marketplace:numeric -w server  # production's numeric IDs
+```
+
+- `marketplace-fixture.ts` builds two ready sellers, one unready seller and two buyers through the real application, Admin and Shop APIs. `setPaymentReadiness` is the one shortcut: it sets only `testIntegrationVerified` (normally set by the Razorpay account service, which is not booted) and returns the exact before/after diff. It is test-only; a default-suite scan fails if application code imports it.
+- `[OBSERVATION ...]` and `[FINDING ...]` lines in the test output are the evidence report's raw material. A finding is a difference between the plan and the system; tests pin what is observed and never change production code.
+- `event-recorder.plugin.ts` is a read-only recorder used by B2.8.0 to show the transaction boundary of a payment.
+- Not covered: Razorpay, email, assets, Harden, Dashboard, BBB, Favorites, Reviews, migrations (the schema is synchronised), 18% tax (0% only), more than one process.
+
 Standard and open work: [docs/testing/VENDURE-PLUGIN-TESTING.md](../../../../docs/testing/VENDURE-PLUGIN-TESTING.md) (proposed in PR #90).
