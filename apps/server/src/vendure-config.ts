@@ -27,6 +27,7 @@ import {
     SellerMarketplacePlugin,
 } from './plugins/seller-marketplace';
 import { createAssetServerOptions } from './infrastructure/asset-storage.config';
+import { createCheckoutPolicyOrderOptions } from './infrastructure/checkout-policy.config';
 import { createJobQueuePlugin } from './infrastructure/job-queue.config';
 import { assertProdEnv, resolveReviewSubmissionOpen, resolveTrustProxyHops } from './infrastructure/production-env';
 import { resolveRazorpayFeeConfig } from './infrastructure/razorpay-fee-config';
@@ -79,6 +80,8 @@ export const config: VendureConfig = {
             credentials: true,
         },
     },
+    // Login before checkout (ADR-021 Amendment 1, DEC-103): guest checkout off, no anonymous order-by-code access.
+    orderOptions: createCheckoutPolicyOrderOptions(),
     authOptions: {
         tokenMethod: ['bearer', 'cookie'],
         superadminCredentials: {

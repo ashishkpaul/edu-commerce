@@ -1,4 +1,3 @@
-import { DefaultGuestCheckoutStrategy, DefaultOrderByCodeAccessStrategy } from '@vendure/core';
 import { createTestEnvironment } from '@vendure/testing';
 import gql from 'graphql-tag';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -16,24 +15,20 @@ import {
 import { newClient } from '../../../../test-harness/e2e-clients';
 import { observe } from '../../../../test-harness/e2e-report';
 import { attempt, outcomeOf } from '../../../../test-harness/isolation-helpers';
+import { createCheckoutPolicyOrderOptions } from '../../../../infrastructure/checkout-policy.config';
 import { createMarketplaceE2eConfig, currentIdStrategy } from '../../../../test-harness/marketplace-e2e-config';
 import { BUYER_PASSWORD, buildMarketplaceFixture, INITIAL_DATA, MarketplaceFixture } from '../../../../test-harness/marketplace-fixture';
 
 /**
- * L: test-only proof of the "login before checkout" policy using Vendure's own configuration (no custom code):
- * DefaultGuestCheckoutStrategy({ allowGuestCheckouts: false }) and DefaultOrderByCodeAccessStrategy('0s').
- * The overrides exist only in this test's configuration; application configuration is unchanged.
- * Complements G1 to G6 (baseline) in guest-checkout.e2e.spec.ts (PR #98).
+ * L: regression tests for the checkout policy (ADR-021 Amendment 1, DEC-103). The configuration comes from
+ * createCheckoutPolicyOrderOptions(), the same factory vendure-config.ts uses, so these tests run against the
+ * application's own policy objects. A default-suite test (infrastructure/test/checkout-policy-config.spec.ts)
+ * checks the real vendure-config uses that factory. Promoted from the proof in PR #101.
  */
-describe(`L login before checkout [ids=${currentIdStrategy()}]`, () => {
+describe(`L checkout policy [ids=${currentIdStrategy()}]`, () => {
     const config = createMarketplaceE2eConfig(
-        {
-            orderOptions: {
-                guestCheckoutStrategy: new DefaultGuestCheckoutStrategy({ allowGuestCheckouts: false }),
-                orderByCodeAccessStrategy: new DefaultOrderByCodeAccessStrategy('0s'),
-            },
-        },
-        3064,
+        { orderOptions: createCheckoutPolicyOrderOptions() },
+        3066,
     );
     const { server } = createTestEnvironment(config);
     let fx: MarketplaceFixture;
