@@ -1,0 +1,83 @@
+# Stock integrity across the Order split: remediation design
+
+**Status:** Proposal for owner review (27 Dec 2026). **Documentation only.** Approving this page does not approve implementation: the owner approves the chosen option, its proof tests and the implementation PR separately. No production code, migration or ADR status changes in this PR.
+**Evidence:** PR #93 (B2.1 to B2.5b, B2.8.0) and PR #94 (B2.8.1 to B2.8.3), both tests-only and open for review.
+**Governing text:** ADR-013 §8 (stock paragraph and the "Seller-Order lines are copies with new IDs" paragraph), `AGENTS.md` Vendure-first rule, `docs/architecture/VENDURE-ALIGNMENT.md`.
+**Gates this page does not touch:** payment implementation (not authorised), refunds, Razorpay Route, ADR-023, Finance/Legal approvals, production release.
+
+## 1. Problems observed (all pinned by tests in #93)
+
+| ID | Observed on Vendure 3.9.0 + our marketplace configuration | Test |
+|---|---|---|
+| P1 (B2.3) | Fulfilling a seller Order line creates **no Sale**: `stockOnHand` and `stockAllocated` do not move. Cancelling that Fulfillment adds a **second Allocation** (allocated 2 becomes 4) and no Cancellation | `stock-rollback.e2e.spec.ts` B2.3 |
+| P2 (B2.4) | Cancelling a seller Order line before fulfilment **releases no allocated stock**; the aggregate stays `PaymentSettled` | B2.4 |
+| P3 (B2.5b) | Two carts each holding the last 2 units both reach `PaymentSettled` (4 sold, 2 on hand). Allocation is **capped** at what exists, so stock is allocated for one order only. Vendure raises `StockShortfallEvent` for the second order (proved in the test: `2 requested -> 0 allocated`) and does nothing else | B2.5b |
+
+What is **not** wrong (also proved): stock is allocated exactly once per purchased unit at payment (B2.1, B2.2); the whole payment transition, including split and allocation, is one transaction, so a failure at either hook rolls everything back and delivers no event (B2.8.0 to B2.8.3).
+
+P1/P2 and P3 are different defects. Fixing one does not fix the other.
+
+## 2. Causes, from the installed 3.9.0 source
+
+**P1 and P2: allocations and fulfilments live on different OrderLines.**
+- `MarketplaceStockAllocationStrategy` allocates on the **aggregate** Order at `ArrangingPayment` to `PaymentSettled`/`PaymentAuthorized` and returns `false` for Seller Orders (ADR-013 §4, to avoid double allocation).
+- `OrderSplitter.duplicateOrderLine` creates **new OrderLine rows** for the seller Order (it copies price, quantity, variant, `orderPlacedQuantity`; it stores no reference to the aggregate line). Fulfilments, and therefore `FulfillmentLine`s, attach to those seller lines.
+- `BaseStockLocationStrategy.forSale`, `forCancellation` and `forRelease` find the stock location from the **Allocation rows of the same OrderLine** (`getLocationsBasedOnAllocations`). The seller line has none, so the Sale, Cancellation and Release produce nothing. On fulfilment cancel, the default fulfilment process re-allocates the line (`forAllocation`), which creates a fresh Allocation on the seller line.
+- ADR-013 already warns of this: "Everything keyed on an OrderLine ... stock allocations ... must use the seller Order's lines, not the aggregate's" and "choose one allocation point and test it". The current code chose the aggregate, which is the opposite of that guidance.
+
+**P3: reservation is not held between checkout and payment.**
+- The saleable-stock check runs when the Order transitions to `ArrangingPayment`; allocation runs on the later payment transition, possibly minutes later (gateway round trip). Another order can take the stock in between.
+- Since 3.7.4 the allocation is capped and read under a write lock, and core reports `StockShortfallEvent`. The Vendure source states that core "neither refunds nor cancels the Order: subscribe to the event to decide what to do."
+
+## 3. Options (Vendure-first order: native configuration, then documented extension point, then custom code)
+
+### P1 and P2
+
+| Option | What | Tier | Assessment |
+|---|---|---|---|
+| **A. Allocate on the seller Orders** (recommended candidate) | `MarketplaceStockAllocationStrategy` returns `false` for `Aggregate` and `Seller`; our `MvOrderSellerStrategy.afterSellerOrdersCreated` (official hook, runs inside the payment transaction, proved in B2.8.0) calls core `StockMovementService.createAllocationsForOrderLines` for each seller Order's lines. A single-seller order in a seller Channel (type `Regular`, not split) keeps core's normal allocation | Documented extension points; no core behaviour reimplemented | Allocation rows then sit on the lines that are fulfilled, so core's own Sale, Cancellation, Release and fulfilment-cancel re-allocation work unchanged. No new field, **no migration**. Matches ADR-013's own guidance. Needs ADR-013 §4 amended (allocation point moves from the aggregate to the seller Orders) |
+| B. Keep allocating on the aggregate; map seller line to aggregate line | Custom `StockLocationStrategy` overriding `forSale`, `forCancellation`, `forRelease` to look up the aggregate line's Allocations. Needs a reliable mapping, which core does not store: either a new OrderLine custom field set in `afterSellerOrdersCreated` (migration) or matching on variant and quantity (not unique when a variant appears on two lines) | Documented extension point | Works, but adds a field, a migration and a lookup in every stock movement, and leaves seller-line cancellation semantics for us to maintain. Fallback if A fails its proof |
+| C. Adjust stock by hand in a custom fulfilment handler or event subscriber | Write our own Sale/Release movements | Custom code | Rejected: duplicates native stock movements, runs outside the transaction for subscribers, and the Vendure-first rule forbids it when A or B exists |
+
+Open consequence of A (must be tested, not assumed): **cancelling the aggregate Order** would no longer release stock, because the aggregate lines carry no Allocation. Today it releases nothing useful either, because seller Orders are what fulfilment and refunds act on (ADR-013 §8), but the aggregate-cancel path must be defined and tested before A is accepted.
+
+### P3
+
+| Option | What | Assessment |
+|---|---|---|
+| S1. Do nothing beyond core | Keep the capped allocation | Leaves an order paid with no stock behind it and nobody told |
+| **S2. Detect and route** (recommended minimum) | Subscribe to `StockShortfallEvent` (documented, proved fired in B2.5b); mark the affected seller Order lines for seller and operator action and notify. No payment code | Native signal, no new reservation. The remedy for the buyer (refund) is a payment capability and stays gated; until it is authorised the event only flags and notifies |
+| S3. Reserve at `ArrangingPayment` | Documented alternative: `StockAllocationStrategy` allocates when the order enters `ArrangingPayment` | Closes the race, but core has no expiry for reservations: abandoned checkouts hold stock until a custom job releases them, and a hostile or careless buyer can hold stock. Needs a release job, a timeout policy and Razorpay timing, so it must not be designed before the payment design is authorised |
+| S4. Re-check at payment | Check stock again in a custom OrderProcess before settlement | Cannot work for gateway payments: the buyer has already paid by the time Vendure sees the settlement |
+
+Scope note: tracked physical goods only. Prepaid services and untracked variants have no stock to oversell.
+
+## 4. Recommendation
+
+1. **P1 and P2: Option A**, after the proof in §5. If the proof fails, Option B.
+2. **P3: Option S2 now**; S3 only if the pilot's stock levels make oversell likely, and only together with the payment design.
+3. Do these in **separate implementation PRs** (A first), each with its own approval.
+
+## 5. Proof required before any implementation (Vendure-first rule 3)
+
+On a disposable server using the PR A and B harness, in both ID configurations, a spike that does **not** change production code in the repository (test-only strategy wrappers, as in PR #94):
+1. With the Option A wiring: allocation happens once per purchased unit (the B2.1/B2.2 assertions), now on seller lines.
+2. B2.3 passes in its **expected** form: Fulfillment creation produces `SALE` and lowers `stockOnHand` and `stockAllocated`; cancelling the Fulfillment produces Cancellation and Allocation with the original quantities restored.
+3. B2.4 passes in its expected form: cancelling a seller line releases the allocation.
+4. Single-seller order in a seller Channel (type `Regular`): allocated once.
+5. Aggregate cancellation: define and observe the outcome.
+6. B2.8.1/B2.8.2-style injected failure inside `afterSellerOrdersCreated` after the allocation: everything rolls back.
+7. Shortfall: the second order in B2.5b still gets `StockShortfallEvent`, now referencing the seller Order line.
+8. Existing data: before launch there are no production orders (production release is not authorised); development databases are recreated. If any environment holds orders placed under the old allocation point, a reconciliation note is required before deploying.
+
+## 6. Decisions requested from the owner
+
+| # | Decision |
+|---|---|
+| D1 | Approve running the §5 proof for Option A (test-only; no production change) |
+| D2 | If the proof passes, approve amending ADR-013 §4/§8 to move the allocation point to the seller Orders |
+| D3 | Aggregate-Order cancellation policy (§3, consequence of A) |
+| D4 | P3: approve S2 (flag and notify) as the minimum, and say who acts on a flagged shortfall (seller, platform operator) |
+| D5 | P3: whether S3 (reserve at checkout) is wanted for the pilot at all; it waits for the payment design |
+
+Until those are decided the baseline tests keep pinning the current behaviour as findings, and nothing in production code changes.
