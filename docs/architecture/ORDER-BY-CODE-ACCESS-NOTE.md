@@ -1,7 +1,7 @@
 # Order-by-code access: security assessment (B3.10c)
 
 **Status:** Proposal for owner review (27 Dec 2026). **Documentation only.** No production code, configuration or ADR status changes. Approving this page approves no option below; each option needs its own approval and PR.
-**Evidence:** PR #93 test B3.10c (`channel-isolation.e2e.spec.ts`), run with both ID strategies. PR #94 contains the same test through its stack.
+**Evidence:** PR #93 test B3.10c (`channel-isolation.e2e.spec.ts`), run with both ID strategies, and PR #98 (tests only): G1 to G6 (guest flow) and O1.1/O1.2 (the `'0s'` configuration), both ID strategies.
 **Governing text:** ADR-021 (guest checkout policy), `AGENTS.md` (permissions and personal data), Vendure 3.9.0 `DefaultOrderByCodeAccessStrategy`.
 
 ## 1. What Vendure does (read from the installed 3.9.0 source)
@@ -33,7 +33,8 @@ So an anonymous holder of the code can read **personal data** (name, email, deli
 
 ## 3. Exposure assessment
 
-- **Who legitimately needs the anonymous window?** Vendure designed it for guest checkout. ADR-021 excludes guest payment from marketplace checkout in 1.x: a buyer must be authenticated to reach `ArrangingPayment`. The storefront confirmation page (`order-confirmation.tsx`) already calls `orderByCode` with the buyer's auth token (`useAuthToken: true`), so the logged-in path is the one in use. On the marketplace path the anonymous window has no legitimate user that I could find. The storefront still contains a guest-customer action (`GuestCustomerInput`) and a `GuestCheckoutError` branch; whether any enabled flow completes an Order as a guest was **not** verified here and must be confirmed before narrowing the window.
+- **Who legitimately needs the anonymous window? (answered by PR #98)** ADR-021 excludes guest payment from marketplace checkout in 1.x: a buyer must be authenticated to reach `ArrangingPayment`. Guest **shopping** is allowed and works: a guest can browse, add to cart and enter contact details (`setCustomerForOrder`; Vendure's `DefaultGuestCheckoutStrategy` allows guest checkout by default and our config does not change it). Logging in merges the guest cart (G4). The storefront confirmation page already reads the order with the buyer's token. So the anonymous window has no legitimate marketplace user under ADR-021.
+- **But ADR-021 is not enforced at the order boundary (finding G3).** The only checks that require an authenticated owner are inside the Razorpay gateway-order resolvers. `order-transition.guard.ts` has no `activeUserId` check, and in the test harness a guest with only an email set reached `ArrangingPayment` and, through the harness's dummy handler, `PaymentSettled`. The dummy handler is test-only, and settlement through the Razorpay handler by a guest was not tested, so the production exposure is unproven; but a future payment method would inherit the gap. Closing the anonymous window (O1) also removes the guest's own confirmation (O1.2), which is consistent with ADR-021 and is the right outcome only if guest payment is genuinely closed.
 - **Where can a code leak?** The storefront redirects to `/order-confirmation/<code>`, so the code is in a URL path: browser history, shared screenshots or links, server and proxy access logs, analytics tools if added later. `Referrer-Policy` is `strict-origin-when-cross-origin`, so cross-site requests receive only the origin, but same-origin requests carry the full URL. The code is also sent to Razorpay as the order `receipt` and `vendureOrderCode` note (third-party dashboard visibility). The content of Vendure's default order-confirmation email was not inspected.
 - **Abuse control.** The repository configures no rate limiting (HardenPlugin only sets `maxQueryComplexity: 5000`). Whether the reverse proxy limits requests is unknown. Given about 80 bits of entropy this affects enumeration of codes very little, but it affects any other endpoint and should be part of the ADR-019 hardening review.
 - **Severity.** Low likelihood (needs the code, within two hours), medium impact (personal data of an identified buyer). It is also a consistency gap: B3.13 and B3.5 show we restrict who can read Orders and Customers elsewhere, yet this window bypasses ownership.
@@ -47,17 +48,20 @@ So an anonymous holder of the code can read **personal data** (name, email, deli
 | O1 | Configure `DefaultOrderByCodeAccessStrategy` with a shorter duration (for example `'0s'`, meaning no anonymous access) | Closes the window for every Order with one configuration line; Vendure's own strategy, nothing custom | Breaks any real guest flow; needs the guest-flow confirmation from section 3 first. New env/config handling follows `AGENTS.md` (`environment.d.ts`, `vendure-config.ts`, RUNBOOK) if the duration is configurable |
 | O2 | Custom `OrderByCodeAccessStrategy`: owner only for marketplace Orders; the default window only for non-marketplace guest Orders | Keeps guest behaviour where it is legitimate | A custom extension point plus tests; must decide how marketplace Orders are recognised (aggregate and seller Orders) |
 | O3 | Storefront-side: do not render personal data on the confirmation page for unauthenticated requests | Reduces impact only on our UI; the API stays open | Does not fix the API; not sufficient alone |
+| O5 | Enforce ADR-021 at the marketplace order transition: reject an unauthenticated transition into `ArrangingPayment` on the Default Channel (in `order-transition.guard.ts` or the marketplace order process) | Makes the policy independent of the payment method; complements O1 | A change to the checkout transition: needs its own plan, tests (success and denial) and approval. Cart and contact entry stay open to guests |
 | O4 | Add rate limiting at the edge (infra) | Reduces automated probing of any endpoint | Infrastructure decision (ADR-019); complements, does not replace O1 or O2 |
 
-**Suggested candidate for review: O1 after confirming no enabled guest flow, with O2 as the fallback, plus O4 through the ADR-019 review.** The proof tests are small: B3.10c would flip to "anonymous holder of a recent code is refused", and the same test already proves the logged-in owner still reads the Order and that another logged-in buyer is refused (B3.10, B3.10a).
+**Suggested candidate for review: O1 (Vendure's native strategy, `'0s'`) together with O5 (enforce ADR-021 at the transition), as two separate approved PRs; O2 only if a legitimate guest order flow is later approved; O4 through the ADR-019 hardening backlog.** O2 is not automatically simpler or safer than O1: it needs rules for aggregate, seller and guest Orders, all tested.
+
+Proof already in place (tests only, PR #98): O1.1 shows the owner keeps access, another buyer is refused and an anonymous holder is refused under `'0s'`. Still to prove for O5 once approved: a guest cannot enter `ArrangingPayment`, a logged-in buyer can, and the guest cart survives login (G4). Still not inspected (decision D3): the default order-confirmation email and what Razorpay stores in the order `receipt`.
 
 ## 5. Owner decisions needed
 
-| # | Decision |
-|---|---|
-| D1 | Is any enabled storefront flow supposed to let an unauthenticated buyer complete or view an Order? |
-| D2 | Choose O0, O1, O2 or a combination |
-| D3 | Whether to inspect the default order-confirmation email template and the Razorpay receipt use as follow-up checks |
-| D4 | Whether O4 goes to the ADR-019 hardening backlog |
+| # | Decision | Status |
+|---|---|---|
+| D1 | Is any enabled storefront flow supposed to let an unauthenticated buyer complete or view an Order? | Evidence: ADR-021 says no; the guest flow stops at contact entry by policy but not by enforcement (G3). Owner to confirm "no" |
+| D2 | Choose O0, O1, O2, O5 or a combination | Proposed in review: O1 as the target, conditional on D1; O5 separately. Nothing approved |
+| D3 | Inspect the default order-confirmation email template and the Razorpay receipt use | Open |
+| D4 | Put O4 (edge rate limiting) into the ADR-019 hardening backlog | Proposed in review; not recorded in ADR-019 by this PR |
 
-Nothing in this page is implemented, and none of it authorises payment implementation, Finance/Legal approvals or production release.
+No production change is authorised by this page: neither `'0s'` nor the transition guard. Nothing in this page authorises payment implementation, Finance/Legal approvals or production release.
