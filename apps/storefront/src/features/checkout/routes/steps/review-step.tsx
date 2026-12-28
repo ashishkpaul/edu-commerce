@@ -2,19 +2,19 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Loader2, MapPin, Truck, CreditCard, Edit, Mail } from 'lucide-react';
+import { Loader2, MapPin, Truck, CreditCard, Edit } from 'lucide-react';
 import { useCheckout } from '../checkout-provider';
 import { placeOrder as placeOrderAction } from '../actions';
 import { Price } from '@/features/pricing/price';
 import {useTranslations} from 'next-intl';
 
 interface ReviewStepProps {
-  onEditStep: (step: 'contact' | 'shipping' | 'delivery' | 'payment') => void;
+  onEditStep: (step: 'shipping' | 'delivery' | 'payment') => void;
 }
 
 export default function ReviewStep({ onEditStep }: ReviewStepProps) {
   const t = useTranslations('Checkout');
-  const { order, paymentMethods, selectedPaymentMethodCode, isGuest } = useCheckout();
+  const { order, paymentMethods, selectedPaymentMethodCode } = useCheckout();
   const [loading, setLoading] = useState(false);
 
   const selectedPaymentMethod = paymentMethods.find(
@@ -40,32 +40,7 @@ export default function ReviewStep({ onEditStep }: ReviewStepProps) {
     <div className="space-y-6">
       <h3 className="font-semibold text-lg">{t('reviewYourOrder')}</h3>
 
-      <div className={`grid grid-cols-1 gap-6 ${isGuest ? 'md:grid-cols-2 lg:grid-cols-4' : 'md:grid-cols-3'}`}>
-        {isGuest && order.customer && (
-          <div className="space-y-3">
-            <div className="flex items-center gap-2">
-              <Mail className="h-5 w-5 text-muted-foreground" />
-              <h4 className="font-medium">{t('contact')}</h4>
-            </div>
-            <div className="text-sm space-y-3">
-              <div>
-                <p className="font-medium">
-                  {order.customer.firstName} {order.customer.lastName}
-                </p>
-                <p className="text-muted-foreground">{order.customer.emailAddress}</p>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onEditStep('contact')}
-              >
-                <Edit className="h-4 w-4 mr-1" />
-                {t('edit')}
-              </Button>
-            </div>
-          </div>
-        )}
-
+      <div className={`grid grid-cols-1 gap-6 md:grid-cols-3`}>
         {/* Shipping Address */}
         <div className="space-y-3">
           <div className="flex items-center gap-2">

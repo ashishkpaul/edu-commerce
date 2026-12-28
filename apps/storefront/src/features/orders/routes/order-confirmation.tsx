@@ -8,7 +8,9 @@ import {Price} from '@/features/pricing/price';
 import {notFound} from 'next/navigation';
 import {getRouteLocale} from '@/platform/i18n/server';
 import {getTranslations} from 'next-intl/server';
-import {query} from '@/platform/vendure/api';
+import {query, VendureGraphQLError} from '@/platform/vendure/api';
+import {redirect} from '@/platform/i18n/navigation';
+import {getActiveCustomerOrThrow} from '@/features/account/customer';
 import {graphql} from '@/platform/vendure/graphql';
 
 const GetOrderByCodeQuery = graphql(`
@@ -59,8 +61,24 @@ export async function OrderConfirmation({paramsPromise}: OrderConfirmationProps)
     const locale = await getRouteLocale();
     const t = await getTranslations({locale, namespace: 'OrderConfirmation'});
 
-    const {data} = await query(GetOrderByCodeQuery, {code}, {useAuthToken: true});
-    const order = data.orderByCode;
+    // Order access is owner-only (ADR-021 Amendment 1): a guest signs in first and returns here.
+    const customer = await getActiveCustomerOrThrow();
+    if (!customer) {
+        return redirect({href: `/sign-in?redirectTo=${encodeURIComponent(`/order-confirmation/${code}`)}`, locale});
+    }
+
+    // The server refuses an order that belongs to someone else (or does not exist) with Vendure's Forbidden
+    // error: that is a 404 for the buyer. Any other failure (API down, HTTP error, schema error) is not a
+    // "not found" and is rethrown so it surfaces as an error instead of a misleading 404.
+    let order;
+    try {
+        order = (await query(GetOrderByCodeQuery, {code}, {useAuthToken: true})).data.orderByCode;
+    } catch (error) {
+        if (error instanceof VendureGraphQLError && error.hasCode('FORBIDDEN')) {
+            notFound();
+        }
+        throw error;
+    }
 
     if (!order) {
         notFound();
