@@ -24,6 +24,7 @@
 | `testing/VENDURE-PLUGIN-TESTING.md` | Proposed Vendure-first procedure and test standard for custom plugins on Vendure 3.9.0; baseline not yet verified by an automated run |
 | `testing/PR-B-BASELINE-TEST-PLAN.md` | Proposal (documentation only, nothing approved): detailed test cases, fixtures, assertions, commands and pass/fail criteria for the marketplace baseline suites (PR B) on the e2e harness; migration gate listed separately |
 | `testing/seller-verification-e2e.md` | Onboarding verification guide: automated suite, live smoke test, category-assignment checks |
+| `security/PAYMENT-METHOD-CHANNEL-ISOLATION.md` | Finding (documentation and a finding-recording test only, no mitigation chosen): a PaymentMethod created while a seller Channel is active is also in Default and eligible at marketplace checkout; seller-Channel delete only unassigns; options and the owner decision needed |
 | `guides/SERVICE-ENQUIRIES.md` | Service Enquiries guide for Customers, sellers and portal operators, with a status label for every feature (implemented, gated or not implemented) and the gaps that block the end-to-end flow |
 | `ops/RUNBOOK.md` | Access points, dashboard proxy, env/secrets inventory, pre-launch checklist |
 | `ops/ASSET-STORAGE.md` | S3-compatible asset storage on OCI: live check, copy of existing assets, Cloudflare `/assets` rules, cutover, rollback, credential rotation, recovery |
