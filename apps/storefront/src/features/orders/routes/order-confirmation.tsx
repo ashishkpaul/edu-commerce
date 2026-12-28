@@ -13,6 +13,9 @@ import {redirect} from '@/platform/i18n/navigation';
 import {getActiveCustomer} from '@/features/account/customer';
 import {graphql} from '@/platform/vendure/graphql';
 
+// Vendure's translated message for ForbiddenError (`error.forbidden`); the query helper keeps only the message.
+const VENDURE_FORBIDDEN_MESSAGE = 'You are not currently authorized to perform this action';
+
 const GetOrderByCodeQuery = graphql(`
     query GetOrderByCode($code: String!) {
         orderByCode(code: $code) {
@@ -67,10 +70,18 @@ export async function OrderConfirmation({paramsPromise}: OrderConfirmationProps)
         return redirect({href: `/sign-in?redirectTo=${encodeURIComponent(`/order-confirmation/${code}`)}`, locale});
     }
 
-    // The server refuses an order that belongs to someone else (or does not exist) with the same error.
-    const order = await query(GetOrderByCodeQuery, {code}, {useAuthToken: true})
-        .then(result => result.data.orderByCode)
-        .catch(() => null);
+    // The server refuses an order that belongs to someone else (or does not exist) with Vendure's Forbidden
+    // error: that is a 404 for the buyer. Any other failure (API down, HTTP error, schema error) is not a
+    // "not found" and is rethrown so it surfaces as an error instead of a misleading 404.
+    let order;
+    try {
+        order = (await query(GetOrderByCodeQuery, {code}, {useAuthToken: true})).data.orderByCode;
+    } catch (error) {
+        if (error instanceof Error && error.message.includes(VENDURE_FORBIDDEN_MESSAGE)) {
+            notFound();
+        }
+        throw error;
+    }
 
     if (!order) {
         notFound();

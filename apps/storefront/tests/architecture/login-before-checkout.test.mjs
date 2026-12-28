@@ -34,6 +34,13 @@ test('the order confirmation page requires a signed-in buyer and returns to the 
     assert.match(page, /redirectTo=\$\{encodeURIComponent\(`\/order-confirmation\/\$\{code\}`\)\}/);
 });
 
+test('order confirmation maps only the Forbidden error to 404 and does not swallow other failures', async () => {
+    const page = await read('features/orders/routes/order-confirmation.tsx');
+    assert.match(page, /VENDURE_FORBIDDEN_MESSAGE/);
+    assert.doesNotMatch(page, /\.catch\(\(\) => null\)/);
+    assert.match(page, /throw error;/);
+});
+
 test('email verification sends the guest session token so the guest cart is merged', async () => {
     const actions = await read('features/authentication/routes/verify/actions.ts');
     assert.match(actions, /VerifyCustomerAccountMutation, \{[\s\S]*?\}, \{useAuthToken: true\}\)/);
