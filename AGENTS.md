@@ -95,6 +95,19 @@ curl -s http://127.0.0.1:3002/admin-api -H 'Content-Type: application/json' \
 4. When docs and code disagree, report it. Do not silently pick one.
 5. For provisioning, auth, payments or tenancy, propose a plan and wait for approval.
 
+## Before you review
+
+Use this when reviewing a pull request, or when another reviewer's findings are pasted to you. A review that skips these steps is not complete.
+
+1. **Check the current state first.** Read the PR's status, head commit and files changed from GitHub, and whether related PRs have merged. Do not rely on a summary, an earlier review or your memory of the branch.
+2. **Find the governing record.** Name the ADRs, decisions (`docs/governance/DECISION-REGISTER.md`) and plan documents the change touches, and their status. A Proposed ADR or a plan does not authorise code. Say which gates are open.
+3. **Check what already exists.** Search the repository for existing implementations, helpers and tests before calling something missing or new. Name the tests the change reuses and the ones it adds.
+4. **Verify claims at our version.** Check Vendure behaviour against `node_modules/@vendure/*` or the `v3.9.0` tag, not memory. Reference projects are study-only.
+5. **Say what was run and what was not.** There is no CI. State which commands were run and by whom, and report skipped tests (for example PostgreSQL migration tests without their variable) as skips, not passes. Do not claim to have rerun something you did not.
+6. **State what is not authorised.** Payment implementation, Finance and Legal approvals, production release and merging are never implied by an acceptance. Provisioning, auth, payments and tenancy need an approved plan.
+7. **Check safety.** No secrets, tokens or personal data in the diff, PR text, logs or review output. New configuration is declared in `environment.d.ts`, `vendure-config.ts` and the RUNBOOK. No generated or migration files were edited by hand.
+8. **Separate findings from decisions.** Report findings, evidence and risks. A recommendation in a pasted review is not an owner decision until the owner confirms it. The owner merges.
+
 ## Vendure rules
 
 - Put domain features in plugins. Scaffold with `npx vendure add` (non-interactive flags).
