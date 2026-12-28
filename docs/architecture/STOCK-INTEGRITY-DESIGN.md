@@ -88,8 +88,17 @@ Recorded after a pasted external review of this page and the owner's answers in 
 |---|---|---|
 | D1 | Run the Option A proof, test-only, in both ID configurations, with no change to production strategies | **Owner confirmed**; proof tracked in its own tests-only PR |
 | D2 | Amend ADR-013 §4/§8 | Waits for the proof result |
-| D3 | Aggregate-Order cancellation policy | Must be decided before any production implementation |
+| D3 | Aggregate-Order cancellation policy | Owner approved the **test-only proof** of the policy below on 28 Dec 2026 (result in the next section). Production implementation still needs its own approval |
 | D4 | S2 (detect `StockShortfallEvent`, create an actionable exception) in principle. Review addition: notify **both** the seller and the platform operator; the operator owns monitoring and escalation, the seller owns inventory correction. S2 only detects: the buyer's recovery or refund needs a separately approved process (payment capability, not authorised) | Proposed in review; not an owner decision |
 | D5 | Do not reserve stock at checkout for the local-seller pilot (abandoned carts would hold scarce stock of small shops) | Deferred, as proposed here |
 
 Until those are decided the baseline tests keep pinning the current behaviour as findings, and nothing in production code changes.
+
+### D3 proof (28 Dec 2026): test-only, no production change
+
+The owner approved a test-only proof of this aggregate-cancel policy under Option A. It approves the proof only: it does not authorise implementation, refunds, payment or gateway operations, and D2 still waits for its own decision.
+
+- **Policy proved.** Before fulfilment, cancelling the aggregate Order cancels each cancellable seller Order and releases its allocations. After fulfilment has started, each seller Order is handled separately and completed lines keep their `Sale`. Nothing touches payments or refunds.
+- **Mechanism (test harness only).** `test-harness/option-a-d3-policy.plugin.ts` adds an `OrderProcess.onTransitionEnd` hook that runs inside the cancel transaction and calls core's `OrderService.cancelOrder` for seller Orders with no active Fulfillment. A default-suite scan forbids application code from importing it.
+- **Tests.** `stock-option-a-d3.e2e.spec.ts`, both ID strategies: D3.0 control with the policy off (seller Order stays `PaymentSettled`, allocation held: the OA5 gap); D3.1 before fulfilment (both seller Orders `Cancelled`, `RELEASE` for every unit, payments and refunds unchanged); D3.2 one seller fulfilled (left alone, its `Sale` kept, can still ship; the other cancelled and released); D3.3 partial fulfilment inside one seller Order (left alone; the unfulfilled line's allocation stays held until the seller cancels that line, which releases only it); D3.4 an injected failure after the first seller Order is cancelled rolls back the aggregate cancel and every release.
+- **Not shown.** What a real implementation hooks into (a Process in application code, a subscriber, or a different mechanism), the seller-facing messaging, buyer refunds, and a seller Order left holding allocation after an aggregate cancel with started fulfilment (D3.3 shows it stays the seller's to finish or cancel). These need their own plan.
