@@ -1,7 +1,7 @@
 # Login before checkout: implementation plan
 
 **Status:** Proposal written for owner review (27 Dec 2026), **documentation only**. The owner authorised the implementation PRs (#104 server, #105 storefront) on 27 Dec 2026; that authorises implementation work only. **ADR acceptance (ADR-021 Amendment 1, DEC-103), merging, payment implementation, Finance/Legal approvals and production release are not authorised.** `AGENTS.md` requires a plan and approval before work on auth or checkout; this page is that plan. This PR makes no production code, configuration, migration or ADR status change.
-**Update (28 Dec 2026):** implementation PRs #104 (server) and #105 (storefront) are open and unmerged; see section 7 for the verification record. Governance status is unchanged: ADR-021 Amendment 1 and DEC-103 remain **Proposed**.
+**Update (28 Dec 2026):** implementation PRs #104 (server) and #105 (storefront) were merged by the owner on 28 Dec 2026; see section 7 for the verification record and section 8 for the implementation record. Governance status is unchanged: ADR-021 Amendment 1 and DEC-103 remain **Proposed**.
 **Decision it serves:** [ADR-021](../adr/ADR-021-guest-checkout-policy.md) Amendment 1 (Proposed) and DEC-103 (Proposed).
 **Evidence:** PR #98 (G1 to G6, O1.1, O1.2: today's baseline) and PR #101 (L1 to L5: the same checks with Vendure-native configuration), both tests only. Background: `docs/architecture/ORDER-BY-CODE-ACCESS-NOTE.md` (PR #96).
 **Gates this page does not touch:** payment implementation (not authorised), Razorpay ownership logic, refunds, ADR-023, Finance/Legal approvals, production release.
@@ -76,11 +76,11 @@ Guest carts are kept through login. After login the buyer returns to checkout.
 | Q4 | Should branded seller-Channel storefronts also require login at checkout? | Yes, same policy |
 | Q5 | Ship PR 1 and PR 2 together? | Yes |
 
-## 7. Verification record (28 Dec 2026): evidence only, combined verification not complete
+## 7. Verification record (28 Dec 2026): evidence; owner accepted it for the merge decision
 
-**Status:** ADR-021 Amendment 1 **Proposed**. DEC-103 **Proposed**. PR #104 (server, head `10d4d0f`) and PR #105 (storefront, head `98fd82a`) are **open and unmerged**; they release together. This section records evidence. It does not mark the combined verification complete: the owner's review is pending, and no real payment gateway was exercised (section 7.5 uses a mock handler).
+**Status:** ADR-021 Amendment 1 **Proposed**. DEC-103 **Proposed**. PR #104 and PR #105 were reviewed with this evidence and merged by the owner on 28 Dec 2026 (see section 8). This section records evidence as it stood when the PRs were reviewed. It uses a mock payment handler only (section 7.5); no real payment gateway was exercised.
 
-Owner direction recorded (27 Dec 2026): Q1 to Q5 answered as recommended in section 6 (Vendure-native configuration only, no custom block on guest address storing, global policy including seller storefronts, server and storefront released together); implementation PRs authorised, all PRs kept unmerged until the combined verification passes.
+Owner direction recorded (27 Dec 2026): Q1 to Q5 answered as recommended in section 6 (Vendure-native configuration only, no custom block on guest address storing, global policy including seller storefronts, server and storefront released together); implementation PRs authorised, all PRs kept unmerged until the combined verification (merged afterwards, section 8) until the combined verification passes.
 
 ### 7.1 Verified
 
@@ -145,3 +145,16 @@ An earlier browser run appeared to show Place Order not reaching the confirmatio
 - **A PaymentMethod created in the seller Channel context was also assigned to the Default channel** (the Default channel list showed it right after creation). Deleting it with the seller Channel token returned `DELETED` for the seller Channel, but it was still listed in the Default channel afterwards. That is Vendure core behaviour seen in the scratch server, and the effect on the marketplace storefront's eligible payment methods was **not tested**. It matters for the seller-account Razorpay design (DEC-092 Channel isolation) and should be examined there before any seller payment method is created in production. It is recorded as an open question, not a defect in this change.
 
 **Removal.** The scratch PaymentMethod was deleted through the Admin API (seller Channel listing empty afterwards), and because the Default channel kept it, the whole scratch `e2e_*` database was then dropped on the scratch cluster. The scratch spec file and the processes were removed; `AGENTS.md` was restored. Nothing from this setup is in any PR.
+
+## 8. Implementation record (28 Dec 2026)
+
+| Item | Record |
+|---|---|
+| Server policy, PR #104 | Merged by the owner, 28 Dec 2026 06:43 UTC, merge commit `b3ace81e39d3467728b24d9eb66e66a041a0e45b`. `checkout-policy.config.ts`, `orderOptions` in `vendure-config.ts`, default-suite config test (development and production environments), e2e L1-L5, RUNBOOK checklist line. No migration, no environment variable. |
+| Storefront, PR #105 | Merged by the owner, 28 Dec 2026 06:44 UTC, merge commit `17b1b57473ca6949894cbed96beb73d94680a658`. Login required at checkout and order confirmation, guest contact step removed, verify action keeps the guest cart, strict customer lookup (`getActiveCustomerOrThrow`), `VendureGraphQLError` with `FORBIDDEN` mapped to 404, 8 source-level guard tests. |
+| Registration cart proof, PR #103 | Merged, merge commit `9f7f7e9`. |
+| Plan and ADR amendment text, PR #102 | Merged, merge commit `e124b55`. |
+| Owner decision | The owner accepted the combined verification of #104 and #105 as sufficient for the merge decision (28 Dec 2026). The server and storefront changes shipped to `main` together. |
+| Governance status | ADR-021 Amendment 1 and DEC-103 remain **Proposed** until the owner explicitly accepts them. Production release is not authorised. |
+| Evidence limits | Results are author-reported local and scratch runs; the repository has no CI. The storefront fault-injection checks (V9b, V9c) are scratch evidence, not committed tests. Section 7.5 used a mock payment handler, not Razorpay. |
+| Separate gates (unchanged) | D3 (aggregate-cancel stock release policy); B0.5 (`ownerChannelId`, a read-only survey exists, no decision); seller PaymentMethod Channel isolation (tracked by no decision yet); real Razorpay integration (not authorised). |
