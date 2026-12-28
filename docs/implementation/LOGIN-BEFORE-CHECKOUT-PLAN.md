@@ -1,6 +1,6 @@
 # Login before checkout: implementation plan
 
-**Status:** Proposal for owner review (27 Dec 2026). **Documentation only.** Nothing here is approved. `AGENTS.md` requires a plan and approval before work on auth or checkout; this page is that plan. No production code, configuration, migration or ADR status changes in this PR.
+**Status:** Proposal written for owner review (27 Dec 2026), **documentation only**. The owner authorised the implementation PRs (#104 server, #105 storefront) on 27 Dec 2026; that authorises implementation work only. **ADR acceptance (ADR-021 Amendment 1, DEC-103), merging, payment implementation, Finance/Legal approvals and production release are not authorised.** `AGENTS.md` requires a plan and approval before work on auth or checkout; this page is that plan. This PR makes no production code, configuration, migration or ADR status change.
 **Update (28 Dec 2026):** implementation PRs #104 (server) and #105 (storefront) are open and unmerged; see section 7 for the verification record. Governance status is unchanged: ADR-021 Amendment 1 and DEC-103 remain **Proposed**.
 **Decision it serves:** [ADR-021](../adr/ADR-021-guest-checkout-policy.md) Amendment 1 (Proposed) and DEC-103 (Proposed).
 **Evidence:** PR #98 (G1 to G6, O1.1, O1.2: today's baseline) and PR #101 (L1 to L5: the same checks with Vendure-native configuration), both tests only. Background: `docs/architecture/ORDER-BY-CODE-ACCESS-NOTE.md` (PR #96).
@@ -78,7 +78,7 @@ Guest carts are kept through login. After login the buyer returns to checkout.
 
 ## 7. Verification record (28 Dec 2026): evidence only, combined verification not complete
 
-**Status:** ADR-021 Amendment 1 **Proposed**. DEC-103 **Proposed**. PR #104 (server, head `fdaaa7b`) and PR #105 (storefront, head `f595151`) are **open and unmerged**; they release together. This section records evidence. It does not mark the combined verification complete: seller-storefront payment is unverified and the owner's review is pending.
+**Status:** ADR-021 Amendment 1 **Proposed**. DEC-103 **Proposed**. PR #104 (server, head `10d4d0f`) and PR #105 (storefront, head `a4e20ef`) are **open and unmerged**; they release together. This section records evidence. It does not mark the combined verification complete: seller-storefront payment is unverified and the owner's review is pending.
 
 Owner direction recorded (27 Dec 2026): Q1 to Q5 answered as recommended in section 6 (Vendure-native configuration only, no custom block on guest address storing, global policy including seller storefronts, server and storefront released together); implementation PRs authorised, all PRs kept unmerged until the combined verification passes.
 
@@ -94,6 +94,8 @@ Owner direction recorded (27 Dec 2026): Q1 to Q5 answered as recommended in sect
 | V6 | Fresh marketplace buyer completes checkout through Place Order and reaches `/order-confirmation/<code>` | Browser, clean fixture | Pass |
 | V7 | Owner can view the order; a guest opening the same confirmation URL is redirected to sign-in (`redirectTo=%2Forder-confirmation%2F<code>`) and cannot see the order | Browser, clean fixture | Pass |
 | V8 | Guest redirect, login return and cart merge on a branded seller storefront (seller channel token) | Browser | Pass |
+| V9a | Policy test covers both a development and a complete (made-up) production environment | `checkout-policy-config.spec.ts`, 4 tests (#104, after review) | Pass |
+| V9b | Signed-in buyer opening an unknown order code gets the 404 page; other lookup failures are rethrown, not shown as 404 | Browser plus source guard test (#105, after review) | Pass |
 | V9 | Default suite against the real server config (excluding OTP concurrency integration): 685 passed, 112 skipped (PostgreSQL-gated) | `vitest` (#104) | Pass |
 
 ### 7.2 Still unverified
