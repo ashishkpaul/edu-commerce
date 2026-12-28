@@ -1,6 +1,6 @@
 # FulfilmentDispatchPlugin: foundation plan (PR A and PR B)
 
-**Status:** Proposal for owner review (28 Dec 2026), **documentation only**. **No code is authorised.** [DEC-101](../governance/DECISION-REGISTER.md) says "no code authorised" and ADR-020 says nothing is built until ADR-017 Phase 10 starts. This page is the plan `AGENTS.md` requires before work on fulfilment and tenancy. It becomes actionable only if the owner both approves it and amends DEC-101 (question Q1). ADR-017 and ADR-020 keep their current status. Real Razorpay, refunds, returns, delivery fees and rider payouts are out of scope.
+**Status:** Proposal for owner review (28 Dec 2026), **documentation only**. **No code is authorised.** [DEC-101](../governance/DECISION-REGISTER.md) says "no code authorised" and ADR-020 says nothing is built until ADR-017 Phase 10 starts. This page is the plan `AGENTS.md` requires before work on fulfilment and tenancy. The owner approved the limited A/B scope in principle and DEC-101 Amendment 1 records it (28 Dec 2026), but **coding still needs the owner's explicit approval of this amended plan**; Q2 to Q4 are still open. ADR-017 and ADR-020 keep their current status. Real Razorpay, refunds, returns, delivery fees and rider payouts are out of scope.
 
 **Origin:** an external review (28 Dec 2026) recommended starting with a disabled-by-default plugin foundation and the Fulfillment veto. This plan checks that against the repository and splits it into reviewable steps.
 
@@ -123,13 +123,13 @@ PR C (`DispatchRequest`, idempotent job, provider interface, retries, kill switc
 | Scope creep into money, returns or provider integration | Out of scope here; gated by ADR-018, ADR-011 section 8 and the driver contract |
 
 ## 6. Owner decisions needed
-- **Q1.** Authorise PR A and PR B as code work. This requires amending DEC-101's "no code authorised" for exactly this scope (disabled foundation and veto only). I do not change DEC-101 or ADR-017/ADR-020 in this PR.
+- **Q1. Approved in principle by the owner, 28 Dec 2026, conditional.** PR A and PR B as code work, limited to the disabled foundation and the veto, with provider execution, enabled zones and production activation excluded. [DEC-101 Amendment 1](../governance/DECISION-REGISTER.md) records this. It is **not** permission to start coding: the owner must still approve this amended plan explicitly. ADR-017 and ADR-020 are unchanged.
 - **Q2.** Confirm names and paths: `fulfilment-dispatch/` and `fulfilment-contracts/` under `apps/server/src/plugins/`.
 - **Q3.** Confirm no global environment variable in PR A and B (dispatch off by construction).
 - **Q4.** Confirm the `local-hub` handler is registered in PR B with creation refused until PR C (otherwise the veto cannot be proved through a handler).
 - **Q5.** Operations page location (plugin Dashboard extension or Super Admin section) is **deferred** to its UI PR; no decision needed now.
-- **Q6.** What happens to a dispatch that ends `FAILED` after retries: ADR-017 section 2 says an operations alert and seller notification, with the fallback in section 6, but does not say who may cancel its Fulfillment. PR B refuses people (fail closed) and leaves the resolution to PR C and the audited override.
+- **Q6. Approved by the owner, 28 Dec 2026.** A dispatch that ends `FAILED` is resolved only by an **audited operator action**; sellers and ordinary administrators cannot cancel it. PR B refuses people on `FAILED` (fail closed) and builds no operator action; that action belongs to a later PR together with the audited override.
 - **Q7. Accepted by the owner, 28 Dec 2026.** PR B's test lane is the harness-only wrapper of `createFulfillment` (section 3.2) rather than a production-enabled test zone, which is left to PR C. This approves the test design only; it authorises no code.
 - **Q8. Accepted by the owner, 28 Dec 2026.** The PostgreSQL migration-test variable is the new `DISPATCH_TEST_PG_ADMIN_URL` (consistent with BBB and Reviews), not `E2E_PG_ADMIN_URL`. This authorises no code.
 
-Open: Q1 to Q6. Note on status of Q2 to Q4: a pasted review recommended approving them, but the owner has not confirmed them in this conversation, so they stay open here. Nothing in this plan authorises code.
+Open: Q2 to Q4 (and Q5, deferred). Note on status of Q2 to Q4: a pasted review recommended approving them, but the owner has not confirmed them in this conversation, so they stay open here. Nothing in this plan authorises code.
