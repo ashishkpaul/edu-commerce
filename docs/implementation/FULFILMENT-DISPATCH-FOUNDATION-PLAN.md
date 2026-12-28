@@ -39,6 +39,7 @@ PR A adds no dispatch behaviour. Its tests establish that registering the disabl
 The normal default suite and e2e baseline remain required regression checks, but are not additional feature scenarios. Do not add stock, aggregate-cancellation, payment or D3 assertions to PR A.
 
 **PostgreSQL migration-test variable.** Use the explicit, plugin-specific `DISPATCH_TEST_PG_ADMIN_URL`, following the existing `BBB_TEST_PG_ADMIN_URL` and `REVIEWS_TEST_PG_ADMIN_URL` convention. Add it to the PostgreSQL testing instructions in `AGENTS.md` and to the new spec's header comment. It is test-only: do not add it to `environment.d.ts`, `vendure-config.ts` or the runtime RUNBOOK. If it is unset, the migration spec is skipped; report that as **SKIPPED**, never as passed. The author must also report a run with the variable set. Reusing `E2E_PG_ADMIN_URL` remains the alternative owner decision in Q8.
+
 ## 3. PR B: Fulfillment safety (veto wired to persisted status)
 
 Purpose: prove the veto and worker marker through a **registered handler** on Vendure 3.9.0 and tie them to a persisted dispatch status.
@@ -107,7 +108,8 @@ Add focused status-matrix and context coverage only. Run the relevant real-serve
 
 The new PR B evidence is therefore limited to the status matrix, context cases and production-configuration creation guard. Do not duplicate B4, the two existing unit specs or the migration spec.
 
-**Explicit exclusions from PR A and PR B.** Do not add or extend stock or aggregate-cancellation tests: `stock-rollback.e2e.spec.ts` (B2), `stock-aggregate-cancel-baseline.e2e.spec.ts`, `stock-option-a-proof.e2e.spec.ts), or the D3 cases. They belong to the separate stock-integrity workstream and remain outside this dispatch plan. The B2 baseline may continue to run as part of the repository's ordinary regression suite, but it is not dispatch acceptance evidence and must not be modified by PR A or B. No refund, gateway, payment, return or rider-payout tests are in scope.
+**Explicit exclusions from PR A and PR B.** Do not add or extend stock or aggregate-cancellation tests: `stock-rollback.e2e.spec.ts` (B2), `stock-aggregate-cancel-baseline.e2e.spec.ts`, `stock-option-a-proof.e2e.spec.ts`), or the D3 cases. They belong to the separate stock-integrity workstream and remain outside this dispatch plan. The B2 baseline may continue to run as part of the repository's ordinary regression suite, but it is not dispatch acceptance evidence and must not be modified by PR A or B. No refund, gateway, payment, return or rider-payout tests are in scope.
+
 ## 4. After B (not part of this plan)
 PR C (`DispatchRequest`, idempotent job, provider interface, retries, kill switch, test provider only), PR D (signed inbox; needs the driver contract), PR E (evidence, handover code, operations). Each needs its own plan and approval. Provider dispatch is never enabled in production by A or B.
 
