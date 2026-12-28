@@ -1,6 +1,7 @@
 # Login before checkout: implementation plan
 
 **Status:** Proposal for owner review (27 Dec 2026). **Documentation only.** Nothing here is approved. `AGENTS.md` requires a plan and approval before work on auth or checkout; this page is that plan. No production code, configuration, migration or ADR status changes in this PR.
+**Update (28 Dec 2026):** implementation PRs #104 (server) and #105 (storefront) are open and unmerged; see section 7 for the verification record. Governance status is unchanged: ADR-021 Amendment 1 and DEC-103 remain **Proposed**.
 **Decision it serves:** [ADR-021](../adr/ADR-021-guest-checkout-policy.md) Amendment 1 (Proposed) and DEC-103 (Proposed).
 **Evidence:** PR #98 (G1 to G6, O1.1, O1.2: today's baseline) and PR #101 (L1 to L5: the same checks with Vendure-native configuration), both tests only. Background: `docs/architecture/ORDER-BY-CODE-ACCESS-NOTE.md` (PR #96).
 **Gates this page does not touch:** payment implementation (not authorised), Razorpay ownership logic, refunds, ADR-023, Finance/Legal approvals, production release.
@@ -74,3 +75,40 @@ Guest carts are kept through login. After login the buyer returns to checkout.
 | Q3 | Block guests from storing a shipping address server-side? | No: custom code for no completable order |
 | Q4 | Should branded seller-Channel storefronts also require login at checkout? | Yes, same policy |
 | Q5 | Ship PR 1 and PR 2 together? | Yes |
+
+## 7. Verification record (28 Dec 2026): evidence only, combined verification not complete
+
+**Status:** ADR-021 Amendment 1 **Proposed**. DEC-103 **Proposed**. PR #104 (server, head `fdaaa7b`) and PR #105 (storefront, head `f595151`) are **open and unmerged**; they release together. This section records evidence. It does not mark the combined verification complete: seller-storefront payment is unverified and the owner's review is pending.
+
+Owner direction recorded (27 Dec 2026): Q1 to Q5 answered as recommended in section 6 (Vendure-native configuration only, no custom block on guest address storing, global policy including seller storefronts, server and storefront released together); implementation PRs authorised, all PRs kept unmerged until the combined verification passes.
+
+### 7.1 Verified
+
+| # | Check | How | Result |
+|---|---|---|---|
+| V1 | Real server config uses both strategies (guest checkout off, anonymous order-by-code window `0s`) | Default-suite test `checkout-policy-config.spec.ts` loading `vendure-config.ts` (#104) | Pass |
+| V2 | Guest browses and carts; `setCustomerForOrder` refused; guest refused at `ArrangingPayment`; login keeps the cart and the buyer pays; other buyer and anonymous refused by order code | e2e L1 to L5 in `checkout-policy.e2e.spec.ts` (#104) | Pass in both ID configurations (`testing` and `default`) |
+| V3 | Registration cart behaviour | e2e R0 to R2 (#103): verifying with the guest token merges the cart; verifying without it strands the cart in the guest session | Pass in both ID configurations |
+| V4 | Guest `/checkout` redirects to `/sign-in?redirectTo=/checkout`; sign-in returns to checkout with the guest cart merged; no Contact step | Browser (Playwright, scratch server plus `next dev`), marketplace storefront | Pass |
+| V5 | Register, then open the verify link in the same browser: cart kept, signed in, checkout reachable | Browser. Negative control with the verify action reverted to no `useAuthToken`: cart lost and checkout bounced to the cart | Pass; the fix is necessary |
+| V6 | Fresh marketplace buyer completes checkout through Place Order and reaches `/order-confirmation/<code>` | Browser, clean fixture | Pass |
+| V7 | Owner can view the order; a guest opening the same confirmation URL is redirected to sign-in (`redirectTo=%2Forder-confirmation%2F<code>`) and cannot see the order | Browser, clean fixture | Pass |
+| V8 | Guest redirect, login return and cart merge on a branded seller storefront (seller channel token) | Browser | Pass |
+| V9 | Default suite against the real server config (excluding OTP concurrency integration): 685 passed, 112 skipped (PostgreSQL-gated) | `vitest` (#104) | Pass |
+
+### 7.2 Still unverified
+
+- **Payment on a branded seller storefront.** The scratch fixture has no payment method in the seller channel (checkout shows "No payment methods available"). This is a fixture limit, not a known defect, but it is not proved. Server L4 proves an authenticated buyer can pay on the server side only.
+- Owner review of #102, #104 and #105 together.
+- Order-confirmation email and the Razorpay `receipt` content (R7) are still not inspected.
+- The storefront's own `npm test` has two failures that also occur on main and are unrelated (`boundaries.test.mjs`, `messages.test.mjs`).
+
+### 7.3 Correction
+
+An earlier browser run appeared to show Place Order not reaching the confirmation page. That was a defect in the Playwright script: it selected the "Review & Place Order" accordion header (also a button) instead of the Place Order button. It was not a `placeOrder` fault. The clean-fixture rerun (V6, V7) passed.
+
+### 7.4 Open items (unchanged by this record)
+
+- **D3** (aggregate-cancel stock release policy under Option A): open.
+- **B0.5** (`ownerChannelId` removal): not approved; no implementation without explicit confirmation and an approved plan.
+- Payment implementation remains not authorised; no Finance/Legal approval is implied.
