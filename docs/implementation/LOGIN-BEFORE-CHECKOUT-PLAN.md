@@ -78,7 +78,7 @@ Guest carts are kept through login. After login the buyer returns to checkout.
 
 ## 7. Verification record (28 Dec 2026): evidence only, combined verification not complete
 
-**Status:** ADR-021 Amendment 1 **Proposed**. DEC-103 **Proposed**. PR #104 (server, head `10d4d0f`) and PR #105 (storefront, head `a4e20ef`) are **open and unmerged**; they release together. This section records evidence. It does not mark the combined verification complete: the owner's review is pending, and no real payment gateway was exercised (section 7.5 uses a mock handler).
+**Status:** ADR-021 Amendment 1 **Proposed**. DEC-103 **Proposed**. PR #104 (server, head `10d4d0f`) and PR #105 (storefront, head `98fd82a`) are **open and unmerged**; they release together. This section records evidence. It does not mark the combined verification complete: the owner's review is pending, and no real payment gateway was exercised (section 7.5 uses a mock handler).
 
 Owner direction recorded (27 Dec 2026): Q1 to Q5 answered as recommended in section 6 (Vendure-native configuration only, no custom block on guest address storing, global policy including seller storefronts, server and storefront released together); implementation PRs authorised, all PRs kept unmerged until the combined verification passes.
 
@@ -96,12 +96,14 @@ Owner direction recorded (27 Dec 2026): Q1 to Q5 answered as recommended in sect
 | V8 | Guest redirect, login return and cart merge on a branded seller storefront (seller channel token) | Browser | Pass |
 | V8b | Full branded-seller-storefront flow including payment and confirmation, seller owner sees the order | Browser plus Admin API, scratch mock payment method (section 7.5) | Pass |
 | V9a | Policy test covers both a development and a complete (made-up) production environment | `checkout-policy-config.spec.ts`, 4 tests (#104, after review) | Pass |
-| V9b | Signed-in buyer opening an unknown order code gets the 404 page; other lookup failures are rethrown, not shown as 404 | Browser plus source guard test (#105, after review) | Pass |
+| V9b | Signed-in buyer opening an unknown order code gets the 404 page via the `FORBIDDEN` error code; other lookup failures are rethrown, not shown as 404 | Real server in the browser, plus fault-injection with a scratch mock Shop API (#105, after review) | Pass |
+| V9c | A failed customer lookup (HTTP 500 or GraphQL error) at checkout or order confirmation shows an error, not the sign-in redirect; "no customer" still redirects to sign-in. Negative control with the lenient helper reproduces the bug | Fault injection with a scratch mock Shop API (#105, after review). Source-level guard tests are committed; the fault-injection runs are not committed tests | Pass |
 | V9 | Default suite against the real server config (excluding OTP concurrency integration): 685 passed, 112 skipped (PostgreSQL-gated) | `vitest` (#104) | Pass |
 
 ### 7.2 Still unverified
 
-- Razorpay's real seller-account integration (payment implementation is not authorised). Section 7.5 verifies the seller-channel checkout and payment lifecycle with a mock handler only.
+- Razorpay's real seller-account integration (payment implementation is not authorised).
+- Seller PaymentMethod Channel isolation (section 7.5 observation): not investigated. No seller payment method may be created in production until it is, under DEC-092. Section 7.5 verifies the seller-channel checkout and payment lifecycle with a mock handler only.
 - Owner review of #102, #104 and #105 together.
 - Order-confirmation email and the Razorpay `receipt` content (R7) are still not inspected.
 - The storefront's own `npm test` has two failures that also occur on main and are unrelated (`boundaries.test.mjs`, `messages.test.mjs`).
