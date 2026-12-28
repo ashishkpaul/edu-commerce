@@ -78,7 +78,7 @@ Guest carts are kept through login. After login the buyer returns to checkout.
 
 ## 7. Verification record (28 Dec 2026): evidence only, combined verification not complete
 
-**Status:** ADR-021 Amendment 1 **Proposed**. DEC-103 **Proposed**. PR #104 (server, head `10d4d0f`) and PR #105 (storefront, head `a4e20ef`) are **open and unmerged**; they release together. This section records evidence. It does not mark the combined verification complete: seller-storefront payment is unverified and the owner's review is pending.
+**Status:** ADR-021 Amendment 1 **Proposed**. DEC-103 **Proposed**. PR #104 (server, head `10d4d0f`) and PR #105 (storefront, head `a4e20ef`) are **open and unmerged**; they release together. This section records evidence. It does not mark the combined verification complete: the owner's review is pending, and no real payment gateway was exercised (section 7.5 uses a mock handler).
 
 Owner direction recorded (27 Dec 2026): Q1 to Q5 answered as recommended in section 6 (Vendure-native configuration only, no custom block on guest address storing, global policy including seller storefronts, server and storefront released together); implementation PRs authorised, all PRs kept unmerged until the combined verification passes.
 
@@ -94,13 +94,14 @@ Owner direction recorded (27 Dec 2026): Q1 to Q5 answered as recommended in sect
 | V6 | Fresh marketplace buyer completes checkout through Place Order and reaches `/order-confirmation/<code>` | Browser, clean fixture | Pass |
 | V7 | Owner can view the order; a guest opening the same confirmation URL is redirected to sign-in (`redirectTo=%2Forder-confirmation%2F<code>`) and cannot see the order | Browser, clean fixture | Pass |
 | V8 | Guest redirect, login return and cart merge on a branded seller storefront (seller channel token) | Browser | Pass |
+| V8b | Full branded-seller-storefront flow including payment and confirmation, seller owner sees the order | Browser plus Admin API, scratch mock payment method (section 7.5) | Pass |
 | V9a | Policy test covers both a development and a complete (made-up) production environment | `checkout-policy-config.spec.ts`, 4 tests (#104, after review) | Pass |
 | V9b | Signed-in buyer opening an unknown order code gets the 404 page; other lookup failures are rethrown, not shown as 404 | Browser plus source guard test (#105, after review) | Pass |
 | V9 | Default suite against the real server config (excluding OTP concurrency integration): 685 passed, 112 skipped (PostgreSQL-gated) | `vitest` (#104) | Pass |
 
 ### 7.2 Still unverified
 
-- **Payment on a branded seller storefront.** The scratch fixture has no payment method in the seller channel (checkout shows "No payment methods available"). This is a fixture limit, not a known defect, but it is not proved. Server L4 proves an authenticated buyer can pay on the server side only.
+- Razorpay's real seller-account integration (payment implementation is not authorised). Section 7.5 verifies the seller-channel checkout and payment lifecycle with a mock handler only.
 - Owner review of #102, #104 and #105 together.
 - Order-confirmation email and the Razorpay `receipt` content (R7) are still not inspected.
 - The storefront's own `npm test` has two failures that also occur on main and are unrelated (`boundaries.test.mjs`, `messages.test.mjs`).
@@ -114,3 +115,31 @@ An earlier browser run appeared to show Place Order not reaching the confirmatio
 - **D3** (aggregate-cancel stock release policy under Option A): open.
 - **B0.5** (`ownerChannelId` removal): not approved; no implementation without explicit confirmation and an approved plan.
 - Payment implementation remains not authorised; no Finance/Legal approval is implied.
+
+### 7.5 Seller-channel checkout and payment (scratch setup and results, 28 Dec 2026)
+
+**Scope.** This verifies the seller-channel checkout and payment lifecycle with a mock handler. It does **not** verify Razorpay's real seller-account integration, any live gateway credential, or any real transaction.
+
+**Setup (scratch only, nothing committed).**
+- Throwaway server from the e2e harness (own `e2e_*` PostgreSQL database on a scratch cluster, port 3070) with the checkout policy of #104 set inline (`allowGuestCheckouts: false`, `DefaultOrderByCodeAccessStrategy('0s')`) and `CustomerAvatarPlugin` (the storefront's customer query needs it). No change to `vendure-config.ts` or any shared setting.
+- Storefront: `next dev` from the #105 branch with `VENDURE_CHANNEL_TOKEN` set to the Alpha Academy seller Channel token.
+- Before: the seller Channel had **no** payment method; the Default channel had only the fixture's `e2e-dummy-payment`.
+- Created through the Admin API (`createPaymentMethod`, called with the seller Channel token): code `scratch-seller-mock-payment`, enabled, handler Vendure `dummy-payment-handler` with `automaticSettle: true`. No gateway, no credentials.
+- Buyer: fixture `buyer1@example.test` (made-up fixture credentials).
+
+**Browser run (Playwright), all steps passed.**
+1. Guest adds Alpha Workbook on the seller storefront; the cart shows it.
+2. Guest opens `/en/checkout` and lands on `/en/sign-in?redirectTo=/checkout`.
+3. Buyer signs in and returns to `/en/checkout`; the guest cart item is in the checkout summary.
+4. Address, then one delivery option, then the payment step lists "Scratch seller mock payment" (no "No payment methods available" message).
+5. Review, Place Order, redirected to `/en/order-confirmation/<code>`; the owner sees the order lines.
+6. The same URL opened by a guest (fresh session) redirects to `/en/sign-in?redirectTo=%2Forder-confirmation%2F<code>` and shows no order.
+
+**Seller owner view (Admin API, seller Channel token, seller owner login).** The seller owner lists the order: state `PaymentSettled`, one line `A-PHYS-1`, customer `buyer1@example.test`, payment `Settled` via `scratch-seller-mock-payment`, total 50000 (minor units).
+
+**Observations.**
+- An earlier attempt ran against the wrong working tree (the docs branch, without the #105 storefront changes) and showed the old Contact step; I discarded it. A second attempt timed out waiting for the confirmation URL on a cold `next dev` compile; the order was nevertheless placed and settled (it is the second settled order in the seller list). The third run is the one recorded above.
+- The step-name capture in the script returned nothing in the third run, so this record does not rely on it; the Contact step's absence is recorded under V4.
+- **A PaymentMethod created in the seller Channel context was also assigned to the Default channel** (the Default channel list showed it right after creation). Deleting it with the seller Channel token returned `DELETED` for the seller Channel, but it was still listed in the Default channel afterwards. That is Vendure core behaviour seen in the scratch server, and the effect on the marketplace storefront's eligible payment methods was **not tested**. It matters for the seller-account Razorpay design (DEC-092 Channel isolation) and should be examined there before any seller payment method is created in production. It is recorded as an open question, not a defect in this change.
+
+**Removal.** The scratch PaymentMethod was deleted through the Admin API (seller Channel listing empty afterwards), and because the Default channel kept it, the whole scratch `e2e_*` database was then dropped on the scratch cluster. The scratch spec file and the processes were removed; `AGENTS.md` was restored. Nothing from this setup is in any PR.
