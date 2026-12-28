@@ -66,7 +66,7 @@ A post-payment guest Order has to be tied to a Customer for the review claim (AD
 
 ## Amendment 1 (Proposed, 27 Dec 2026): login before checkout
 
-**Status:** Proposed. Documentation only. Nothing below is implemented or authorised until the owner approves the plan in [`docs/implementation/LOGIN-BEFORE-CHECKOUT-PLAN.md`](../implementation/LOGIN-BEFORE-CHECKOUT-PLAN.md).
+**Status:** Proposed. Amendment 1 remains Proposed pending owner acceptance. Implementation work was authorised separately through the implementation plan ([`docs/implementation/LOGIN-BEFORE-CHECKOUT-PLAN.md`](../implementation/LOGIN-BEFORE-CHECKOUT-PLAN.md)) and exists in open, unmerged PRs #104 (server) and #105 (storefront); this does not constitute ADR acceptance, merge approval or production-release approval.
 **Why:** Test evidence (PR #98, tests only) showed the accepted rule above is **not enforced** at the order boundary: a guest who only set an email reached `ArrangingPayment` and, with the harness payment handler, `PaymentSettled` (finding G3). The guard this ADR calls for was never implemented. Separately, Vendure's default lets an anonymous caller read any order placed in the last two hours by its code, including a registered buyer's name, email and delivery address (B3.10c, `ORDER-BY-CODE-ACCESS-NOTE.md`).
 **Change in emphasis:** the original decision stopped guests at the payment boundary and left guest contact entry in place. The amendment moves the login wall **earlier, to the start of checkout**, which removes the guest-order cases entirely (no guest Order, contact entry, address entry for completion, payment or confirmation).
 
