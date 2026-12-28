@@ -129,7 +129,7 @@ PR C (`DispatchRequest`, idempotent job, provider interface, retries, kill switc
 - **Q4.** Confirm the `local-hub` handler is registered in PR B with creation refused until PR C (otherwise the veto cannot be proved through a handler).
 - **Q5.** Operations page location (plugin Dashboard extension or Super Admin section) is **deferred** to its UI PR; no decision needed now.
 - **Q6.** What happens to a dispatch that ends `FAILED` after retries: ADR-017 section 2 says an operations alert and seller notification, with the fallback in section 6, but does not say who may cancel its Fulfillment. PR B refuses people (fail closed) and leaves the resolution to PR C and the audited override.
-- **Q7.** Confirm that PR B's test lane is the harness-only wrapper of `createFulfillment` (section 3.2) rather than a production-enabled test zone, which I recommend leaving to PR C.
-- **Q8.** Confirm the PostgreSQL migration-test variable: new `DISPATCH_TEST_PG_ADMIN_URL` (recommended, consistent with BBB and Reviews) or reuse of `E2E_PG_ADMIN_URL`.
+- **Q7. Accepted by the owner, 28 Dec 2026.** PR B's test lane is the harness-only wrapper of `createFulfillment` (section 3.2) rather than a production-enabled test zone, which is left to PR C. This approves the test design only; it authorises no code.
+- **Q8. Accepted by the owner, 28 Dec 2026.** The PostgreSQL migration-test variable is the new `DISPATCH_TEST_PG_ADMIN_URL` (consistent with BBB and Reviews), not `E2E_PG_ADMIN_URL`. This authorises no code.
 
-Note on status of Q2 to Q4: a pasted review recommended approving them, but the owner has not confirmed them in this conversation, so they stay open here. Nothing in this plan authorises code.
+Open: Q1 to Q6. Note on status of Q2 to Q4: a pasted review recommended approving them, but the owner has not confirmed them in this conversation, so they stay open here. Nothing in this plan authorises code.
