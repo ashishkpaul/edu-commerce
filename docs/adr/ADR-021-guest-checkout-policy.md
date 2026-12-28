@@ -1,6 +1,6 @@
 # ADR-021 — Guest Checkout Policy
 
-**Status:** Accepted. **Amendment 1 proposed (27 Dec 2026), awaiting owner approval** (see the end of this page)  
+**Status:** Accepted. **Amendment 1 accepted by the owner, 28 Dec 2026** (see the end of this page)  
 **Date:** 11 December 2026 · **Revised:** 12 December 2026  
 **Owners:** Product / Engineering  
 **Releases:** 1.0+  
@@ -64,9 +64,9 @@ A post-payment guest Order has to be tied to a Customer for the review claim (AD
 
 ---
 
-## Amendment 1 (Proposed, 27 Dec 2026): login before checkout
+## Amendment 1 (Accepted, 28 Dec 2026): login before checkout
 
-**Status:** Proposed. Amendment 1 remains Proposed pending explicit owner acceptance. The implementation is merged to `main` (server policy #104, merge commit `b3ace81`; storefront #105, merge commit `17b1b57`, both 28 Dec 2026) and the owner accepted the combined verification as sufficient for the merge decision. Merging and accepting the verification are not acceptance of this amendment; production release is not authorised. Evidence: section 7 of [`docs/implementation/LOGIN-BEFORE-CHECKOUT-PLAN.md`](../implementation/LOGIN-BEFORE-CHECKOUT-PLAN.md).
+**Status:** Accepted by the owner on 28 Dec 2026 (proposed 27 Dec 2026). The implementation is merged to `main` (server policy #104, merge commit `b3ace81`; storefront #105, merge commit `17b1b57`, both 28 Dec 2026) after the owner accepted the combined verification. Acceptance of the amendment is separate from the merge and does **not** authorise production release, payment implementation or Finance/Legal approvals. Evidence: section 7 and the implementation record in section 8 of [`docs/implementation/LOGIN-BEFORE-CHECKOUT-PLAN.md`](../implementation/LOGIN-BEFORE-CHECKOUT-PLAN.md).
 **Why:** Test evidence (PR #98, tests only) showed the accepted rule above is **not enforced** at the order boundary: a guest who only set an email reached `ArrangingPayment` and, with the harness payment handler, `PaymentSettled` (finding G3). The guard this ADR calls for was never implemented. Separately, Vendure's default lets an anonymous caller read any order placed in the last two hours by its code, including a registered buyer's name, email and delivery address (B3.10c, `ORDER-BY-CODE-ACCESS-NOTE.md`).
 **Change in emphasis:** the original decision stopped guests at the payment boundary and left guest contact entry in place. The amendment moves the login wall **earlier, to the start of checkout**, which removes the guest-order cases entirely (no guest Order, contact entry, address entry for completion, payment or confirmation).
 

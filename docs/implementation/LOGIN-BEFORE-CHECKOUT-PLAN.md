@@ -1,8 +1,8 @@
 # Login before checkout: implementation plan
 
 **Status:** Proposal written for owner review (27 Dec 2026), **documentation only**. The owner authorised the implementation PRs (#104 server, #105 storefront) on 27 Dec 2026; that authorises implementation work only. **ADR acceptance (ADR-021 Amendment 1, DEC-103), merging, payment implementation, Finance/Legal approvals and production release are not authorised.** `AGENTS.md` requires a plan and approval before work on auth or checkout; this page is that plan. This PR makes no production code, configuration, migration or ADR status change.
-**Update (28 Dec 2026):** implementation PRs #104 (server) and #105 (storefront) were merged by the owner on 28 Dec 2026; see section 7 for the verification record and section 8 for the implementation record. Governance status is unchanged: ADR-021 Amendment 1 and DEC-103 remain **Proposed**.
-**Decision it serves:** [ADR-021](../adr/ADR-021-guest-checkout-policy.md) Amendment 1 (Proposed) and DEC-103 (Proposed).
+**Update (28 Dec 2026):** implementation PRs #104 (server) and #105 (storefront) were merged by the owner on 28 Dec 2026; see section 7 for the verification record and section 8 for the implementation record. The owner accepted ADR-021 Amendment 1 and DEC-103 on 28 Dec 2026.
+**Decision it serves:** [ADR-021](../adr/ADR-021-guest-checkout-policy.md) Amendment 1 (Accepted 28 Dec 2026) and DEC-103 (Accepted 28 Dec 2026).
 **Evidence:** PR #98 (G1 to G6, O1.1, O1.2: today's baseline) and PR #101 (L1 to L5: the same checks with Vendure-native configuration), both tests only. Background: `docs/architecture/ORDER-BY-CODE-ACCESS-NOTE.md` (PR #96).
 **Gates this page does not touch:** payment implementation (not authorised), Razorpay ownership logic, refunds, ADR-023, Finance/Legal approvals, production release.
 
@@ -78,7 +78,7 @@ Guest carts are kept through login. After login the buyer returns to checkout.
 
 ## 7. Verification record (28 Dec 2026): evidence; owner accepted it for the merge decision
 
-**Status:** ADR-021 Amendment 1 **Proposed**. DEC-103 **Proposed**. PR #104 and PR #105 were reviewed with this evidence and merged by the owner on 28 Dec 2026 (see section 8). This section records evidence as it stood when the PRs were reviewed. It uses a mock payment handler only (section 7.5); no real payment gateway was exercised.
+**Status (at review):** ADR-021 Amendment 1 and DEC-103 were **Proposed** when this evidence was reviewed; the owner accepted both on 28 Dec 2026 (section 8). PR #104 and PR #105 were reviewed with this evidence and merged by the owner on 28 Dec 2026 (see section 8). This section records evidence as it stood when the PRs were reviewed. It uses a mock payment handler only (section 7.5); no real payment gateway was exercised.
 
 Owner direction recorded (27 Dec 2026): Q1 to Q5 answered as recommended in section 6 (Vendure-native configuration only, no custom block on guest address storing, global policy including seller storefronts, server and storefront released together); implementation PRs authorised, all PRs kept unmerged until the combined verification (merged afterwards, section 8) until the combined verification passes.
 
@@ -155,6 +155,6 @@ An earlier browser run appeared to show Place Order not reaching the confirmatio
 | Registration cart proof, PR #103 | Merged, merge commit `9f7f7e9`. |
 | Plan and ADR amendment text, PR #102 | Merged, merge commit `e124b55`. |
 | Owner decision | The owner accepted the combined verification of #104 and #105 as sufficient for the merge decision (28 Dec 2026). The server and storefront changes shipped to `main` together. |
-| Governance status | ADR-021 Amendment 1 and DEC-103 remain **Proposed** until the owner explicitly accepts them. Production release is not authorised. |
+| Governance status | ADR-021 Amendment 1 and DEC-103 **Accepted by the owner, 28 Dec 2026** (a separate decision from accepting the verification). Production release is not authorised. |
 | Evidence limits | Results are author-reported local and scratch runs; the repository has no CI. The storefront fault-injection checks (V9b, V9c) are scratch evidence, not committed tests. Section 7.5 used a mock payment handler, not Razorpay. |
 | Separate gates (unchanged) | D3 (aggregate-cancel stock release policy); B0.5 (`ownerChannelId`, a read-only survey exists, no decision); seller PaymentMethod Channel isolation (tracked by no decision yet); real Razorpay integration (not authorised). |
