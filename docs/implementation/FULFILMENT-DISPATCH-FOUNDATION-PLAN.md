@@ -25,21 +25,20 @@ Purpose: close ADR-020 gate "registering with all zones disabled has no effect" 
 - Registration in `vendure-config.ts` with dispatch off. **No new environment variable** (nothing to mis-set); if a global switch is needed later (PR C) its variable goes in `environment.d.ts`, `vendure-config.ts` and `docs/ops/RUNBOOK.md` together.
 - Migration generated with `npx vendure migrate -g dispatch-zone-config`; never hand-edited, no `synchronize`.
 
-**Tests (completion evidence): four checks, reusing what exists**
+**Tests (completion evidence): four checks**
 
-PR A changes no behaviour, so its evidence is deliberately small. It adds two specs and reuses the rest; it adds no new seller, stock or payment scenario.
+PR A adds no dispatch behaviour. Its tests establish that registering the disabled plugin is inert, that the module boundaries hold, and that the schema migration is safe. Reuse existing regression coverage rather than adding new seller, stock or payment scenarios.
 
-| # | Check | New or reused |
+| # | Check | Required evidence |
 |---|---|---|
-| A1 | **Registration regression.** The existing `fulfilment-regression.e2e.spec.ts` (B4, manual path, roll-up, two sellers, permissions) runs with `FulfilmentDispatchPlugin` registered (dispatch off) through `createMarketplaceE2eConfig(..., extraPlugins)`, under both ID strategies, and passes unchanged. If the spec cannot take an extra plugin without edits, the only change is a one-line harness option, not new assertions. | **Reused** (B4); at most a harness option |
-| A2 | **Import boundaries (ADR-020).** One default-suite architecture spec that scans source: `seller-marketplace` imports nothing from `fulfilment-dispatch`; `fulfilment-contracts` imports neither plugin; `fulfilment-dispatch` does not read seller tables. | **New** |
-| A3 | **Migration.** A PostgreSQL integration spec runs the real migration chain on an empty database and on a populated one (existing seller, Channel and order rows) and checks `DispatchZoneConfig` exists with `enabled` defaulting to `false`. Gated on `DISPATCH_TEST_PG_ADMIN_URL` (see below). | **New** |
-| A4 | **Build and types.** Server build and `tsc` for the main and test configs (the two known test-config errors stay the only ones). | **Reused** (existing scripts) |
+| A1 | **Disabled-registration regression.** Run the existing `fulfilment-regression.e2e.spec.ts` (B4) with `FulfilmentDispatchPlugin` registered and dispatch disabled, using `createMarketplaceE2eConfig(..., extraPlugins)`. Run under both supported ID strategies. The existing B4 assertions must pass unchanged. If needed, make only the minimal harness change required to pass `extraPlugins`; do not duplicate or broaden B4 assertions. | Existing B4 suite reused; at most a harness option change. |
+| A2 | **Import boundaries.** Add one default-suite architecture spec proving: `seller-marketplace` does not import `fulfilment-dispatch`; `fulfilment-contracts` imports neither plugin; and `fulfilment-dispatch` does not import or query seller-owned tables. | One new spec. |
+| A3 | **PostgreSQL migration.** Add one integration spec that applies the real migration chain against both an empty database and a populated database containing existing seller, Channel and Order rows. Verify the `DispatchZoneConfig` table exists and its `enabled` column defaults to `false`. | One new PostgreSQL spec; no hand-written migration or schema synchronization. |
+| A4 | **Build and types.** Run the existing server build and TypeScript checks for the main and test configurations. The two already-known test-configuration errors must remain the only known errors; report them explicitly rather than treating them as newly passing. | Existing scripts reused. |
 
-The existing default suite and e2e baseline must stay green, but they are the regression net, not part of the new evidence. Stock and D3 proofs (`stock-rollback.e2e.spec.ts` B2, `stock-aggregate-cancel-baseline.e2e.spec.ts`, `stock-option-a-proof.e2e.spec.ts`) are **not** part of PR A or PR B (see section 3.3).
+The normal default suite and e2e baseline remain required regression checks, but are not additional feature scenarios. Do not add stock, aggregate-cancellation, payment or D3 assertions to PR A.
 
-**The PostgreSQL migration-test variable (stated explicitly, not a wildcard).** The repository has two existing conventions: `E2E_PG_ADMIN_URL` (e2e harness, throwaway `e2e_<file>` databases) and one variable per plugin for migration integration specs (`BBB_TEST_PG_ADMIN_URL`, `REVIEWS_TEST_PG_ADMIN_URL`, both named in `AGENTS.md`). PR A follows the per-plugin convention: **`DISPATCH_TEST_PG_ADMIN_URL`**, a role that can create databases, read only by the new spec. PR A adds it to the testing paragraph of `AGENTS.md` next to the other two and to the spec's header comment. It is a test-only variable, so it is not added to `environment.d.ts`, `vendure-config.ts` or the RUNBOOK (those are for runtime variables). When it is not set the spec is skipped and the PR description must report the skip as a skip, not as a pass; the author reports the run with the variable set, and the owner decides whether that is enough evidence. (Alternative if the owner prefers fewer variables: reuse `E2E_PG_ADMIN_URL`; I recommend the plugin-specific one for consistency with BBB and Reviews.)
-
+**PostgreSQL migration-test variable.** Use the explicit, plugin-specific `DISPATCH_TEST_PG_ADMIN_URL`, following the existing `BBB_TEST_PG_ADMIN_URL` and `REVIEWS_TEST_PG_ADMIN_URL` convention. Add it to the PostgreSQL testing instructions in `AGENTS.md` and to the new spec's header comment. It is test-only: do not add it to `environment.d.ts`, `vendure-config.ts` or the runtime RUNBOOK. If it is unset, the migration spec is skipped; report that as **SKIPPED**, never as passed. The author must also report a run with the variable set. Reusing `E2E_PG_ADMIN_URL` remains the alternative owner decision in Q8.
 ## 3. PR B: Fulfillment safety (veto wired to persisted status)
 
 Purpose: prove the veto and worker marker through a **registered handler** on Vendure 3.9.0 and tie them to a persisted dispatch status.
@@ -65,36 +64,50 @@ Rules for a person (seller or administrator), applied only to `local-hub` Fulfil
 
 The system worker (marker) is allowed every transition; it decides which it performs. In PR B it is only exercised in tests. An "inconsistent" status means a status that cannot exist for the Fulfillment's current state (for example `QUEUED` on a `Shipped` Fulfillment); the veto reads the persisted status and the transition's `from` state and refuses to rely on a status it cannot explain. The existing helper takes `dispatchStatus` as a free string, so PR B tightens it to the union and adds unit cases for unknown and inconsistent values. The seller's `CANCEL_REQUESTED` action (a mutation) and the worker's acknowledgement path belong to PR C, not B; B only has to refuse correctly when the status is already `CANCEL_REQUESTED`.
 
-### 3.2 How the tests exercise the real handler without a production bypass
+### 3.2 Test lane: exercise the registered handler without a production bypass
 
-The test must run the **registered** `local-hub` handler's `onFulfillmentTransition` (which calls `evaluateProviderTransition`), not the helper directly.
+The purpose of this lane is to test the production `local-hub` handler's real `onFulfillmentTransition` callback and veto. It must not replace or mock the transition callback.
 
-- A harness-only plugin, `src/test-harness/dispatch-test-lane.plugin.ts`, in the same style as the existing `failure-injection.plugin.ts`, is added to the e2e config through `extraPlugins`. It finds the registered `local-hub` handler in `config.shippingOptions.fulfillmentHandlers` and replaces **only its `createFulfillment`** with one that creates the Fulfillment and then sets a chosen `dispatchStatus` through `TransactionalConnection` inside the plugin (a service-level fixture, never SQL). The handler's `onFulfillmentTransition` is left exactly as the plugin registered it.
-- Production has no switch: `FulfilmentDispatchPlugin.init()` takes no gate option, and its real `createFulfillment` always refuses in PR B. `vendure-config.ts` registers only `FulfilmentDispatchPlugin`.
-- A default-suite spec fails if any file outside `src/test-harness` and `*.spec.ts` imports from `src/test-harness`, and if `vendure-config.ts` references the test plugin or sets a status.
-- Seller and administrator contexts come from real logins in the e2e harness; the ordinary internal context and the job-rebuilt context are produced as in the 26 Dec scratch proof; the trusted worker context comes from `createSystemWorkerContext()` imported by the spec (the spec is the only non-plugin importer, asserted by the export-surface test).
-- One extra test proves the seam is not live in production configuration: with only `FulfilmentDispatchPlugin` registered (no test plugin), creating a `local-hub` Fulfillment as seller and as administrator is refused and creates nothing.
+- Add a harness-only plugin, `src/test-harness/dispatch-test-lane.plugin.ts`, following the existing `failure-injection.plugin.ts` pattern. Register it only through the e2e harness's `extraPlugins`.
+- In test configuration, locate the registered `local-hub` handler and replace **only** its `createFulfillment` function. The replacement creates a real Fulfillment and sets the requested `dispatchStatus` through `TransactionalConnection` in a service-level fixture; it must not use direct SQL.
+- Leave the registered handler's `onFulfillmentTransition` untouched. All transition assertions must pass through Vendure's real transition pipeline and the production veto implementation.
+- The harness wrapper is not available in production. `FulfilmentDispatchPlugin.init()` has no test-gate option; `vendure-config.ts` registers only the production plugin. The production `createFulfillment` continues to refuse `local-hub` creation until PR C enables a functioning dispatch path.
+- Add a default-suite architecture spec that fails if production source imports `src/test-harness`, or if `vendure-config.ts` references the test plugin or assigns a test dispatch status. The test plugin must not be exported from production plugin barrels.
+- Use real seller and administrator logins from the e2e harness. Build ordinary internal and deserialized contexts using the existing context utilities / scratch-proof approach. Obtain the trusted worker context through the private factory in the focused test; assert that the factory is not exported from the plugin's public `index.ts`.
+- Add a production-configuration check with no test plugin: seller and administrator attempts to create a `local-hub` Fulfillment are refused and create no Fulfillment.
+- Run the real-server cases under both supported ID strategies. Keep test-only fixture setup isolated from production configuration and production source imports.
 
-### 3.3 PR B tests: reused, new, and kept out
+Do not enable a test Dispatch Zone in PR B. Without a worker or provider behind it, that would permit seller-created provider Fulfillments that cannot be dispatched. An enabled-zone creation path belongs to PR C, where dispatch work exists.
 
-**Reused unchanged**
-- `fulfilment-regression.e2e.spec.ts` (B4) with the real plugin registered, which now also has the `local-hub` handler: the `manual-fulfillment` path and B4.5 (the "before" baseline that `Shipped`/`Delivered` can be cancelled under the default process) must still pass for `manual-fulfillment`.
-- Unit specs `worker-context.spec.ts` and `provider-transition-veto.spec.ts`, extended only for the tightened status union (unknown and inconsistent values).
-- A3's migration spec, extended for the `dispatchStatus` column (empty and populated database).
+### 3.3 PR B tests: reuse, additions and exclusions
 
-**New (real Vendure 3.9.0 server, both ID strategies; each runs through the registered handler, section 3.2)**
-1. Seller context: the table in section 3.1 for every status value, including `CANCEL_REQUESTED`, `FAILED`, null, an unknown string and an inconsistent status. `Created -> Pending` is allowed; `Pending -> Shipped`, `Shipped -> Delivered` and both `Cancelled` moves from `Shipped`/`Delivered` are refused; `Pending -> Cancelled` is allowed only for `QUEUED`, refused for `ACCEPTED` with the cancel-request message.
-2. Administrator context: same results as seller (not a bypass).
-3. Ordinary internal context with no user, and a context rebuilt from `serialize()`/`deserialize()`: refused (fail closed).
-4. Trusted worker context (and its `copy()` inside a transaction): allowed.
-5. `manual-fulfillment` Fulfillments unchanged for every context above.
-6. Production-only registration refuses `local-hub` creation as seller and administrator and creates nothing (the seam is not live in production configuration).
-7. Export-surface spec: `createSystemWorkerContext` is not exported from the plugin `index.ts`; the test-harness import guard (section 3.2).
+**Reused regression coverage**
 
-**Why the test lane is a harness wrapper and not an "enabled test zone".** A reviewer suggestion was to enable a test zone and create a real Fulfillment through the registered handler. That is the right shape for PR C, when a zone has dispatch behind it. In PR B it would need a production code path that accepts creation for an enabled zone, and with no `DispatchRequest`, no worker and no provider that path would let a seller create a provider Fulfillment that nothing ever dispatches, which is the exposure the plan is built to avoid. The harness wrapper replaces only `createFulfillment` in test configuration and keeps the real `onFulfillmentTransition`, so the veto under test is production code and production has no bypass. This choice is listed as owner question Q7.
+| Existing test | PR B use |
+|---|---|
+| `fulfilment-regression.e2e.spec.ts` (B4) | Run with the real plugin registered. Preserve the existing `manual-fulfillment` lifecycle, seller-order roll-up, two-seller behaviour and permission assertions unchanged. In particular, B4.5 remains the control proving that the dispatch veto does not alter cancellation behaviour for `manual-fulfillment`. |
+| `worker-context.spec.ts` | Retain the existing worker-marker and context-copy coverage; extend the existing spec only where needed for the current worker-context contract. |
+| `provider-transition-veto.spec.ts` | Retain the existing pure-helper coverage and extend it for the tightened status union, unknown values and inconsistent status/state combinations. The helper spec supplements, but does not replace, the registered-handler e2e tests below. |
+| PR A migration spec | Extend the same PostgreSQL spec to verify the nullable `dispatchStatus` column and its migration on both empty and populated databases. Do not create a second migration-test harness. |
 
-**Kept out of A and B on purpose.** Stock and aggregate-cancel proofs (`stock-rollback.e2e.spec.ts`, `stock-aggregate-cancel-baseline.e2e.spec.ts`, `stock-option-a-proof.e2e.spec.ts`, and the D3 cases) belong to the stock-integrity workstream, whose D3 policy the owner has not yet approved. PR B's only stock-related statement is that `local-hub` creation is refused, so nothing allocates, deducts or releases stock; the existing B2 baselines are run as part of the regression net, not extended. No refund, gateway or payment test is in scope.
+**New registered-handler tests**
 
+Add focused status-matrix and context coverage only. Run the relevant real-server cases under both ID strategies and route transition assertions through the registered `local-hub` handler using the section 3.2 test lane.
+
+1. **Person-context status matrix (seller and administrator).** Verify the transition table in section 3.1 for each applicable status: `QUEUED`, `ACCEPTED`, `CANCEL_REQUESTED`, `FAILED`, `null`, an unknown value and a known-but-inconsistent status. Both seller and administrator must receive the same decision; administrator context is not a bypass. Cover:
+   - `Created -> Pending` remains allowed before a dispatch status exists.
+   - `Pending -> Cancelled` is allowed only for `QUEUED`; it is refused for `ACCEPTED` with the request-cancellation message and refused for `CANCEL_REQUESTED`, `FAILED`, null, unknown or inconsistent status.
+   - Provider-managed shipment transitions (`Pending -> Shipped`, `Pending -> Delivered`, `Shipped -> Delivered`) are refused for people.
+   - Cancellation from `Shipped` or `Delivered` is refused for people, regardless of status.
+2. **Untrusted and reconstructed contexts.** Verify that an ordinary internal context with no user and a context reconstructed through `serialize()`/`deserialize()` are refused (fail closed) for provider-managed transitions.
+3. **Trusted worker context.** Verify that the trusted worker context is allowed through the veto, including its `copy()` inside a transaction. This proves the worker marker survives the supported transaction/copy path; do not infer trust from job data or deserialization.
+4. **Manual-handler isolation.** Reuse B4's existing `manual-fulfillment` assertions; do not add a duplicate matrix for the manual handler. Its transitions remain unchanged for the contexts already covered by B4.
+5. **Production creation guard.** With only `FulfilmentDispatchPlugin` registered and no harness plugin, verify seller and administrator creation attempts for `local-hub` are refused and create no Fulfillment.
+6. **Test-boundary and export checks.** The default-suite architecture spec verifies no production import of `src/test-harness`, no test-plugin registration in `vendure-config.ts`, and no public export of `createSystemWorkerContext`.
+
+The new PR B evidence is therefore limited to the status matrix, context cases and production-configuration creation guard. Do not duplicate B4, the two existing unit specs or the migration spec.
+
+**Explicit exclusions from PR A and PR B.** Do not add or extend stock or aggregate-cancellation tests: `stock-rollback.e2e.spec.ts` (B2), `stock-aggregate-cancel-baseline.e2e.spec.ts`, `stock-option-a-proof.e2e.spec.ts), or the D3 cases. They belong to the separate stock-integrity workstream and remain outside this dispatch plan. The B2 baseline may continue to run as part of the repository's ordinary regression suite, but it is not dispatch acceptance evidence and must not be modified by PR A or B. No refund, gateway, payment, return or rider-payout tests are in scope.
 ## 4. After B (not part of this plan)
 PR C (`DispatchRequest`, idempotent job, provider interface, retries, kill switch, test provider only), PR D (signed inbox; needs the driver contract), PR E (evidence, handover code, operations). Each needs its own plan and approval. Provider dispatch is never enabled in production by A or B.
 
