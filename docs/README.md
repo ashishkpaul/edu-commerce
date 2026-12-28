@@ -18,7 +18,7 @@
 | `adr/ADR-024-saa9vi-shipping-strategy.md` | Saa9vi Shipping strategy: local direct delivery, local fleet partners and national/international courier integrations; commercial terms remain gated |
 | `storefront/ROUTES.md` | Storefront route inventory (existing + Phase 2 seller pages) |
 | `implementation/PLUGIN-ROADMAP.md` | Every plugin the project needs, its state, dependencies, blockers and build order |
-| `implementation/LOGIN-BEFORE-CHECKOUT-PLAN.md` | Implementation plan and verification record for ADR-021 Amendment 1 (login before checkout, Proposed): server and storefront steps, tests, risks, owner questions. Implementation work is authorised in open PRs; ADR acceptance, merge and production release are not |
+| `implementation/LOGIN-BEFORE-CHECKOUT-PLAN.md` | Implementation plan and verification record for ADR-021 Amendment 1 (login before checkout, Accepted 28 Dec 2026): server and storefront steps, tests, risks, owner questions. Implementation is merged (#104, #105); production release is not yet authorised |
 | `implementation/DRIVER-SERVICE-CONTRACT-AMENDMENT.md` | Saa9vi owner-approved integration direction for the driver service: proposed ADR-012 Saa9vi profile, service-to-service dispatch API, cancellation semantics, event and handover contracts, worker-marker proof requirements; driver-repository acceptance remains pending |
 | `implementation/AI-GUIDE.md` | Step-by-step instructions for completing Phases 1–3 with AI coding agents (prompt templates, acceptance criteria, review checklist) |
 | `testing/VENDURE-PLUGIN-TESTING.md` | Proposed Vendure-first procedure and test standard for custom plugins on Vendure 3.9.0; baseline not yet verified by an automated run |
