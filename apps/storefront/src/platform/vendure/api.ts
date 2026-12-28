@@ -23,7 +23,26 @@ interface VendureRequestOptions {
 
 interface VendureResponse<T> {
     data?: T;
-    errors?: Array<{ message: string; [key: string]: unknown }>;
+    errors?: Array<{ message: string; extensions?: { code?: string }; [key: string]: unknown }>;
+}
+
+/**
+ * GraphQL errors returned by Vendure. Still an `Error` with the same joined message as before, but it keeps the
+ * stable error codes (`extensions.code`, for example `FORBIDDEN`) so callers can branch on a code instead of
+ * matching message text.
+ */
+export class VendureGraphQLError extends Error {
+    readonly codes: string[];
+
+    constructor(errors: NonNullable<VendureResponse<unknown>['errors']>) {
+        super(errors.map(e => e.message).join(', '));
+        this.name = 'VendureGraphQLError';
+        this.codes = errors.map(e => e.extensions?.code).filter((code): code is string => typeof code === 'string');
+    }
+
+    hasCode(code: string): boolean {
+        return this.codes.includes(code);
+    }
 }
 
 /**
@@ -120,7 +139,7 @@ export async function query<TResult, TVariables>(
     const result: VendureResponse<TResult> = await response.json();
 
     if (result.errors) {
-        throw new Error(result.errors.map(e => e.message).join(', '));
+        throw new VendureGraphQLError(result.errors);
     }
 
     if (!result.data) {
@@ -239,7 +258,7 @@ export async function mutateWithFile<TResult, TVariables>(
     const result: VendureResponse<TResult> = await response.json();
 
     if (result.errors) {
-        throw new Error(result.errors.map(e => e.message).join(', '));
+        throw new VendureGraphQLError(result.errors);
     }
 
     if (!result.data) {

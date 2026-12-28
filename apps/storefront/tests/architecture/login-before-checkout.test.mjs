@@ -30,15 +30,35 @@ test('no checkout component still branches on a guest', async () => {
 
 test('the order confirmation page requires a signed-in buyer and returns to the order afterwards', async () => {
     const page = await read('features/orders/routes/order-confirmation.tsx');
-    assert.match(page, /getActiveCustomer\(\)/);
+    assert.match(page, /getActiveCustomerOrThrow\(\)/);
     assert.match(page, /redirectTo=\$\{encodeURIComponent\(`\/order-confirmation\/\$\{code\}`\)\}/);
 });
 
-test('order confirmation maps only the Forbidden error to 404 and does not swallow other failures', async () => {
+test('order confirmation maps only the FORBIDDEN error code to 404 and does not swallow other failures', async () => {
     const page = await read('features/orders/routes/order-confirmation.tsx');
-    assert.match(page, /VENDURE_FORBIDDEN_MESSAGE/);
+    assert.match(page, /error instanceof VendureGraphQLError && error\.hasCode\('FORBIDDEN'\)/);
     assert.doesNotMatch(page, /\.catch\(\(\) => null\)/);
+    assert.doesNotMatch(page, /authorized to perform this action/);
     assert.match(page, /throw error;/);
+});
+
+test('the query helper keeps Vendure error codes', async () => {
+    const api = await read('platform/vendure/api.ts');
+    assert.match(api, /class VendureGraphQLError extends Error/);
+    assert.match(api, /extensions\?\.code/);
+    assert.match(api, /throw new VendureGraphQLError\(result\.errors\)/);
+});
+
+test('checkout and order confirmation do not treat a failed customer lookup as a guest', async () => {
+    const customer = await read('features/account/customer.ts');
+    const strict = customer.slice(customer.indexOf('export const getActiveCustomerOrThrow'));
+    assert.ok(strict.length > 0 && customer.includes('getActiveCustomerOrThrow'));
+    assert.doesNotMatch(strict, /catch/);
+    for (const file of ['features/checkout/routes/page.tsx', 'features/orders/routes/order-confirmation.tsx']) {
+        const page = await read(file);
+        assert.match(page, /getActiveCustomerOrThrow\(\)/, file);
+        assert.doesNotMatch(page, /\bgetActiveCustomer\(\)/, file);
+    }
 });
 
 test('email verification sends the guest session token so the guest cart is merged', async () => {

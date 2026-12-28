@@ -8,13 +8,10 @@ import {Price} from '@/features/pricing/price';
 import {notFound} from 'next/navigation';
 import {getRouteLocale} from '@/platform/i18n/server';
 import {getTranslations} from 'next-intl/server';
-import {query} from '@/platform/vendure/api';
+import {query, VendureGraphQLError} from '@/platform/vendure/api';
 import {redirect} from '@/platform/i18n/navigation';
-import {getActiveCustomer} from '@/features/account/customer';
+import {getActiveCustomerOrThrow} from '@/features/account/customer';
 import {graphql} from '@/platform/vendure/graphql';
-
-// Vendure's translated message for ForbiddenError (`error.forbidden`); the query helper keeps only the message.
-const VENDURE_FORBIDDEN_MESSAGE = 'You are not currently authorized to perform this action';
 
 const GetOrderByCodeQuery = graphql(`
     query GetOrderByCode($code: String!) {
@@ -65,7 +62,7 @@ export async function OrderConfirmation({paramsPromise}: OrderConfirmationProps)
     const t = await getTranslations({locale, namespace: 'OrderConfirmation'});
 
     // Order access is owner-only (ADR-021 Amendment 1): a guest signs in first and returns here.
-    const customer = await getActiveCustomer();
+    const customer = await getActiveCustomerOrThrow();
     if (!customer) {
         return redirect({href: `/sign-in?redirectTo=${encodeURIComponent(`/order-confirmation/${code}`)}`, locale});
     }
@@ -77,7 +74,7 @@ export async function OrderConfirmation({paramsPromise}: OrderConfirmationProps)
     try {
         order = (await query(GetOrderByCodeQuery, {code}, {useAuthToken: true})).data.orderByCode;
     } catch (error) {
-        if (error instanceof Error && error.message.includes(VENDURE_FORBIDDEN_MESSAGE)) {
+        if (error instanceof VendureGraphQLError && error.hasCode('FORBIDDEN')) {
             notFound();
         }
         throw error;
