@@ -170,6 +170,8 @@ describe(`D3 Option A aggregate-cancel policy proof [ids=${currentIdStrategy()}]
         expect(since(await stockOf(fx, 'A-PHYS-1'), end.A)).toEqual([]);
     });
 
+    // D3.3 records a deliberate defer-to-seller outcome: the unfulfilled line's allocation is NOT released by the
+    // aggregate cancel; the seller releases it by cancelling that line. Automatic release is an open policy choice.
     it('D3.3 partial fulfilment inside one seller Order: it is left alone; the seller then cancels the unfulfilled line and only that line is released', async () => {
         d3Policy.enable();
         const start = { p1: await stockOf(fx, 'A-PHYS-1'), p2: await stockOf(fx, 'A-PHYS-2') };
