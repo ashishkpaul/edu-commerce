@@ -121,7 +121,7 @@ Phases may overlap in discovery, but implementation and seller-facing availabili
 |---|---|
 | Select initial direct-delivery operating model, local riders and pilot service area | Product / Operations |
 | Decide which local fleet partners to onboard and their operating/insurance requirements | Operations / Legal |
-| Confirm driver-platform ADR-012 profile and complete the cross-repository API/event contract | Engineering / Driver Platform owner |
+| Confirm driver-platform ADR-001 (`saa9vi-driver-platform`, the active driver-platform repository; this replaces the earlier ADR-012 profile gate raised against the reference repository `driver-micro-services`) and complete the cross-repository API/event contract | Engineering / Driver Platform owner |
 | Finalize provider serviceability, booking, cancellation, tracking and reconciliation contracts | Engineering / Operations |
 | Select national courier providers or aggregator(s), after commercial/API evaluation | Product / Operations |
 | Define delivery-fee, seller invoicing, GST, rider/partner payout and liability rules | Finance / Legal (ADR-018) |

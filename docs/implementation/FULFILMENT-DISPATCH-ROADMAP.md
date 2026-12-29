@@ -27,7 +27,7 @@ The dispatch work on the Saa9vi side is "done" for engineering purposes when all
 | **PR B** | Registered `local-hub` handler, Fulfillment veto wired to a persisted `dispatchStatus`, worker marker, harness-only test lane | People cannot move a dispatched Fulfillment by hand; no production bypass; `local-hub` creation refused until PR C | Scope approved in principle (DEC-101 Amendment 1). **Needs a separate coding approval, and PR A must be completed and reviewed first** |
 | **PR C** | `DispatchRequest`, durable job, provider interface, idempotent signed outbound call, retries, kill switch, **fake driver server** | Criterion items 1 to 4 | Not planned in detail; needs its own plan and approval. May need a global kill-switch variable (goes in `environment.d.ts`, `vendure-config.ts` and the RUNBOOK) |
 | **PR D** | Signed inbound events: inbox table, signature and replay checks, event-to-transition mapping, duplicate and out-of-order handling, FAILED and CANCEL_REQUESTED rules | Criterion items 5 to 8 | Needs the event contract from section 4; own plan and approval |
-| **PR E** (later) | Evidence levels in review eligibility, handover code, operator screens and the audited operator action for FAILED | Operating the pilot | Operations UI deferred to PR E (owner decision 29 Dec 2026) |
+| **PR E** (later) | Evidence levels in review eligibility, handover code, operator screens and the audited operator action for FAILED | Operating the pilot | Operations UI deferred to PR E (owner decision 29 Dec 2026); proposed Dashboard scope in section 4.1 |
 
 Rules already decided and not reopened here: PR A and PR B are authorised independently; PR A is completed and reviewed before PR B can be authorised; PR C comes later; no global environment variable in PR A or PR B; production behaviour is unchanged until each step is approved.
 
@@ -43,22 +43,40 @@ Each step brings its own focused evidence instead of repeating earlier ones.
 
 ## 4. Driver repository workstream (parallel, outside this repository)
 
-Nothing here can be changed from this repository. It runs in `ashishkpaul/driver-micro-services` under that repository's own review.
+Nothing here can be changed from this repository. It runs in `ashishkpaul/saa9vi-driver-platform` under that repository's own review. That is the active driver-platform repository. `driver-micro-services` was used as read-only reference and as the target of a proposed ADR-012 profile (driver PR #1, open, never accepted); its ADR-001 counterpart in the active repository calls it reference-only. Earlier Saa9vi documents that name `driver-micro-services` and its ADR-012 are corrected by the update note in the [contract amendment](DRIVER-SERVICE-CONTRACT-AMENDMENT.md).
+
+**State found by a read-only review on 29 Dec 2026 (commit `2624f96`; nothing was run or changed there).** A modular monolith: Express API plus separate worker, PostgreSQL with Drizzle, Firebase authentication, an operations console, a rider PWA, a transactional outbox with quarantine and reconciliation, and a fake Saa9vi Shipping adapter, with a CI workflow. Its own documents say ADR-001 is Proposed, the contract is "pending freeze" and live integration is disabled. Its operational zones are deliberately separate from Saa9vi's commercial `DispatchZoneConfig`: Saa9vi decides commercial eligibility, the driver platform decides operational coverage and fleet availability.
 
 | Item | Needed for |
 |---|---|
-| Accept and merge the ADR-012 amendment (Saa9vi-created-delivery profile; the driver service reports facts and never touches Vendure) | Any real integration |
-| Publish the service-to-service dispatch API: scoped credentials, signed timestamped requests, create and cancel scopes, `dispatchRequestId` idempotency, durable dispatch reference | PR C contract, real integration |
-| Publish one canonical, versioned event envelope and name mapping across driver code, its ADR-009 and Saa9vi | PR D contract, real integration |
-| Handover verifier and retention implementation | Pilot |
+| The driver repository's owner accepts ADR-001 and the integration contract. Whether this closes the earlier "Option A" gate is for the Saa9vi owner to confirm. | Any real integration |
+| **Event delivery (proposed, pending owner acceptance).** Signed push of events from the driver platform's transactional outbox to a Saa9vi inbound endpoint, with bounded retries; the existing `read` operation is used for reconciliation and recovery, not as the main delivery path. This matches the direction already written in the contract amendment (outbound signed webhooks, inbox keyed by provider and event id, reconciliation as an inbox item). The driver contract today lists only create, cancel, set-handover-verifier and read, and its outbox publishes to an in-process fake adapter only, so the delivery operation and its endpoint are missing. | PR D design (decide **before** PR D is planned), real integration |
+| **Failure facts, not attribution.** The driver platform reports a factual cause from an agreed list; today `DELIVERY_FAILED_V1` carries only a free-text `failureReason`. Saa9vi Shipping applies the commercial attribution policy (ADR-015 section 4, ADR-017 section 6), so an external provider cannot decide whether a seller is penalised. `FailureAttribution` in `fulfilment-contracts` is Saa9vi's own mapped event, not a driver wire field. | PR D mapping |
+| Signing: key identifier header, signature encoding (hex or base64url), raw-body canonicalisation, credential scopes, rotation and revocation, replay rules (the driver's own contract lists these as pending) | PR C and PR D contract |
+| **Production startup gates in the driver platform.** In production mode it should refuse to start when `INTEGRATION_HMAC_SECRET` is absent or invalid, when `ALLOW_DEMO_MODE=true`, or when Firebase or durable PostgreSQL configuration is invalid; the ephemeral HMAC key and the demo handover-verifier pepper stay confined to demo and test mode. Found today: a random per-process HMAC key is used when the secret is unset; an explicit `ALLOW_DEMO_MODE=true` overrides production mode while its `.env.example` says demo routes are hard-disabled in production and ships the value `true`; no startup refusal was found in the files read. | Any production use (independent of dispatch) |
+| Handover verifier: freeze the production key-derivation and byte encoding (the current derivation is explicitly demo-only), no plaintext storage, lockout and proximity results | Pilot |
+| Align the driver documents and operator UI with the Saa9vi direction already recorded for cancellation (`CANCEL_REQUESTED`, acknowledgement before Fulfillment cancellation; ADR-017 section 8): they still call it pending a formal amendment and present it as a proposed workflow. Returns stay evidence-only until ADR-011 defines the workflow. | Contract freeze |
+| Retention and purge implementation (Legal confirms the periods) | Pilot |
 
-The fake driver in PR C and PR D must be updated to match the published contract. When the real contract differs from the provisional shapes in `fulfilment-contracts`, the contracts folder is corrected in a small follow-up before PR D.
+The fake driver in PR C and PR D must be updated to match the published contract. When the real contract differs from the provisional shapes in `fulfilment-contracts`, the contracts folder is corrected in a small follow-up before PR D. The driver platform may prepare its side in parallel once the contract is agreed, but must not redefine the Saa9vi contract on its own, and live integration is not enabled without the owner's explicit approval in that repository.
+
+### 4.1 Vendure Dashboard scope (belongs to PR E; proposed, not approved)
+
+The operations UI is deferred to PR E (owner decision, 29 Dec 2026). When PR E is planned, keep the Vendure Dashboard to the commercial control plane and do not rebuild the driver platform's console (fleet, riders, assignment, tracking, operational evidence) inside Vendure. Proposed pages:
+
+| Page | Audience | Scope |
+|---|---|---|
+| Fulfilments | Seller | Dispatch status, tracking and delivery evidence for the seller's own fulfilments |
+| Dispatch Zones | Super Admin | Channel-owned commercial zones, pincode allowlist and kill switch |
+| Dispatch Requests | Super Admin | Requests and attempts, inbox events, audit history, failures and the audited operator resolution (a detail view, not a fourth page) |
+
+Every page must follow Channel isolation (DEC-092), take Channel ownership from the active `RequestContext`, and never show plaintext handover codes or unmasked buyer information. Pages and permissions need success and denial tests like any other operation.
 
 ## 5. Pilot readiness gates (not engineering completion)
 
 Finishing section 1 does **not** make the lane ready. These gates stay open and belong to people other than the coding workstream (full list in ADR-017 "Open gates"):
 
-- Driver repository ADR-012 acceptance and a joint interoperability test against the real service.
+- Driver repository (`saa9vi-driver-platform`) acceptance of ADR-001 and the integration contract, and a joint interoperability test against the real service.
 - Return workflow (ADR-011 section 8); until then `RETURNED` is evidence only.
 - Legal confirmation of retention, purge and the location-capture consent wording; Finance confirmation of statutory order-record retention.
 - Final pilot pincode allowlist, pilot sellers, and the riders or fleet partner.

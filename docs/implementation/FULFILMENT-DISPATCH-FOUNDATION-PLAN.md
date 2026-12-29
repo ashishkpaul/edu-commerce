@@ -12,7 +12,7 @@
 | Scratch-server veto proof | Passed on Vendure 3.9.0 on 26 Dec 2026 (amendment draft section 4): worker marker survives `withTransaction`/`copy()` and not `deserialize()`; person transitions vetoed; `manual-fulfillment` unaffected. It ran on a scratch server, **not through a registered handler**. |
 | `fulfilment-contracts` | Does not exist. ADR-020 proposes `apps/server/src/plugins/fulfilment-contracts/` (events and enums only). |
 | Entities, migrations, env vars | None for dispatch. |
-| Still gated (DEC-101, ADR-017 open gates) | Driver repository ADR-012 acceptance, final service-to-service API and event envelope, return workflow, Legal retention and consent, pilot pincode/seller/rider decisions, geocoding terms. None of these is needed for PR A or B; all stay closed. |
+| Still gated (DEC-101, ADR-017 open gates) | Driver repository acceptance (ADR-001 in `saa9vi-driver-platform`, the active driver-platform repository; it replaces the earlier ADR-012 gate raised against the reference repository `driver-micro-services`; see the roadmap section 4), final service-to-service API and event envelope, return workflow, Legal retention and consent, pilot pincode/seller/rider decisions, geocoding terms. None of these is needed for PR A or B; all stay closed. |
 
 ## 2. PR A: plugin foundation (disabled, no behaviour change)
 
