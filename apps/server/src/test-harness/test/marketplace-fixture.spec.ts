@@ -88,3 +88,13 @@ describe('Option A proof plugin stays test-only', () => {
         expect(offenders).toEqual([]);
     });
 });
+
+describe('Option A D3 policy plugin stays test-only', () => {
+    it('no application code imports the D3 policy plugin', () => {
+        const offenders = walk(SRC)
+            .filter(f => !(rel(f).startsWith('test-harness/') || /\/test\//.test(rel(f))))
+            .filter(f => /option-a-d3-policy/.test(readFileSync(f, 'utf8')))
+            .map(rel);
+        expect(offenders).toEqual([]);
+    });
+});
