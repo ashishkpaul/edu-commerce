@@ -42,6 +42,7 @@ Core Phase 2 seller onboarding (`ADR-008`) and production hardening (`Phase 3` c
 8. **Reference projects are study only.** `saa9vi.com`, `buylits`, `driver-micro-services` and the Pinelab plugins may be read to learn a rule; write the rule into an ADR or the roadmap and implement it here with its own tests. Never copy files or paste their code into a prompt (PLUGIN-ROADMAP §3.8).
 9. **Vendure first.** Before proposing custom Vendure code, follow `docs/testing/VENDURE-PLUGIN-TESTING.md` §1: check the installed 3.9.0 source and docs, prefer native capability, configuration or a documented extension point, prove behaviour that matters with an automated test, and record the gap. A build passing is not proof. The agent owns test-data creation and execution; the repository owner is not asked to run GraphQL or curl steps by hand.
 10. **No secrets in prompts.** Never paste real channel tokens, Twilio/Razorpay keys, or passwords into the chat. Use placeholders.
+11. **Sequencing.** For a multi-PR workstream follow `AGENTS.md` "Engineering direction and authorisation": one completion criterion, one ordered roadmap, and each open item classified (owner gate, engineering dependency, design decision, pilot gate, completed proof).
 
 ---
 
