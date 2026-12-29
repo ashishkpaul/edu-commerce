@@ -1,4 +1,4 @@
-import { DeepPartial, ID, VendureEntity } from '@vendure/core';
+import { DeepPartial, EntityId, ID, VendureEntity } from '@vendure/core';
 import { Column, Entity, Index } from 'typeorm';
 
 /**
@@ -19,9 +19,13 @@ export class DispatchZoneConfig extends VendureEntity {
         super(input);
     }
 
-    /** The Channel whose orders this zone serves. */
+    /**
+     * The Channel whose orders this zone serves. A scalar column (no TypeORM relation), declared with
+     * `@EntityId()` so it follows the configured ID strategy like the other plugin entities. Ownership is
+     * always taken from the active RequestContext, never from client input.
+     */
     @Index('IDX_dispatch_zone_config_channel')
-    @Column({ type: 'int' })
+    @EntityId()
     channelId: ID;
 
     /** Stable operator-facing code for the zone, unique within the Channel. */
