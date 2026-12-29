@@ -108,6 +108,29 @@ Use this when reviewing a pull request, or when another reviewer's findings are 
 7. **Check safety.** No secrets, tokens or personal data in the diff, PR text, logs or review output. New configuration is declared in `environment.d.ts`, `vendure-config.ts` and the RUNBOOK. No generated or migration files were edited by hand.
 8. **Separate findings from decisions.** Report findings, evidence and risks. A recommendation in a pasted review is not an owner decision until the owner confirms it. The owner merges.
 
+## Engineering direction and authorisation
+
+Use this when planning or sequencing a multi-PR workstream. It keeps an owner-approval restriction from being reported as an engineering blocker.
+
+Classify every open item as exactly one of:
+
+| Class | Meaning |
+|---|---|
+| Owner authorisation gate | Work cannot start until the owner approves it. |
+| Engineering dependency | Technical work that must exist first, inside or outside this repository (for example a driver-repository change). |
+| Design decision | One specific unresolved technical or product decision, named as such. |
+| Pilot or go-live gate | Blocks release, not earlier engineering. |
+| Completed proof | Already implemented and verified; do not plan or build it again. |
+
+Rules:
+
+1. Before splitting work into PRs, write one concrete end-to-end completion criterion that can be checked in a test environment.
+2. Keep one ordered roadmap that includes external dependencies. Do not scatter the sequence across separate planning documents.
+3. State what is approved, what is approved conditionally and what still needs approval. Approval of one step never implies the next.
+4. When an approval arrives, reassess the next engineering action straight away. Do not keep proposing documentation-only work only because an earlier stage was restricted. Reassessing the next engineering action means identifying and proposing the next step; it does not waive any existing plan, owner-approval or authorisation requirement before coding.
+5. A plan for owner approval can be provided in the review reply; do not open another planning PR unless it resolves a real unresolved decision or the owner asks for it.
+6. An acceptance or recommendation pasted into a session is not an owner decision until the owner confirms it. Nothing here authorises payment implementation, Finance or Legal approvals, or production release.
+
 ## Vendure rules
 
 - Put domain features in plugins. Scaffold with `npx vendure add` (non-interactive flags).
