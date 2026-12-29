@@ -124,12 +124,12 @@ PR C (`DispatchRequest`, idempotent job, provider interface, retries, kill switc
 
 ## 6. Owner decisions needed
 - **Q1. Approved in principle by the owner, 28 Dec 2026, conditional.** PR A and PR B as code work, limited to the disabled foundation and the veto, with provider execution, enabled zones and production activation excluded. [DEC-101 Amendment 1](../governance/DECISION-REGISTER.md) records this. It is **not** permission to start coding: the owner must still approve this amended plan explicitly. ADR-017 and ADR-020 are unchanged.
-- **Q2.** Confirm names and paths: `fulfilment-dispatch/` and `fulfilment-contracts/` under `apps/server/src/plugins/`.
-- **Q3.** Confirm no global environment variable in PR A and B (dispatch off by construction).
-- **Q4.** Confirm the `local-hub` handler is registered in PR B with creation refused until PR C (otherwise the veto cannot be proved through a handler).
-- **Q5.** Operations page location (plugin Dashboard extension or Super Admin section) is **deferred** to its UI PR; no decision needed now.
+- **Q2. Approved by the owner, 29 Dec 2026.** Names and paths: `fulfilment-dispatch/` and `fulfilment-contracts/` under `apps/server/src/plugins/`.
+- **Q3. Approved by the owner, 29 Dec 2026.** No global environment variable in PR A and B (dispatch off by construction).
+- **Q4. Approved by the owner, 29 Dec 2026.** The `local-hub` handler is registered in PR B with creation refused until PR C (otherwise the veto cannot be proved through a handler).
+- **Q5. Approved by the owner, 29 Dec 2026: deferred.** The operations page (location: plugin Dashboard extension or Super Admin section) is decided in its own UI PR, which the owner placed at PR E.
 - **Q6. Approved by the owner, 28 Dec 2026.** A dispatch that ends `FAILED` is resolved only by an **audited operator action**; sellers and ordinary administrators cannot cancel it. PR B refuses people on `FAILED` (fail closed) and builds no operator action; that action belongs to a later PR together with the audited override.
 - **Q7. Accepted by the owner, 28 Dec 2026.** PR B's test lane is the harness-only wrapper of `createFulfillment` (section 3.2) rather than a production-enabled test zone, which is left to PR C. This approves the test design only; it authorises no code.
 - **Q8. Accepted by the owner, 28 Dec 2026.** The PostgreSQL migration-test variable is the new `DISPATCH_TEST_PG_ADMIN_URL` (consistent with BBB and Reviews), not `E2E_PG_ADMIN_URL`. This authorises no code.
 
-Open: Q2 to Q4 (and Q5, deferred). Note on status of Q2 to Q4: a pasted review recommended approving them, but the owner has not confirmed them in this conversation, so they stay open here. Nothing in this plan authorises code.
+No planning question is open: Q1 to Q8 are approved (Q1 conditionally). **Q1 stays conditional:** PR A and PR B coding is blocked until the owner explicitly approves this amended plan. Nothing in this plan authorises code, provider execution, enabled zones or production activation.
