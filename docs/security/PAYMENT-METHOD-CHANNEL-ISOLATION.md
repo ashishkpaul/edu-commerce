@@ -1,6 +1,6 @@
 # Finding: PaymentMethod Channel isolation
 
-**Status:** Investigation record (28 to 29 Dec 2026), **documentation and a finding-recording test only**. The owner asked for the investigation on 28 Dec 2026 ("investigate before production payment configuration"). No payment code, configuration or decision is changed, and no mitigation is chosen here. Mock handler only (`dummy-payment-handler`); no real gateway, no real credentials.
+**Status:** Investigation record (28 to 29 Dec 2026), **documentation and a finding-recording test only**. The owner asked for the investigation on 28 Dec 2026 ("investigate before production payment configuration"). On 29 Dec 2026 the owner chose the mitigation direction and a production hold (section 6). **No payment code or configuration is changed and no mitigation is implemented.** Mock handler only (`dummy-payment-handler`); no real gateway, no real credentials.
 
 **Reproduce:** `apps/server/src/plugins/seller-marketplace/test/e2e/payment-method-channel-isolation.e2e.spec.ts` (4 cases, both ID strategies, passes). It pins current behaviour and records findings; it is not an endorsement of that behaviour.
 
@@ -39,6 +39,14 @@ Any of 2 to 4 changes payment configuration and needs the owner's approval and a
 
 Real Razorpay handlers and credentials, `secret: true` argument redaction (open register row), the Dashboard payment-method pages, Channel-level default payment settings, and DEC-099. No production payment configuration should create a seller PaymentMethod until the owner chooses a mitigation.
 
-## 6. Owner decision needed
+## 6. Owner decisions (29 Dec 2026)
 
-Which mitigation (option 1 alone, or 1 with 2 or 3), and whether to record it as a decision. Nothing is changed by this record.
+**Mitigation direction: options 1, 2 and 3 together.** This is an approved direction, not implementation approval.
+
+1. **Operating rule.** Create platform PaymentMethods in the Default Channel only. Never create a seller-specific method while a seller Channel is active. Never treat a seller-Channel `DELETED` result as proof that the method is gone. Note (P4): create-in-Default-then-assign leaves the method in Default too, so the rule alone does not stop marketplace eligibility; it only avoids the accidental case, which is why option 2 is needed.
+2. **Eligibility checker.** Design a Vendure-native `PaymentMethodEligibilityChecker` so seller-specific methods are not offered, and not accepted, at marketplace (Default Channel) checkout.
+3. **Detection report.** An operator-only report of methods assigned to Default and to a seller Channel together.
+
+**Production hold.** Seller-specific PaymentMethod production configuration stays **prohibited** until the mitigation design is completed and separately approved.
+
+**Not authorised.** No implementation. Each mitigation needs its own design, a Vendure 3.9.0 source review, test coverage and a separate approval before coding. The four e2e cases in this PR are evidence of **current Vendure behaviour**, not proof that any mitigation works. The design is in a separate plan: `docs/implementation/PAYMENT-METHOD-MITIGATION-PLAN.md`.
