@@ -1,6 +1,6 @@
 # Local review-context script: plan (step 2 of the AI review context work)
 
-**Status:** Proposal (documentation only). **No script, workflow or application code is written or authorised by this document.** The owner approved the idea of a **local-only** script on 28 Dec 2026, to be planned after the pre-review procedure merged (PR #110, merged). Building it needs a separate explicit implementation approval. No GitHub Action and no external AI reviewer is in scope.
+**Status:** Plan with P1 to P5 resolved by the owner on 29 Dec 2026 (section 9). Documentation only. **No script, workflow or application code is written or authorised by this document, and merging it is not approval to build anything.** The owner approved the idea of a **local-only** script on 28 Dec 2026, to be planned after the pre-review procedure merged (PR #110, merged). Building it needs a separate explicit implementation approval. No GitHub Action and no external AI reviewer is in scope.
 
 ## 1. Purpose
 
@@ -71,17 +71,21 @@ Fixtures under a temp git repository created by the test: a changed path maps to
 
 | Stage | Content | Authorisation |
 |---|---|---|
-| S2-1 | Map file, schema, map-validity spec | Separate owner approval |
+| S2-1 | Map file, schema, map-validity spec | Separate explicit owner approval, requested after this plan merges |
 | S2-2 | Script core: changed files, records and statuses, gates, existing tests | After S2-1 |
 | S2-3 | Tripwires and the "not checked" section | After S2-2 |
-| S2-4 | One line each in `AGENTS.md` and the PR template pointing to the script | After S2-3 |
+| S2-4 | One line each in `AGENTS.md` and the PR template pointing to the script, and the `npm run review:context` shortcut | After S2-3 |
 
 A GitHub Action or external AI reviewer is **not** a stage. If ever wanted it needs its own plan covering secrets, cost, untrusted PR text and permissions.
 
-## 9. Open points for the owner
+## 9. Owner decisions (29 Dec 2026)
 
-- **P1.** Script location: `scripts/review-context.mjs` at the repo root (recommended; the repo has no `scripts/` folder yet) or under `apps/server`.
-- **P2.** Expose `npm run review:context` at the root, or call by path only.
-- **P3.** Map file location and format: `docs/governance/review-context-map.json` (recommended).
-- **P4.** Should the tripwire list include storefront-specific rules (for example the `apps/storefront/AGENTS.md` restore rule), or stay server-only first.
-- **P5.** Treat the map as owner-reviewed governance (recommended) or as ordinary code.
+- **P1.** The script is `scripts/review-context.mjs` at the repository root.
+- **P2.** An `npm run review:context` shortcut is added at the root, alongside running the script directly with Node. (It is added in S2-4, not before.)
+- **P3.** The map is `docs/governance/review-context-map.json`: explicit, structured, and covered by the default-suite validation spec in section 5.
+- **P4.** Storefront tripwires are included, but **only rules grounded in existing ADRs, decisions and documented invariants** (for example the `apps/storefront/AGENTS.md` restore rule and the ADR-021 login-before-checkout guard). No generic or invented checks, and no expansion of the initial scope.
+- **P5.** The map is **owner-reviewed governance metadata**: a change to a mapping is reviewed like other governance changes and states its rationale in the PR.
+
+**Output label (owner, 29 Dec 2026).** The script's output states at the top and bottom that it is **review context, not proof of compliance**. An unmapped path, an empty gate list or the absence of a tripwire hit must never be read as approval.
+
+**Authorisation structure.** Merging this plan is a documentation approval only. The four stages stay independently gated: the owner approves S2-1 (map and its validation spec) explicitly, and only then is S2-1 built; S2-2, S2-3 and S2-4 each need their own review and explicit approval, and approval of one stage does not authorise the next. No GitHub Action, external AI reviewer, network access or new dependency is authorised.
