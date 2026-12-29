@@ -1,0 +1,74 @@
+# Fulfilment dispatch: delivery roadmap (PR A to PR D, driver repository, pilot gates)
+
+**Status:** Proposal for owner review (29 Dec 2026), **documentation only**. This roadmap **authorises no code**. Each step below needs its own plan and the owner's explicit approval before coding starts. It does not authorise payment implementation, Finance or Legal approvals, or any production release.
+
+**Purpose:** one page that shows the order of work, what each step proves, and what stays gated, so reviews of individual PRs can be judged against the same finish line. It sits on top of [ADR-017](../adr/ADR-017-automated-fulfilment-integration.md), [ADR-020](../adr/ADR-020-fulfilment-dispatch-plugin.md), [DEC-101](../governance/DECISION-REGISTER.md) (with Amendment 1), the [foundation plan](FULFILMENT-DISPATCH-FOUNDATION-PLAN.md) and the [driver-service contract amendment](DRIVER-SERVICE-CONTRACT-AMENDMENT.md). If this page disagrees with one of them, the ADR or decision register wins and this page is corrected.
+
+## 1. Completion criterion for the Saa9vi side (vertical slice)
+
+The dispatch work on the Saa9vi side is "done" for engineering purposes when all eight statements hold **in a test environment**:
+
+1. An order in an enabled, Channel-owned zone creates a `local-hub` Fulfillment.
+2. Saa9vi persists a `DispatchRequest` and queues a durable job.
+3. The worker sends **one** idempotent, signed request to a **fake driver server** (the same pattern as `fake-bbb-server.ts` for BigBlueButton).
+4. The fake accepts the request and returns a signed event.
+5. Saa9vi validates and persists the event **before** applying the authorised Fulfillment transition.
+6. A valid delivered event moves the Fulfillment to Delivered and the order rolls up.
+7. Duplicate, invalid, replayed and out-of-order events do not corrupt state.
+8. `FAILED` and `CANCEL_REQUESTED` follow the approved rules (DEC-101 Amendment 1: a failed dispatch is resolved only by an audited operator action).
+
+**What this does and does not prove.** The fake driver must exercise the same signed-request and event-validation boundaries as the real contract (signature over `timestamp + "." + raw body`, timestamp window, `dispatchRequestId` idempotency, unique event id, versioned envelope). It then proves **Saa9vi's side only**. It does **not** prove interoperability with the real driver service. That needs the driver repository work in section 4 and a joint test.
+
+## 2. Sequence
+
+| Step | Scope | Proves | Status |
+|---|---|---|---|
+| **PR A** | Plugin shell (`enabled: false`), `fulfilment-contracts`, `DispatchZoneConfig` table and migration, boundary and migration tests | Registering the disabled plugin changes nothing; module boundaries hold; the migration is safe on populated data | Coding approved 29 Dec 2026; draft PR #114 open for review |
+| **PR B** | Registered `local-hub` handler, Fulfillment veto wired to a persisted `dispatchStatus`, worker marker, harness-only test lane | People cannot move a dispatched Fulfillment by hand; no production bypass; `local-hub` creation refused until PR C | Scope approved in principle (DEC-101 Amendment 1). **Needs a separate coding approval, and PR A must be completed and reviewed first** |
+| **PR C** | `DispatchRequest`, durable job, provider interface, idempotent signed outbound call, retries, kill switch, **fake driver server** | Criterion items 1 to 4 | Not planned in detail; needs its own plan and approval. May need a global kill-switch variable (goes in `environment.d.ts`, `vendure-config.ts` and the RUNBOOK) |
+| **PR D** | Signed inbound events: inbox table, signature and replay checks, event-to-transition mapping, duplicate and out-of-order handling, FAILED and CANCEL_REQUESTED rules | Criterion items 5 to 8 | Needs the event contract from section 4; own plan and approval |
+| **PR E** (later) | Evidence levels in review eligibility, handover code, operator screens and the audited operator action for FAILED | Operating the pilot | Operations UI deferred to PR E (owner decision 29 Dec 2026) |
+
+Rules already decided and not reopened here: PR A and PR B are authorised independently; PR A is completed and reviewed before PR B can be authorised; PR C comes later; no global environment variable in PR A or PR B; production behaviour is unchanged until each step is approved.
+
+## 3. Test shape per step (summary)
+
+Each step brings its own focused evidence instead of repeating earlier ones.
+
+- **PR A:** disabled-registration regression, import boundaries, PostgreSQL migration (empty and populated), build and type checks.
+- **PR B:** veto behaviour for people and for the worker, persisted-status rules, `local-hub` registration with creation refused, existing manual fulfilment regression.
+- **PR C:** idempotent outbound (one request per `dispatchRequestId` across retries and worker restarts), signature correctness, kill switch, fake driver acceptance.
+- **PR D:** valid, duplicate, replayed, invalid-signature, stale-timestamp and out-of-order events; transitions applied only after the event is persisted; delivered roll-up.
+- **Across all steps:** the repository has no CI, so evidence is author-run and listed in each PR. PostgreSQL-gated specs are reported as skipped when their variable is unset.
+
+## 4. Driver repository workstream (parallel, outside this repository)
+
+Nothing here can be changed from this repository. It runs in `ashishkpaul/driver-micro-services` under that repository's own review.
+
+| Item | Needed for |
+|---|---|
+| Accept and merge the ADR-012 amendment (Saa9vi-created-delivery profile; the driver service reports facts and never touches Vendure) | Any real integration |
+| Publish the service-to-service dispatch API: scoped credentials, signed timestamped requests, create and cancel scopes, `dispatchRequestId` idempotency, durable dispatch reference | PR C contract, real integration |
+| Publish one canonical, versioned event envelope and name mapping across driver code, its ADR-009 and Saa9vi | PR D contract, real integration |
+| Handover verifier and retention implementation | Pilot |
+
+The fake driver in PR C and PR D must be updated to match the published contract. When the real contract differs from the provisional shapes in `fulfilment-contracts`, the contracts folder is corrected in a small follow-up before PR D.
+
+## 5. Pilot readiness gates (not engineering completion)
+
+Finishing section 1 does **not** make the lane ready. These gates stay open and belong to people other than the coding workstream (full list in ADR-017 "Open gates"):
+
+- Driver repository ADR-012 acceptance and a joint interoperability test against the real service.
+- Return workflow (ADR-011 section 8); until then `RETURNED` is evidence only.
+- Legal confirmation of retention, purge and the location-capture consent wording; Finance confirmation of statutory order-record retention.
+- Final pilot pincode allowlist, pilot sellers, and the riders or fleet partner.
+- Geocoding provider terms (fallback only).
+- Whether masked calling is required before widening the pilot.
+- Money, tax and labour questions stay under ADR-018 and its sign-off pack; no charge or payout is built by this roadmap.
+
+## 6. What this roadmap does not decide
+
+- It does not approve PR B, PR C, PR D or PR E coding.
+- It does not enable any zone, call any provider or add any environment variable.
+- It does not change manual fulfilment.
+- The Q6 extra condition (no direct Fulfillment transition without verified provider evidence or a documented manual-delivery process) is only a proposed safeguard and is not an owner decision.
