@@ -27,6 +27,7 @@
 | `testing/seller-verification-e2e.md` | Onboarding verification guide: automated suite, live smoke test, category-assignment checks |
 | `implementation/PAYMENT-METHOD-MITIGATION-PLAN.md` | Design directions approved by the owner 29 Dec 2026 (documentation only, no implementation authorised): staged plan for the owner-chosen PaymentMethod mitigation (eligibility checker, detection report, operating rule), open design points and gates |
 | `security/PAYMENT-METHOD-CHANNEL-ISOLATION.md` | Finding (documentation and a finding-recording test only, no mitigation chosen): a PaymentMethod created while a seller Channel is active is also in Default and eligible at marketplace checkout; seller-Channel delete only unassigns; options and the owner decision needed |
+| `implementation/REVIEW-CONTEXT-SCRIPT-PLAN.md` | Proposal (documentation only, nothing authorised): plan for a local, offline, read-only review-context script (records map, existing-test discovery, tripwires, output format), stages and open points |
 | `guides/SERVICE-ENQUIRIES.md` | Service Enquiries guide for Customers, sellers and portal operators, with a status label for every feature (implemented, gated or not implemented) and the gaps that block the end-to-end flow |
 | `ops/RUNBOOK.md` | Access points, dashboard proxy, env/secrets inventory, pre-launch checklist |
 | `ops/ASSET-STORAGE.md` | S3-compatible asset storage on OCI: live check, copy of existing assets, Cloudflare `/assets` rules, cutover, rollback, credential rotation, recovery |
