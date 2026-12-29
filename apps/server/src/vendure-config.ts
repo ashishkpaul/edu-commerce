@@ -18,6 +18,7 @@ import { BigBlueButtonPlugin } from './plugins/bigbluebutton';
 import { FavoritesPlugin } from './plugins/buyer-engagement/favorites';
 import { ReviewsPlugin } from './plugins/buyer-engagement/reviews';
 import { CustomerAvatarPlugin } from './plugins/customer-avatar/customer-avatar.plugin';
+import { FulfilmentDispatchPlugin } from './plugins/fulfilment-dispatch/fulfilment-dispatch.plugin';
 import {
     RazorpayCommercePlugin,
     razorpayWebhookRawBodyMiddleware,
@@ -151,6 +152,8 @@ export const config: VendureConfig = {
               ]
             : []),
         CustomerAvatarPlugin.init({}),
+        // Dispatch foundation (ADR-017, ADR-020): tables only, dispatch off. Registers no handler, job, route or API.
+        FulfilmentDispatchPlugin.init({ enabled: false }),
         BigBlueButtonPlugin.init({
             // AES-256-GCM master key for stored BBB server secrets (PLUGIN-ROADMAP B12). Required in production.
             serverSecretEncryptionKey: process.env.BBB_SERVER_SECRET_ENCRYPTION_KEY,

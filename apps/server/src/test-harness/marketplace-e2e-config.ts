@@ -8,6 +8,7 @@ import {
 } from '@vendure/core';
 import { createE2eConfig } from './e2e-config';
 import { SellerMarketplacePlugin } from '../plugins/seller-marketplace';
+import { FulfilmentDispatchPlugin } from '../plugins/fulfilment-dispatch/fulfilment-dispatch.plugin';
 
 export type E2eIdStrategy = 'testing' | 'default';
 
@@ -58,6 +59,8 @@ export function createMarketplaceE2eConfig(
                     notificationDispatcher: async () => undefined,
                 }),
                 ...extraPlugins,
+                // Test-only opt-in (PR A check A1): register the disabled dispatch foundation exactly as vendure-config.ts does.
+                ...(process.env.E2E_WITH_DISPATCH_PLUGIN === '1' ? [FulfilmentDispatchPlugin.init({ enabled: false })] : []),
             ],
             paymentOptions: { paymentMethodHandlers: [dummyPaymentHandler] },
             ...overrides,

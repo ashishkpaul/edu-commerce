@@ -1,0 +1,137 @@
+import { randomBytes } from 'crypto';
+import { readdirSync } from 'fs';
+import { join } from 'path';
+
+import { AutoIncrementIdStrategy } from '@vendure/core';
+// The entity id columns are added by this internal helper at Vendure bootstrap. A standalone DataSource needs it too.
+import { setEntityIdStrategy } from '@vendure/core/dist/entity/set-entity-id-strategy';
+import { DataSource, MigrationInterface } from 'typeorm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { DispatchZoneConfig } from '../entities/dispatch-zone-config.entity';
+
+/**
+ * PR A check A3: the generated `dispatch-zone-config` migration, run as part of the project's real migration
+ * chain on throwaway PostgreSQL databases, on (1) an empty database and (2) a database that already holds
+ * Channel, Seller and Order rows from the chain before this migration. It checks that `dispatch_zone_config`
+ * exists, that `enabled` defaults to `false`, that existing rows are untouched, and that `down()` removes only
+ * this table. No hand-written SQL migration and no schema synchronisation: the chain is the repository's own.
+ *
+ * Set `DISPATCH_TEST_PG_ADMIN_URL` (a role that can create databases), for example
+ * `postgres://vendure:vendure@localhost:5432/postgres`. Without it this file is SKIPPED, and a skip is not a pass.
+ */
+const adminUrl = process.env.DISPATCH_TEST_PG_ADMIN_URL;
+const suffix = randomBytes(4).toString('hex');
+const MIGRATIONS_DIR = join(__dirname, '../../../migrations');
+const DISPATCH_FILE = /-dispatch-zone-config\.ts$/;
+
+let admin: DataSource;
+const created: string[] = [];
+
+async function loadMigrations(include: (file: string) => boolean): Promise<(new () => MigrationInterface)[]> {
+    const files = readdirSync(MIGRATIONS_DIR).filter(f => /^\d+-.*\.ts$/.test(f) && include(f)).sort();
+    const classes: (new () => MigrationInterface)[] = [];
+    for (const file of files) {
+        const mod = await import(/* @vite-ignore */ join(MIGRATIONS_DIR, file));
+        classes.push(...(Object.values(mod).filter(v => typeof v === 'function') as (new () => MigrationInterface)[]));
+    }
+    return classes;
+}
+
+async function connect(dbName: string, include: (file: string) => boolean): Promise<DataSource> {
+    const url = new URL(adminUrl as string);
+    url.pathname = `/${dbName}`;
+    return new DataSource({
+        type: 'postgres',
+        url: url.toString(),
+        migrations: await loadMigrations(include),
+        entities: [DispatchZoneConfig],
+    }).initialize();
+}
+
+async function newDatabase(label: string): Promise<string> {
+    const dbName = `dispatch_it_${label}_${suffix}`;
+    await admin.query(`CREATE DATABASE "${dbName}"`);
+    created.push(dbName);
+    return dbName;
+}
+
+async function expectDispatchTable(db: DataSource) {
+    const cols = await db.query(
+        `select column_name, is_nullable, column_default from information_schema.columns where table_name = 'dispatch_zone_config' order by column_name`,
+    );
+    const byName = Object.fromEntries(cols.map((c: any) => [c.column_name, c]));
+    expect(Object.keys(byName)).toEqual(
+        expect.arrayContaining(['channelId', 'zoneCode', 'provider', 'enabled', 'pincodeAllowlist', 'maxDistanceKm', 'acceptanceWindowMinutes', 'maxDeliveryAttempts', 'maxPinAccuracyM']),
+    );
+    expect(byName.enabled.is_nullable).toBe('NO');
+    expect(byName.enabled.column_default).toBe('false');
+    // A zone row inserted without naming `enabled` is off: nothing is switched on by creating a zone.
+    const [row] = await db.query(`INSERT INTO dispatch_zone_config ("channelId","zoneCode") VALUES (1,'pilot-a') RETURNING enabled, provider, "pincodeAllowlist", "maxDistanceKm", "acceptanceWindowMinutes", "maxDeliveryAttempts", "maxPinAccuracyM"`);
+    expect(row).toEqual({ enabled: false, provider: 'local-hub', pincodeAllowlist: [], maxDistanceKm: 7, acceptanceWindowMinutes: 10, maxDeliveryAttempts: 2, maxPinAccuracyM: null });
+    // One zone code per Channel.
+    await expect(db.query(`INSERT INTO dispatch_zone_config ("channelId","zoneCode") VALUES (1,'pilot-a')`)).rejects.toSatisfy(
+        (e: unknown) => (e as { driverError?: { code?: string } }).driverError?.code === '23505',
+    );
+    await db.query(`DELETE FROM dispatch_zone_config`);
+}
+
+describe.skipIf(!adminUrl)('dispatch_zone_config migration on PostgreSQL', () => {
+    beforeAll(async () => {
+        setEntityIdStrategy(new AutoIncrementIdStrategy(), [DispatchZoneConfig] as never);
+        admin = await new DataSource({ type: 'postgres', url: adminUrl }).initialize();
+    }, 60_000);
+
+    afterAll(async () => {
+        if (admin?.isInitialized) {
+            for (const name of created) await admin.query(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`);
+            await admin.destroy();
+        }
+    });
+
+    it('applies on an empty database through the whole chain', async () => {
+        const db = await connect(await newDatabase('empty'), () => true);
+        try {
+            await db.runMigrations({ transaction: 'each' });
+            await expectDispatchTable(db);
+        } finally {
+            await db.destroy();
+        }
+    }, 180_000);
+
+    it('applies on a populated database and leaves existing Channel, Seller and Order rows untouched; down() removes only this table', async () => {
+        const dbName = await newDatabase('populated');
+        // 1. Everything the repository had before this migration.
+        let db = await connect(dbName, f => !DISPATCH_FILE.test(f));
+        try {
+            await db.runMigrations({ transaction: 'each' });
+            await db.query(`INSERT INTO seller ("name") VALUES ('Existing seller')`);
+            await db.query(
+                `INSERT INTO channel ("code","token","defaultLanguageCode","defaultCurrencyCode","pricesIncludeTax") VALUES ('existing-channel','existing-token','en','INR',false)`,
+            );
+            await db.query(
+                `INSERT INTO "order" ("code","state","couponCodes","shippingAddress","billingAddress","currencyCode","subTotal","subTotalWithTax") VALUES ('EXISTING-1','PaymentSettled','[]','{}','{}','INR',1000,1000)`,
+            );
+        } finally {
+            await db.destroy();
+        }
+        // 2. The full chain, which runs only this migration.
+        db = await connect(dbName, () => true);
+        try {
+            const before = { seller: 1, channel: 1, order: 1 };
+            await db.runMigrations({ transaction: 'each' });
+            await expectDispatchTable(db);
+            const count = async (t: string) => Number((await db.query(`select count(*) from ${t}`))[0].count);
+            expect({ seller: await count('seller'), order: await count('"order"') }).toEqual({ seller: before.seller, order: before.order });
+            expect(await count('channel')).toBeGreaterThanOrEqual(before.channel);
+            expect((await db.query(`select code, state from "order"`))[0]).toEqual({ code: 'EXISTING-1', state: 'PaymentSettled' });
+            // down() drops only the dispatch table.
+            await db.undoLastMigration({ transaction: 'each' });
+            expect((await db.query(`select to_regclass('dispatch_zone_config') as t`))[0].t).toBeNull();
+            expect(await count('seller')).toBe(1);
+            expect(await count('"order"')).toBe(1);
+        } finally {
+            await db.destroy();
+        }
+    }, 240_000);
+});
