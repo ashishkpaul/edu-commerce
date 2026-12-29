@@ -127,8 +127,8 @@ Rules:
 1. Before splitting work into PRs, write one concrete end-to-end completion criterion that can be checked in a test environment.
 2. Keep one ordered roadmap that includes external dependencies. Do not scatter the sequence across separate planning documents.
 3. State what is approved, what is approved conditionally and what still needs approval. Approval of one step never implies the next.
-4. When an approval arrives, reassess the next engineering action straight away. Do not keep proposing documentation-only work only because an earlier stage was restricted.
-5. Do not open another planning PR unless it resolves a real unresolved decision or the owner asks for it.
+4. When an approval arrives, reassess the next engineering action straight away. Do not keep proposing documentation-only work only because an earlier stage was restricted. Reassessing the next engineering action means identifying and proposing the next step; it does not waive any existing plan, owner-approval or authorisation requirement before coding.
+5. A plan for owner approval can be provided in the review reply; do not open another planning PR unless it resolves a real unresolved decision or the owner asks for it.
 6. An acceptance or recommendation pasted into a session is not an owner decision until the owner confirms it. Nothing here authorises payment implementation, Finance or Legal approvals, or production release.
 
 ## Vendure rules
