@@ -12,6 +12,10 @@
 
 **Design conditions** (the owner approved the directions subject to these): PM-A protects both listing and payment creation; the checker does not depend on `method.channels` being loaded; platform PaymentMethods stay eligible in Default; seller-specific methods are not eligible for marketplace checkout merely because they are assigned to Default; PM-B never modifies or deletes a method. **The production hold stays.** Lifting it needs PM-A and PM-B implemented, merged and verified, then a separate owner decision. The open design points A1 to A3 and B1 to B3 remain open for each stage's own approval.
 
+## Sequencing rules (owner, 29 Dec 2026)
+
+PM-A comes before PM-B, and each needs its **own explicit implementation approval**. PM-A is implemented, reviewed, merged and verified first; PM-B is approved and built after PM-A is merged and verified. PM-C documentation can go first. The production hold stays until **both** PM-A and PM-B are merged and verified, and lifting it is a further explicit owner decision. Documentation approval does not authorise implementation, and successful implementation does not authorise production activation.
+
 ## 1. What has to be true
 
 At marketplace (Default Channel) checkout, a PaymentMethod that belongs to a seller is neither **offered** nor **accepted**, and the platform's own methods stay eligible. A platform operator can see, at any time, every method that is assigned to Default and to a seller Channel together.
@@ -75,7 +79,7 @@ Documentation first (owner approved this order): a RUNBOOK section for creating,
 | This plan reviewed | Owner |
 | PM-C documentation | Owner approval (docs only; can go first) |
 | PM-A | Owner approval of the design and answers to A1 to A3; Vendure source review repeated at implementation; tests above |
-| PM-B | Owner approval of the design and answers to B1 to B3 |
+| PM-B | Separate owner approval of the design and answers to B1 to B3, after PM-A is merged and verified |
 | Lifting the production hold on seller-specific PaymentMethods | Separate owner decision after PM-A and PM-B are merged and a verification record exists; Finance/Legal approvals and payment implementation (DEC-099/DEC-100) remain separate and unchanged |
 
 ## 5. Out of scope
