@@ -6,3 +6,24 @@
 export { DeliveryEvidenceLevel } from './delivery-evidence-level';
 export { FailureAttribution } from './failure-attribution';
 export { DeliveryOutcomeEvent, DeliveryOutcome } from './delivery-outcome.event';
+export {
+    DISPATCH_CREATE_CONTRACT_VERSION,
+    validateDispatchCreateRequest,
+    DispatchCreateRequestV1,
+    DispatchCreateValidation,
+    DispatchCoordSource,
+    DispatchDrop,
+    DispatchPickup,
+    DispatchPlace,
+} from './dispatch-create-request';
+export {
+    DISPATCH_RECEIPT_CONTRACT_VERSION,
+    DISPATCH_REFUSAL_CONTRACT_VERSION,
+    DISPATCH_REFUSAL_CODES,
+    parseDispatchReceipt,
+    parseDispatchRefusal,
+    DispatchReceiptV1,
+    DispatchRefusalV1,
+    DispatchRefusalCode,
+    ParseResult,
+} from './dispatch-receipt';
