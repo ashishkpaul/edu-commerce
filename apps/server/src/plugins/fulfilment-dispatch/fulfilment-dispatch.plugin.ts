@@ -3,7 +3,7 @@ import { PluginCommonModule, Type, VendurePlugin } from '@vendure/core';
 import { FULFILMENT_DISPATCH_PLUGIN_OPTIONS } from './constants';
 import { DispatchZoneConfig } from './entities/dispatch-zone-config.entity';
 import { fulfilmentDispatchFulfillmentFields } from './fields/fulfillment-custom-fields';
-import { localHubHandler } from './local-hub-handler';
+import { createLocalHubHandler, LOCAL_HUB_HANDLER_CODE } from './local-hub-handler';
 import { FulfilmentDispatchPluginOptions } from './types';
 
 /**
@@ -28,8 +28,8 @@ import { FulfilmentDispatchPluginOptions } from './types';
     configuration: config => {
         // Add, never replace: a plain assignment would drop `manual-fulfillment` (core's default handler).
         config.shippingOptions.fulfillmentHandlers = [
-            ...config.shippingOptions.fulfillmentHandlers.filter(h => h.code !== localHubHandler.code),
-            localHubHandler,
+            ...config.shippingOptions.fulfillmentHandlers.filter(h => h.code !== LOCAL_HUB_HANDLER_CODE),
+            createLocalHubHandler(), // a fresh instance per configuration, never shared between applications
         ];
         config.customFields.Fulfillment.push(...fulfilmentDispatchFulfillmentFields);
         return config;

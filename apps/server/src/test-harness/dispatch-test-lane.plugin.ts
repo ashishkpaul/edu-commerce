@@ -1,7 +1,6 @@
-import { Injectable, OnApplicationShutdown } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import {
     Fulfillment,
-    FulfillmentHandler,
     ID,
     OrderService,
     PluginCommonModule,
@@ -14,8 +13,9 @@ import { DispatchZoneConfig } from '../plugins/fulfilment-dispatch/entities/disp
 /**
  * Test-only lane for PR B (docs/implementation/FULFILMENT-DISPATCH-FOUNDATION-PLAN.md section 3.2). The registered
  * `local-hub` handler refuses creation in production code, so a registered-handler veto test needs a way to get a
- * real `local-hub` Fulfillment. This plugin replaces **only** the handler's `createFulfillment` on the registered
- * instance. `onFulfillmentTransition`, the veto, the state machine and the transition pipeline stay the production
+ * real `local-hub` Fulfillment. This plugin replaces **only** the handler's `createFulfillment` on the instance
+ * registered in its own application's configuration (`FulfilmentDispatchPlugin` builds a fresh instance per
+ * configuration, so no other application, and no production module state, is touched). `onFulfillmentTransition`, the veto, the state machine and the transition pipeline stay the production
  * ones, so every transition assertion goes through the real code.
  *
  * - It must be registered after `FulfilmentDispatchPlugin` (the configuration hook fails loudly otherwise).
@@ -33,7 +33,7 @@ export const dispatchTestLane = {
 };
 
 @Injectable()
-export class DispatchTestLaneService implements OnApplicationShutdown {
+export class DispatchTestLaneService {
     constructor(private connection: TransactionalConnection) {}
 
     async findByTag(ctx: RequestContext, tag: string): Promise<Fulfillment> {
@@ -44,15 +44,7 @@ export class DispatchTestLaneService implements OnApplicationShutdown {
     async setStatus(ctx: RequestContext, fulfillmentId: ID, status: string | null): Promise<void> {
         await this.connection.getRepository(ctx, Fulfillment).update(fulfillmentId, { customFields: { dispatchStatus: status } } as never);
     }
-
-    onApplicationShutdown(): void {
-        // Un-shadow the prototype method so a handler instance shared inside one process is production code again.
-        for (const handler of handlersWithLane) delete (handler as unknown as Record<string, unknown>).createFulfillment;
-        handlersWithLane.length = 0;
-    }
 }
-
-const handlersWithLane: FulfillmentHandler[] = [];
 
 @VendurePlugin({
     imports: [PluginCommonModule],
@@ -67,7 +59,6 @@ const handlersWithLane: FulfillmentHandler[] = [];
             trackingCode: dispatchTestLane.nextTag,
             customFields: { dispatchStatus: dispatchTestLane.nextStatus },
         });
-        handlersWithLane.push(handler);
         return config;
     },
 })

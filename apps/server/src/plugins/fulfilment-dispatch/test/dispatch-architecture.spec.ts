@@ -50,7 +50,7 @@ describe('dispatch test lane stays out of production code', () => {
 describe('internal helpers are not part of the public API', () => {
     it('does not export the system worker context, the veto or the handler instance', () => {
         const keys = Object.keys(publicApi);
-        for (const internal of ['createSystemWorkerContext', 'isSystemWorkerContext', 'evaluateProviderTransition', 'localHubHandler']) {
+        for (const internal of ['createSystemWorkerContext', 'isSystemWorkerContext', 'evaluateProviderTransition', 'createLocalHubHandler']) {
             expect(keys, internal).not.toContain(internal);
         }
         expect(keys).toEqual(expect.arrayContaining(['FulfilmentDispatchPlugin', 'DispatchZoneConfig', 'LOCAL_HUB_HANDLER_CODE', 'DISPATCH_STATUSES', 'isKnownDispatchStatus']));
