@@ -60,7 +60,9 @@ export function createMarketplaceE2eConfig(
                 }),
                 ...extraPlugins,
                 // Test-only opt-in (PR A check A1): register the disabled dispatch foundation exactly as vendure-config.ts does.
-                ...(process.env.E2E_WITH_DISPATCH_PLUGIN === '1' ? [FulfilmentDispatchPlugin.init({ enabled: false })] : []),
+                ...(process.env.E2E_WITH_DISPATCH_PLUGIN === '1' && !extraPlugins.includes(FulfilmentDispatchPlugin as never)
+                    ? [FulfilmentDispatchPlugin.init({ enabled: false })]
+                    : []),
             ],
             paymentOptions: { paymentMethodHandlers: [dummyPaymentHandler] },
             ...overrides,

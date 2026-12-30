@@ -11,11 +11,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DispatchZoneConfig } from '../entities/dispatch-zone-config.entity';
 
 /**
- * PR A check A3: the generated `dispatch-zone-config` migration, run as part of the project's real migration
- * chain on throwaway PostgreSQL databases, on (1) an empty database and (2) a database that already holds
- * Channel, Seller and Order rows from the chain before this migration. It checks that `dispatch_zone_config`
- * exists, that `enabled` defaults to `false`, that existing rows are untouched, and that `down()` removes only
- * this table. No hand-written SQL migration and no schema synchronisation: the chain is the repository's own.
+ * PR A check A3 and PR B: the generated `dispatch-zone-config` and `dispatch-status` migrations, run as part of
+ * the project's real migration chain on throwaway PostgreSQL databases, on (1) an empty database and (2) a
+ * database that already holds Channel, Seller, Order and Fulfillment rows from the chain before these
+ * migrations. It checks that `dispatch_zone_config` exists and `enabled` defaults to `false`, that the nullable
+ * `fulfillment."customFieldsDispatchstatus"` column exists and is null for existing Fulfillments, that existing
+ * rows are untouched, and that each `down()` removes only what its migration added. No hand-written SQL
+ * migration and no schema synchronisation: the chain is the repository's own.
  *
  * Set `DISPATCH_TEST_PG_ADMIN_URL` (a role that can create databases), for example
  * `postgres://vendure:vendure@localhost:5432/postgres`. Without it this file is SKIPPED, and a skip is not a pass.
@@ -23,7 +25,7 @@ import { DispatchZoneConfig } from '../entities/dispatch-zone-config.entity';
 const adminUrl = process.env.DISPATCH_TEST_PG_ADMIN_URL;
 const suffix = randomBytes(4).toString('hex');
 const MIGRATIONS_DIR = join(__dirname, '../../../migrations');
-const DISPATCH_FILE = /-dispatch-zone-config\.ts$/;
+const DISPATCH_FILE = /-dispatch-(zone-config|status)\.ts$/;
 
 let admin: DataSource;
 const created: string[] = [];
@@ -54,6 +56,14 @@ async function newDatabase(label: string): Promise<string> {
     await admin.query(`CREATE DATABASE "${dbName}"`);
     created.push(dbName);
     return dbName;
+}
+
+/** PR B: the persisted `dispatchStatus` custom field is one nullable varchar column with no default. */
+async function expectStatusColumn(db: DataSource) {
+    const [col] = await db.query(
+        `select is_nullable, data_type, character_maximum_length, column_default from information_schema.columns where table_name = 'fulfillment' and column_name = 'customFieldsDispatchstatus'`,
+    );
+    expect(col).toEqual({ is_nullable: 'YES', data_type: 'character varying', character_maximum_length: 255, column_default: null });
 }
 
 async function expectDispatchTable(db: DataSource) {
@@ -94,12 +104,13 @@ describe.skipIf(!adminUrl)('dispatch_zone_config migration on PostgreSQL', () =>
         try {
             await db.runMigrations({ transaction: 'each' });
             await expectDispatchTable(db);
+            await expectStatusColumn(db);
         } finally {
             await db.destroy();
         }
     }, 180_000);
 
-    it('applies on a populated database and leaves existing Channel, Seller and Order rows untouched; down() removes only this table', async () => {
+    it('applies on a populated database and leaves existing Channel, Seller, Order and Fulfillment rows untouched; each down() removes only its own change', async () => {
         const dbName = await newDatabase('populated');
         // 1. Everything the repository had before this migration.
         let db = await connect(dbName, f => !DISPATCH_FILE.test(f));
@@ -112,24 +123,38 @@ describe.skipIf(!adminUrl)('dispatch_zone_config migration on PostgreSQL', () =>
             await db.query(
                 `INSERT INTO "order" ("code","state","couponCodes","shippingAddress","billingAddress","currencyCode","subTotal","subTotalWithTax") VALUES ('EXISTING-1','PaymentSettled','[]','{}','{}','INR',1000,1000)`,
             );
+            await db.query(`INSERT INTO fulfillment ("state","method","handlerCode") VALUES ('Delivered','post','manual-fulfillment')`);
         } finally {
             await db.destroy();
         }
-        // 2. The full chain, which runs only this migration.
+        // 2. The full chain, which runs only the two dispatch migrations.
         db = await connect(dbName, () => true);
         try {
             const before = { seller: 1, channel: 1, order: 1 };
             await db.runMigrations({ transaction: 'each' });
             await expectDispatchTable(db);
+            await expectStatusColumn(db);
             const count = async (t: string) => Number((await db.query(`select count(*) from ${t}`))[0].count);
             expect({ seller: await count('seller'), order: await count('"order"') }).toEqual({ seller: before.seller, order: before.order });
             expect(await count('channel')).toBeGreaterThanOrEqual(before.channel);
             expect((await db.query(`select code, state from "order"`))[0]).toEqual({ code: 'EXISTING-1', state: 'PaymentSettled' });
-            // down() drops only the dispatch table.
+            // The existing Fulfillment keeps its data and has no dispatch status.
+            expect((await db.query(`select state, "handlerCode", "customFieldsDispatchstatus" as status from fulfillment`))[0]).toEqual({
+                state: 'Delivered',
+                handlerCode: 'manual-fulfillment',
+                status: null,
+            });
+            // down() of the status migration drops only the column; the zone table stays.
+            await db.undoLastMigration({ transaction: 'each' });
+            expect((await db.query(`select count(*) from information_schema.columns where table_name = 'fulfillment' and column_name = 'customFieldsDispatchstatus'`))[0].count).toBe('0');
+            expect((await db.query(`select to_regclass('dispatch_zone_config') as t`))[0].t).toBe('dispatch_zone_config');
+            expect(await count('fulfillment')).toBe(1);
+            // down() of the zone migration drops only the dispatch table.
             await db.undoLastMigration({ transaction: 'each' });
             expect((await db.query(`select to_regclass('dispatch_zone_config') as t`))[0].t).toBeNull();
             expect(await count('seller')).toBe(1);
             expect(await count('"order"')).toBe(1);
+            expect(await count('fulfillment')).toBe(1);
         } finally {
             await db.destroy();
         }
