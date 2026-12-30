@@ -26,3 +26,6 @@ walkthrough.md
 # apps/storefront/next-env.d.ts
 src-export.txt
 *.sh
+
+# Local reference repositories
+references/
