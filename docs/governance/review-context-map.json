@@ -1,0 +1,144 @@
+{
+  "$schema": "./review-context-map.schema.json",
+  "version": 1,
+  "note": "Owner-reviewed governance metadata for the local review-context script (docs/implementation/REVIEW-CONTEXT-SCRIPT-PLAN.md). It is a hand-kept hint list, not proof of compliance: an unmapped path, an empty gate or a missing record never means a change is approved. Changing a mapping is a governance change; state the rationale in the PR.",
+  "areas": [
+    {
+      "area": "seller-marketplace plugin",
+      "paths": ["apps/server/src/plugins/seller-marketplace/**"],
+      "records": [
+        "docs/adr/ADR-001-seller-channel-tenancy.md",
+        "docs/adr/ADR-011-physical-goods.md",
+        "docs/adr/ADR-021-guest-checkout-policy.md",
+        "docs/adr/ADR-022-promotion-policy-across-split.md",
+        "docs/adr/ADR-023-fee-bearer-decision.md",
+        "DEC-097"
+      ],
+      "agentsSections": ["Tenancy and security", "Money and gated work", "Custom fields", "Migrations"],
+      "tests": ["apps/server/src/plugins/seller-marketplace/test/**/*.spec.ts"],
+      "vendureSource": [
+        "@vendure/core/dist/service/services/channel.service.js",
+        "@vendure/core/dist/config/order/order-seller-strategy.js",
+        "@vendure/core/dist/service/helpers/order-splitter/order-splitter.js"
+      ],
+      "gated": "needs Finance/Legal sign-off"
+    },
+    {
+      "area": "fulfilment dispatch and contracts",
+      "paths": [
+        "apps/server/src/plugins/fulfilment-dispatch/**",
+        "apps/server/src/plugins/fulfilment-contracts/**"
+      ],
+      "records": [
+        "docs/adr/ADR-017-automated-fulfilment-integration.md",
+        "docs/adr/ADR-020-fulfilment-dispatch-plugin.md",
+        "docs/adr/ADR-024-saa9vi-shipping-strategy.md",
+        "docs/implementation/FULFILMENT-DISPATCH-FOUNDATION-PLAN.md",
+        "docs/implementation/FULFILMENT-DISPATCH-ROADMAP.md",
+        "docs/implementation/DRIVER-SERVICE-CONTRACT-AMENDMENT.md",
+        "DEC-101",
+        "DEC-103",
+        "DEC-104",
+        "DEC-105"
+      ],
+      "agentsSections": ["Engineering direction and authorisation", "Money and gated work", "Migrations"],
+      "tests": [
+        "apps/server/src/plugins/fulfilment-dispatch/test/**/*.spec.ts",
+        "apps/server/src/plugins/seller-marketplace/test/e2e/fulfilment-regression.e2e.spec.ts"
+      ],
+      "vendureSource": [
+        "@vendure/core/dist/config/fulfillment/fulfillment-handler.js",
+        "@vendure/core/dist/config/fulfillment/default-fulfillment-process.js",
+        "@vendure/core/dist/service/services/fulfillment.service.js",
+        "@vendure/core/dist/service/services/order.service.js"
+      ],
+      "gated": "Each step below needs its own plan and the owner's explicit approval before coding starts"
+    },
+    {
+      "area": "razorpay-commerce plugin and PaymentMethod isolation",
+      "paths": ["apps/server/src/plugins/razorpay-commerce/**"],
+      "records": [
+        "DEC-099",
+        "DEC-100",
+        "docs/implementation/RAZORPAY-ROUTE-SPIKE.md",
+        "docs/implementation/PAYMENT-METHOD-MITIGATION-PLAN.md",
+        "docs/security/PAYMENT-METHOD-CHANNEL-ISOLATION.md",
+        "docs/adr/ADR-023-fee-bearer-decision.md"
+      ],
+      "agentsSections": ["Money and gated work", "Tenancy and security"],
+      "tests": ["apps/server/src/plugins/razorpay-commerce/test/**/*.spec.ts"],
+      "vendureSource": [
+        "@vendure/core/dist/service/services/payment-method.service.js",
+        "@vendure/core/dist/service/services/payment.service.js",
+        "@vendure/core/dist/config/payment/payment-method-eligibility-checker.js"
+      ],
+      "gated": "no payment code authorised"
+    },
+    {
+      "area": "bigbluebutton plugin",
+      "paths": ["apps/server/src/plugins/bigbluebutton/**"],
+      "records": [
+        "docs/adr/ADR-005-bbb-free-access.md",
+        "docs/adr/ADR-006-bbb-rooms-grants.md",
+        "docs/implementation/PLUGIN-ROADMAP.md",
+        "DEC-085",
+        "DEC-088",
+        "DEC-090"
+      ],
+      "agentsSections": ["Where to look", "Money and gated work"],
+      "tests": ["apps/server/src/plugins/bigbluebutton/test/**/*.spec.ts"],
+      "vendureSource": [],
+      "gated": "Not accepted and still gated"
+    },
+    {
+      "area": "buyer-engagement plugin",
+      "paths": ["apps/server/src/plugins/buyer-engagement/**"],
+      "records": ["docs/adr/ADR-004-buyer-engagement.md"],
+      "agentsSections": ["Tenancy and security"],
+      "tests": ["apps/server/src/plugins/buyer-engagement/*/test/**/*.spec.ts"],
+      "vendureSource": [],
+      "gated": null
+    },
+    {
+      "area": "storefront",
+      "paths": ["apps/storefront/src/**"],
+      "records": [
+        "docs/adr/ADR-013-storefront-deployment-and-channel-resolution.md",
+        "docs/adr/ADR-021-guest-checkout-policy.md",
+        "docs/storefront/ROUTES.md",
+        "apps/storefront/AGENTS.md"
+      ],
+      "agentsSections": ["Tenancy and security"],
+      "tests": [],
+      "vendureSource": [],
+      "gated": null
+    },
+    {
+      "area": "database migrations",
+      "paths": ["apps/server/src/migrations/**"],
+      "records": ["AGENTS.md", "docs/ops/RUNBOOK.md"],
+      "agentsSections": ["Migrations", "Generated GraphQL files"],
+      "tests": ["apps/server/src/plugins/fulfilment-dispatch/test/dispatch-migration.integration.spec.ts"],
+      "vendureSource": [],
+      "gated": "Never hand-write or hand-edit a migration"
+    },
+    {
+      "area": "governance records and review rules",
+      "paths": ["docs/adr/**", "docs/governance/**", "AGENTS.md", ".github/**"],
+      "records": ["docs/governance/DECISION-REGISTER.md", "docs/adr/README.md", "AGENTS.md"],
+      "agentsSections": ["Before you review", "Engineering direction and authorisation"],
+      "tests": ["apps/server/src/infrastructure/test/review-context-map.spec.ts"],
+      "vendureSource": [],
+      "gated": "The owner merges."
+    },
+    {
+      "area": "test harness",
+      "paths": ["apps/server/src/test-harness/**"],
+      "records": ["docs/testing/PR-B-BASELINE-TEST-PLAN.md", "docs/testing/VENDURE-PLUGIN-TESTING.md"],
+      "agentsSections": ["Done means"],
+      "tests": ["apps/server/src/test-harness/test/*.spec.ts"],
+      "vendureSource": [],
+      "gated": null
+    }
+  ]
+}

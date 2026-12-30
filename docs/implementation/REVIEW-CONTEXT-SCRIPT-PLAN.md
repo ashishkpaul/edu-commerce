@@ -71,7 +71,7 @@ Fixtures under a temp git repository created by the test: a changed path maps to
 
 | Stage | Content | Authorisation |
 |---|---|---|
-| S2-1 | Map file, schema, map-validity spec | Separate explicit owner approval, requested after this plan merges |
+| S2-1 | Map file, schema, map-validity spec | **Approved by the owner on 30 Dec 2026**, scoped to the map, its schema and the map-validity spec only (no script core, network, dependency or GitHub Action); built in its own draft PR |
 | S2-2 | Script core: changed files, records and statuses, gates, existing tests | After S2-1 |
 | S2-3 | Tripwires and the "not checked" section | After S2-2 |
 | S2-4 | One line each in `AGENTS.md` and the PR template pointing to the script, and the `npm run review:context` shortcut | After S2-3 |
@@ -87,5 +87,7 @@ A GitHub Action or external AI reviewer is **not** a stage. If ever wanted it ne
 - **P5.** The map is **owner-reviewed governance metadata**: a change to a mapping is reviewed like other governance changes and states its rationale in the PR.
 
 **Output label (owner, 29 Dec 2026).** The script's output states at the top and bottom that it is **review context, not proof of compliance**. An unmapped path, an empty gate list or the absence of a tripwire hit must never be read as approval.
+
+**S2-1 approval (owner, 30 Dec 2026).** Approved as scoped in section 8. One refinement made while building it: `vendureSource` entries are paths inside the installed packages (for example `@vendure/core/dist/...`, relative to `node_modules`), not paths in the upstream repository, so the map-validity spec can check that each one exists offline. S2-2, S2-3 and S2-4 remain separately gated.
 
 **Authorisation structure.** Merging this plan is a documentation approval only. The four stages stay independently gated: the owner approves S2-1 (map and its validation spec) explicitly, and only then is S2-1 built; S2-2, S2-3 and S2-4 each need their own review and explicit approval, and approval of one stage does not authorise the next. No GitHub Action, external AI reviewer, network access or new dependency is authorised.
