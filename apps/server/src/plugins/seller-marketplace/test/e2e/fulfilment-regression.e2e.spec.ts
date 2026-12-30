@@ -10,7 +10,8 @@ import { addManualFulfilment, readOrderAs, stockOf, transitionFulfilment } from 
 
 /**
  * B4: fulfilment regression baseline for PR C. Plan: docs/testing/PR-B-BASELINE-TEST-PLAN.md section 7.
- * Vendure's default Fulfillment process and `manual-fulfillment` only; no dispatch handler is registered.
+ * Vendure's default Fulfillment process and `manual-fulfillment` only by default. With E2E_WITH_DISPATCH_PLUGIN=1 the
+ * dispatch plugin is registered and also lists the (creation-refused) `local-hub` handler; every other assertion is unchanged.
  */
 describe(`B4 fulfilment regression [ids=${currentIdStrategy()}]`, () => {
     const config = createMarketplaceE2eConfig();
@@ -65,7 +66,8 @@ describe(`B4 fulfilment regression [ids=${currentIdStrategy()}]`, () => {
         expect(delivered).toMatchObject({ __typename: 'Fulfillment', state: 'Delivered' });
         const handlers = await fx.superAdmin.query(gql`query { fulfillmentHandlers { code } }`);
         observe('B4.8', { fulfillmentHandlers: handlers.fulfillmentHandlers.map((h: any) => h.code) });
-        expect(handlers.fulfillmentHandlers.map((h: any) => h.code)).toEqual(['manual-fulfillment']);
+        const expectedHandlers = process.env.E2E_WITH_DISPATCH_PLUGIN === '1' ? ['manual-fulfillment', 'local-hub'] : ['manual-fulfillment'];
+        expect(handlers.fulfillmentHandlers.map((h: any) => h.code)).toEqual(expectedHandlers);
     });
 
     it('B4.2 and B4.3 seller Order roll-up and the aggregate Order (OBSERVATION compared with the default process)', async () => {

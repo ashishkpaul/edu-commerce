@@ -96,4 +96,61 @@ describe('evaluateProviderTransition', () => {
         const rebuilt = RequestContext.deserialize(worker.serialize());
         expect(isVetoed(evaluateProviderTransition({ from: 'Pending', to: 'Shipped', ctx: rebuilt }))).toBe(true);
     });
+
+    it('fails closed for a null, missing, unknown or look-alike status, for every person transition except Created -> Pending', () => {
+        for (const dispatchStatus of [null, undefined, '', 'queued', 'DELIVERED', 42, {}]) {
+            for (const from of STATES) {
+                for (const to of STATES) {
+                    const r = evaluateProviderTransition({ from, to, ctx: person, dispatchStatus });
+                    if (from === 'Created' && to === 'Pending') expect(r).toBe(true);
+                    else expect(isVetoed(r), `${from} -> ${to} (${JSON.stringify(dispatchStatus)})`).toBe(true);
+                }
+            }
+        }
+        expect(evaluateProviderTransition({ from: 'Pending', to: 'Cancelled', ctx: person, dispatchStatus: null })).toMatch(/unknown/);
+    });
+
+    it('refuses a known status that cannot exist in the current Fulfillment state (inconsistent)', () => {
+        const r = evaluateProviderTransition({ from: 'Shipped', to: 'Cancelled', ctx: person, dispatchStatus: 'QUEUED' });
+        expect(r).toMatch(/does not match the Fulfillment state/);
+        expect(isVetoed(evaluateProviderTransition({ from: 'Delivered', to: 'Cancelled', ctx: person, dispatchStatus: 'QUEUED' }))).toBe(true);
+        expect(isVetoed(evaluateProviderTransition({ from: 'Shipped', to: 'Delivered', ctx: person, dispatchStatus: 'QUEUED' }))).toBe(true);
+    });
+
+    it('gives each non-QUEUED Pending -> Cancelled refusal its own reason', () => {
+        const base = { from: 'Pending', to: 'Cancelled', ctx: person } as const;
+        expect(evaluateProviderTransition({ ...base, dispatchStatus: 'ACCEPTED' })).toMatch(/Request cancellation/);
+        expect(evaluateProviderTransition({ ...base, dispatchStatus: 'CANCEL_REQUESTED' })).toMatch(/waiting for the provider/);
+        expect(evaluateProviderTransition({ ...base, dispatchStatus: 'FAILED' })).toMatch(/resolved by an operator/);
+    });
+
+    it('treats an administrator the same as a seller: an administrator context is not a bypass', () => {
+        const admin = new RequestContext({
+            apiType: 'admin',
+            channel,
+            isAuthorized: true,
+            authorizedAsOwnerOnly: false,
+            session: {
+                id: 'a',
+                token: 'y',
+                expires: new Date(Date.now() + 60_000),
+                cacheExpiry: 60,
+                activeChannelId: 7,
+                user: { id: 1, identifier: 'superadmin', verified: true, channelPermissions: [] },
+            } as never,
+        });
+        for (const status of ['QUEUED', 'ACCEPTED', 'CANCEL_REQUESTED', 'FAILED', null]) {
+            for (const [from, to] of [['Pending', 'Cancelled'], ['Pending', 'Shipped'], ['Shipped', 'Delivered']] as Array<[FulfillmentState, FulfillmentState]>) {
+                expect(evaluateProviderTransition({ from, to, ctx: admin, dispatchStatus: status })).toEqual(
+                    evaluateProviderTransition({ from, to, ctx: person, dispatchStatus: status }),
+                );
+            }
+        }
+    });
+
+    it('allows the worker whatever the stored status is', () => {
+        for (const dispatchStatus of [null, undefined, 'FAILED', 'nonsense']) {
+            expect(evaluateProviderTransition({ from: 'Pending', to: 'Cancelled', ctx: worker, dispatchStatus })).toBe(true);
+        }
+    });
 });
