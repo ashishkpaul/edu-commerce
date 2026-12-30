@@ -64,3 +64,66 @@ describe('internal helpers are not part of the public API', () => {
         expect(offenders).toEqual([]);
     });
 });
+
+/**
+ * PR C1 boundary checks: the provider client, signing helpers and contracts exist and are tested, but nothing
+ * uses them yet. PR C2 wires them in and replaces the "inert" checks below with its own.
+ */
+describe('PR C1: provider client and signing are inert and clean', () => {
+    const dispatchDir = join(SRC, 'plugins/fulfilment-dispatch');
+    const productionFiles = () => walk(dispatchDir).filter(f => !isTestCode(f));
+    const isProviderOrSigning = (f: string) => /fulfilment-dispatch\/(provider|signing)\//.test(f);
+
+    it('the fake driver and test fixtures are never imported by production code', () => {
+        const offenders = walk(SRC)
+            .filter(f => !isTestCode(f))
+            .filter(f => /(?:from|import|require)\s*\(?\s*['"][^'"]*(fake-driver-server|dispatch-fixtures)[^'"]*['"]/.test(withoutComments(readFileSync(f, 'utf8'))))
+            .map(f => relative(SRC, f));
+        expect(offenders).toEqual([]);
+    });
+
+    it('nothing outside provider/ and signing/ imports them (the plugin, handler, barrel and vendure-config are unchanged in behaviour)', () => {
+        const importsThem = (src: string) => /(?:from|import|require)\s*\(?\s*['"][^'"]*\/(provider|signing)\/[^'"]*['"]/.test(src);
+        const offenders = walk(SRC)
+            .filter(f => !isTestCode(f) && !isProviderOrSigning(f))
+            .filter(f => importsThem(withoutComments(readFileSync(f, 'utf8'))))
+            .map(f => relative(SRC, f));
+        expect(offenders).toEqual([]);
+    });
+
+    it('the plugin barrel does not export the provider, client or signing helpers', () => {
+        const keys = Object.keys(publicApi);
+        for (const internal of ['LocalHubProvider', 'signPayload', 'verifySignature', 'normaliseProviderBaseUrl', 'FakeDriverServer']) {
+            expect(keys, internal).not.toContain(internal);
+        }
+    });
+
+    it('no production file in fulfilment-dispatch reads process.env (AGENTS.md)', () => {
+        const offenders = productionFiles()
+            .filter(f => /process\.env/.test(withoutComments(readFileSync(f, 'utf8'))))
+            .map(f => relative(SRC, f));
+        expect(offenders).toEqual([]);
+    });
+
+    it('provider and signing code never log (no Logger or console), so secrets, URLs and bodies cannot reach a log', () => {
+        const offenders = productionFiles()
+            .filter(isProviderOrSigning)
+            .filter(f => /\b(Logger|console)\b/.test(withoutComments(readFileSync(f, 'utf8'))))
+            .map(f => relative(SRC, f));
+        expect(offenders).toEqual([]);
+        expect(productionFiles().filter(isProviderOrSigning).length).toBeGreaterThanOrEqual(4);
+    });
+
+    it('the provider and signing code import nothing from seller-marketplace, a database or Vendure', () => {
+        const offenders = productionFiles()
+            .filter(isProviderOrSigning)
+            .flatMap(f => {
+                const src = withoutComments(readFileSync(f, 'utf8'));
+                return [...src.matchAll(/(?:from|import|require)\s*\(?\s*['"]([^'"]+)['"]/g)]
+                    .map(m => m[1])
+                    .filter(s => /seller-marketplace|@vendure|typeorm|pg$/.test(s))
+                    .map(s => `${relative(SRC, f)} imports ${s}`);
+            });
+        expect(offenders).toEqual([]);
+    });
+});
