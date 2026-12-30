@@ -116,6 +116,16 @@ describe('LocalHubProvider against the fake driver (PR C1)', () => {
             expect(await provider().createDispatch(validRequest())).toEqual({ kind: 'REFUSED', code: 'UNVERIFIED_REJECTION' });
         });
 
+        it('does not believe a signed refusal that carries no request id: the stated reason is dropped', async () => {
+            fake.mode = 'refusal-no-id';
+            expect(await provider().createDispatch(validRequest())).toEqual({ kind: 'REFUSED', code: 'UNVERIFIED_REJECTION' });
+        });
+
+        it('treats a signed refusal for a different request as an untrusted answer, never as this request\'s refusal', async () => {
+            fake.mode = 'refusal-wrong-id';
+            expect(await provider().createDispatch(validRequest())).toEqual({ kind: 'UNTRUSTED_RESPONSE', reason: 'ID_MISMATCH' });
+        });
+
         it('treats 503 as retryable', async () => {
             fake.mode = 'unavailable';
             expect(await provider().createDispatch(validRequest())).toEqual({ kind: 'RETRYABLE_FAILURE', reason: 'HTTP_5XX' });

@@ -111,10 +111,22 @@ describe('dispatch receipt and refusal contracts (provisional)', () => {
     });
 
     it('parses a refusal, mapping an unknown code to UNKNOWN_REFUSAL', () => {
-        const known = parseDispatchRefusal({ contractVersion: DISPATCH_REFUSAL_CONTRACT_VERSION, code: 'OUT_OF_RANGE', dispatchRequestId: 'dr_0123456789abcdef' });
+        const id = 'dr_0123456789abcdef';
+        const refusal = (over: Record<string, unknown> = {}) => ({ contractVersion: DISPATCH_REFUSAL_CONTRACT_VERSION, code: 'OUT_OF_RANGE', dispatchRequestId: id, ...over });
+        const known = parseDispatchRefusal(refusal(), id);
         expect(known.ok && known.value.code).toBe('OUT_OF_RANGE');
-        const unknown = parseDispatchRefusal({ contractVersion: DISPATCH_REFUSAL_CONTRACT_VERSION, code: 'SOMETHING_NEW' });
+        const unknown = parseDispatchRefusal(refusal({ code: 'SOMETHING_NEW' }), id);
         expect(unknown.ok && unknown.value.code).toBe('UNKNOWN_REFUSAL');
-        expect(parseDispatchRefusal({ code: 'OUT_OF_RANGE' }).ok).toBe(false);
+        expect(parseDispatchRefusal({ code: 'OUT_OF_RANGE', dispatchRequestId: id }, id).ok).toBe(false);
+    });
+
+    it('a refusal must echo the request id: missing or malformed is MALFORMED, another request\'s id is ID_MISMATCH', () => {
+        const id = 'dr_0123456789abcdef';
+        const refusal = (over: Record<string, unknown>) => ({ contractVersion: DISPATCH_REFUSAL_CONTRACT_VERSION, code: 'OUT_OF_RANGE', ...over });
+        expect(parseDispatchRefusal(refusal({}), id)).toEqual({ ok: false, reason: 'MALFORMED' });
+        expect(parseDispatchRefusal(refusal({ dispatchRequestId: 42 }), id)).toEqual({ ok: false, reason: 'MALFORMED' });
+        expect(parseDispatchRefusal(refusal({ dispatchRequestId: 'x' }), id)).toEqual({ ok: false, reason: 'MALFORMED' });
+        expect(parseDispatchRefusal(refusal({ dispatchRequestId: 'dr_ffffffffffffffff' }), id)).toEqual({ ok: false, reason: 'ID_MISMATCH' });
+        expect(parseDispatchRefusal(refusal({ dispatchRequestId: id }), id).ok).toBe(true);
     });
 });

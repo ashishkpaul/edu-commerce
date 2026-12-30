@@ -29,6 +29,8 @@ export type FakeDriverMode =
     | 'bad-signature'
     | 'stale-timestamp'
     | 'wrong-id'
+    | 'refusal-wrong-id'
+    | 'refusal-no-id'
     | 'redirect'
     | 'huge'
     | 'unsigned-rejection';
@@ -173,6 +175,12 @@ export class FakeDriverServer {
             case 'out-of-range':
                 record('out-of-range');
                 return this.refuse(res, 422, 'OUT_OF_RANGE', request.dispatchRequestId);
+            case 'refusal-wrong-id':
+                record('refusal-wrong-id');
+                return this.refuse(res, 422, 'OUT_OF_RANGE', 'some-other-request-id');
+            case 'refusal-no-id':
+                record('refusal-no-id');
+                return this.refuse(res, 422, 'OUT_OF_RANGE');
             case 'unsigned-rejection':
                 record('unsigned-rejection');
                 return this.refuse(res, 403, 'NOT_SERVICEABLE', request.dispatchRequestId, false);

@@ -39,7 +39,8 @@ export type DispatchRefusalCode = (typeof DISPATCH_REFUSAL_CODES)[number];
 
 export interface DispatchRefusalV1 {
     contractVersion: typeof DISPATCH_REFUSAL_CONTRACT_VERSION;
-    dispatchRequestId?: string;
+    /** Echo of the request's idempotency key; must equal the one that was sent. */
+    dispatchRequestId: string;
     code: DispatchRefusalCode;
 }
 
@@ -74,10 +75,16 @@ export function parseDispatchReceipt(raw: unknown, expectedDispatchRequestId: st
     };
 }
 
-/** Validates a refusal. An unknown code is kept as `UNKNOWN_REFUSAL`; a wrong version is malformed. */
-export function parseDispatchRefusal(raw: unknown): ParseResult<DispatchRefusalV1> {
+/**
+ * Validates a refusal and checks it answers the request that was sent. A refusal must echo the request's
+ * `dispatchRequestId`: a stated reason is only believable when it is bound to the request it refuses, so a missing
+ * or malformed id is `MALFORMED` and a different one is `ID_MISMATCH`. An unknown code is kept as `UNKNOWN_REFUSAL`;
+ * a wrong version is malformed.
+ */
+export function parseDispatchRefusal(raw: unknown, expectedDispatchRequestId: string): ParseResult<DispatchRefusalV1> {
     if (!isRecord(raw) || raw.contractVersion !== DISPATCH_REFUSAL_CONTRACT_VERSION) return { ok: false, reason: 'MALFORMED' };
+    if (typeof raw.dispatchRequestId !== 'string' || !ID_PATTERN.test(raw.dispatchRequestId)) return { ok: false, reason: 'MALFORMED' };
+    if (raw.dispatchRequestId !== expectedDispatchRequestId) return { ok: false, reason: 'ID_MISMATCH' };
     const code = (DISPATCH_REFUSAL_CODES as readonly unknown[]).includes(raw.code) ? (raw.code as DispatchRefusalCode) : 'UNKNOWN_REFUSAL';
-    const id = typeof raw.dispatchRequestId === 'string' && ID_PATTERN.test(raw.dispatchRequestId) ? raw.dispatchRequestId : undefined;
-    return { ok: true, value: { contractVersion: DISPATCH_REFUSAL_CONTRACT_VERSION, dispatchRequestId: id, code } };
+    return { ok: true, value: { contractVersion: DISPATCH_REFUSAL_CONTRACT_VERSION, dispatchRequestId: raw.dispatchRequestId, code } };
 }

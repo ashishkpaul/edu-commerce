@@ -126,11 +126,14 @@ export class LocalHubProvider implements DispatchProvider {
             return { kind: 'RECEIVED', receipt: parsed.value };
         }
         if (status >= 400 && status < 500) {
-            // Any 4xx means the request was not accepted. Only a verified refusal body is believed for the reason.
+            // Any 4xx means the request was not accepted. The stated reason is believed only if the refusal is
+            // signed, valid and bound to the request that was sent. A signed refusal for another request is not an
+            // answer to this one (`UNTRUSTED_RESPONSE`); one with no usable id is simply not believed.
             if (trust === 'OK') {
                 const json = parseJson(text);
-                const refusal = json === undefined ? undefined : parseDispatchRefusal(json);
+                const refusal = json === undefined ? undefined : parseDispatchRefusal(json, validation.value.dispatchRequestId);
                 if (refusal?.ok) return { kind: 'REFUSED', code: refusal.value.code };
+                if (refusal && refusal.reason === 'ID_MISMATCH') return { kind: 'UNTRUSTED_RESPONSE', reason: 'ID_MISMATCH' };
             }
             return { kind: 'REFUSED', code: 'UNVERIFIED_REJECTION' };
         }
