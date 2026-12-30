@@ -1,7 +1,7 @@
 # ADR-017 — Automated Fulfilment Integration (Provider-Agnostic)
 
 **Status:** Accepted (direction): technical rails and the v1 operating profile in section 8; money stays gated by ADR-018  
-**Date:** 10 December 2026 (amended 12 December 2026: pickup profile linked to the seller's StockLocation, dispatch failure visibility; DEC-065)  
+**Date:** 10 December 2026 (amended 12 December 2026: pickup profile linked to the seller's StockLocation, dispatch failure visibility; DEC-065; clarified 30 December 2026: meaning of `ACCEPTED`, DEC-106)  
 **Owners:** Product / Architecture / Engineering / Operations  
 **Releases:** 1.1+ (feature-flagged; pilot zone first, see Release plan and section 8)  
 **Extends:** [ADR-011](ADR-011-physical-goods.md) §4 (shipping), §5 (stock location and ship-from), §7 (fulfilment); [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md) §5 (payment boundary); [ADR-016](ADR-016-delivery-promise.md) §8 (later providers)  
@@ -77,7 +77,7 @@ The handler's `createFulfillment`, which must stay fast and side-effect-free apa
 2. **Payload validation** (section 3). Incomplete payloads fail here, before any external call.
 3. **Record and enqueue.** Create a `DispatchRequest` (idempotency key `fulfillmentId:attempt`, provider, status `QUEUED`) and enqueue a job. Return the Fulfillment data (`method` = provider code; `trackingCode` is filled in later).
 
-The **job** (payload: identifiers only, never addresses or phones, per [ADR-019](ADR-019-production-runtime-infrastructure.md)) calls the provider with the idempotency key, writes the provider reference and tracking code to the Fulfillment, and sets `dispatchStatus` (`QUEUED → ACCEPTED | FAILED`) as a Fulfillment custom field. A failed dispatch after retries raises an operations alert and notifies the seller; fallback is section 6. A retried job never creates a second rider or consignment.
+The **job** (payload: identifiers only, never addresses or phones, per [ADR-019](ADR-019-production-runtime-infrastructure.md)) calls the provider with the idempotency key, writes the provider reference and tracking code to the Fulfillment, and sets `dispatchStatus` (`QUEUED → ACCEPTED | FAILED`) as a Fulfillment custom field. A failed dispatch after retries raises an operations alert and notifies the seller; fallback is section 6. A retried job never creates a second rider or consignment. **`ACCEPTED` here means the provider has durably accepted the dispatch request** (a verified create response); a driver or rider accepting the assignment is a separate fact (section 4, DEC-106).
 
 ### 3. Pickup profile and dispatch payload
 
@@ -107,7 +107,7 @@ The **job** (payload: identifiers only, never addresses or phones, per [ADR-019]
 
 | Provider fact | Saa9vi action |
 |---|---|
-| Rider or courier accepted | `dispatchStatus = ACCEPTED`; tracking reference and buyer tracking link stored |
+| Rider or courier accepted the assignment | Recorded as assignment evidence; tracking reference and buyer tracking link stored. **`dispatchStatus` does not change here**: it became `ACCEPTED` when the provider's verified create response was received (section 2, DEC-106) |
 | Picked up | `Pending → Shipped` |
 | Delivered, with evidence | `Shipped → Delivered`, evidence recorded (section 5) |
 | Delivery attempt failed | Recorded as a fact; Fulfillment stays `Shipped`; operations queue and seller and buyer notification |
