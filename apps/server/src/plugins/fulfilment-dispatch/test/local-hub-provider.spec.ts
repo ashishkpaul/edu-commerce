@@ -271,6 +271,19 @@ describe('LocalHubProvider against the fake driver (PR C1)', () => {
         });
         afterAll(() => new Promise<void>(r => capture.close(() => r())));
 
+        it('never puts a property outside the contract on the wire, at any level', async () => {
+            const url = `http://127.0.0.1:${(capture.address() as AddressInfo).port}`;
+            const input = validRequest() as unknown as Record<string, any>;
+            input.customerEmail = 'x@example.invalid';
+            input.pickup.landlineNote = 'extra';
+            input.drop.aadhaar = 'extra';
+            captured = undefined;
+            await provider({ baseUrl: url }).createDispatch(input as any);
+            expect(captured).toBeDefined();
+            for (const stray of ['customerEmail', 'landlineNote', 'aadhaar', 'x@example.invalid']) expect(captured!.body).not.toContain(stray);
+            expect(JSON.parse(captured!.body)).toEqual(validRequest());
+        });
+
         it('sends one signed JSON POST that carries the key id and idempotency key, and never the secret', async () => {
             const url = `http://127.0.0.1:${(capture.address() as AddressInfo).port}`;
             await provider({ baseUrl: url }).createDispatch(validRequest());

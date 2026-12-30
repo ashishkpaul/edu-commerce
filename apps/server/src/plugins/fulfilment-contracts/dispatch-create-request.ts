@@ -117,5 +117,31 @@ export function validateDispatchCreateRequest(input: unknown): DispatchCreateVal
         errors.push('requestedAt: must be an ISO-8601 UTC time');
     }
 
-    return errors.length === 0 ? { ok: true, value: input as unknown as DispatchCreateRequestV1 } : { ok: false, errors };
+    if (errors.length > 0) return { ok: false, errors };
+    return { ok: true, value: allowListed(input as unknown as DispatchCreateRequestV1) };
+}
+
+function allowListedPlace(p: DispatchPlace): DispatchPlace {
+    return { name: p.name, phone: p.phone, addressLines: [...p.addressLines], pincode: p.pincode, latitude: p.latitude, longitude: p.longitude };
+}
+
+/**
+ * The returned value is a NEW object holding only the approved fields, never the caller's object. The request carries
+ * personal data and is serialised as is, so a property that is not in the contract (a stray field, extra personal data
+ * added by a caller or a future bug) must never reach the provider. Unknown properties are dropped, at the top level and
+ * inside `pickup` and `drop`.
+ */
+function allowListed(v: DispatchCreateRequestV1): DispatchCreateRequestV1 {
+    return {
+        contractVersion: v.contractVersion,
+        dispatchRequestId: v.dispatchRequestId,
+        fulfillmentId: v.fulfillmentId,
+        orderId: v.orderId,
+        pickup: allowListedPlace(v.pickup),
+        drop: { ...allowListedPlace(v.drop), coordSource: v.drop.coordSource },
+        itemCount: v.itemCount,
+        acceptanceWindowMinutes: v.acceptanceWindowMinutes,
+        maxDeliveryAttempts: v.maxDeliveryAttempts,
+        requestedAt: v.requestedAt,
+    };
 }

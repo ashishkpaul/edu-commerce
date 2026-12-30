@@ -104,6 +104,22 @@ describe('dispatch receipt and refusal contracts (provisional)', () => {
         expect(parseDispatchReceipt(input, 'dr_0123456789abcdef')).toEqual({ ok: false, reason: 'MALFORMED' });
     });
 
+    it('the validated value holds only approved fields: unknown top-level, pickup and drop properties are dropped, and it is a new object (never the input)', () => {
+        const input = validRequest() as unknown as Record<string, any>;
+        input.customerEmail = 'x@example.invalid';
+        input.pickup.landlineNote = 'extra';
+        input.drop.aadhaar = 'extra';
+        const result = validateDispatchCreateRequest(input);
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        const json = JSON.stringify(result.value);
+        for (const stray of ['customerEmail', 'landlineNote', 'aadhaar', 'x@example.invalid']) expect(json).not.toContain(stray);
+        expect(result.value).not.toBe(input);
+        expect(result.value.pickup).not.toBe(input.pickup);
+        expect(result.value.drop.addressLines).not.toBe(input.drop.addressLines);
+        expect(result.value).toEqual(validRequest());
+    });
+
     it('a receipt carries no rider or assignment information, and rider fields in an answer are ignored (DEC-106)', () => {
         const parsed = parseDispatchReceipt(receipt({ riderName: 'Someone', assignedDriverId: 'd1', trackingUrl: 'https://x' }), 'dr_0123456789abcdef');
         expect(parsed.ok).toBe(true);
