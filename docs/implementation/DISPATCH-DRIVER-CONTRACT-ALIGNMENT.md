@@ -1,6 +1,6 @@
 # Dispatch and driver-platform contract alignment
 
-**Status:** Owner directions recorded 31 December 2026 (DEC-107, DEC-108, DEC-109). Documentation only. No code is authorised by this document, no contract is frozen, and nothing here changes `saa9vi-driver-platform`, which Saa9vi cannot change from this repository.
+**Status:** Owner directions recorded 31 December 2026 (DEC-107 to DEC-112). Documentation only. No code is authorised by this document, no contract is frozen, and nothing here changes `saa9vi-driver-platform`, which Saa9vi cannot change from this repository.
 **Date:** 31 December 2026
 **Checked against:** `edu-commerce` `main` at `41a16dc` plus open draft PR #123 (C2a); `saa9vi-driver-platform` `main` at `921ec16` (read only). A reviewer working in the driver repository's own workspace reports unpushed local changes there; this document reflects only what is on GitHub.
 
@@ -48,10 +48,10 @@ Driver side: `CreateDeliveryCommandSchema` in `shared/schemas.ts`. Saa9vi side: 
 
 1. **`providerLane` removal (DEC-107).** The Driver Platform treats Saa9vi-owned drivers as a Saa9vi-owned fleet partner. Its code that branches on `LOCAL_HUB` versus `LOCAL_FLEET_PARTNER` changes accordingly, in that repository. Today `providerLane` is required both in `CreateDeliveryCommandSchema` (`shared/schemas.ts`) and as the `NOT NULL` column `deliveries.provider_lane` (`src/db/schema.ts`), so removal needs a schema change and a migration or deprecation plan there. Saa9vi keeps `local-hub` as its own handler and provider code.
 2. **Naming (DEC-109).** One naming direction on the wire, with no permanent translation layer: the Driver Platform's names (`schemaVersion`, `saa9viFulfillmentRef`, flat `addressLine`, `location {lat, lng}`). Saa9vi changes the provisional C1 contract in a later approved code PR. `addressLines[]` becomes a single joined `addressLine`.
-3. **`maxDeliveryAttempts` ownership.** Saa9vi sends it; the Driver Platform currently ignores it and uses its zone setting. The owner must decide which side is authoritative (a sensible rule is the lower of the two, but this is not decided).
-4. **Unknown-field policy.** The driver schema silently strips unknown keys, which hides contract drift. At the freeze, document either a strict schema or an explicit versioned unknown-field rule, and add conformance fixtures shared by both repositories.
+3. **`maxDeliveryAttempts` ownership. Settled (DEC-110).** The request field is optional; the effective limit is the lower of the request and the zone setting, and the zone value applies when the request omits it. Neither side can authorise more physical attempts than the other allows.
+4. **Unknown-field policy. Settled (DEC-111).** Version 1 rejects unknown fields, new fields arrive only through `schemaVersion`, and the reserved `quoteRef` (string or null) is declared now. Shared JSON Schema fixtures in both repositories still need writing at the freeze.
 5. **Selection inside the local lane.** Today offers go to every eligible driver and the first to accept wins. There is no ranking, no use of a partner's `dailyCapacity` in selection, and offers start from an operator action rather than automatically on create (the workers expire offers and time out assignment). That may suit a one-partner pilot; several competing partners need an approved selection policy first.
-6. **Two allowlists.** The Driver Platform re-checks pincode and the 7 km cap against its own zones (defense in depth). Saa9vi's commercial zone config stays authoritative; Operations must keep both in sync.
+6. **Two allowlists. Settled (DEC-112).** Saa9vi's commercial zone config is authoritative for commercial eligibility; the Driver Platform's operational zone is defense in depth. There is no live sync in v1: Operations follows one documented checklist whenever a zone or pincode changes.
 7. **Already open elsewhere:** `DELIVERY_ASSIGNED_V1` must stop mapping to `ACCEPTED` (DEC-106); signing details; retention (see the roadmap). **Cancellation:** in this repository the acknowledgement-first sequence (`CANCEL_REQUESTED`) is the owner's accepted direction and is written in ADR-017 section 8 item 8. The driver repository still labels it pending a formal amendment (`shared/stateMachine.ts`, its ADR-001), so it should keep that label until the amendment is accepted there, and its UI wording should follow once it is.
 8. **Provisional builder placeholders.** The eligibility service validates against the C1 shapes with placeholder ids (`dr_validation_only`, `pending`); C2b must replace them with real ids and the DEC-109 field names. Length limits also differ in storage: Saa9vi holds `dispatchRequestId` in a 64-character column and the driver allows 120, which `dr_<uuid>` (39 characters) satisfies on both sides.
 
@@ -65,3 +65,24 @@ Driver side: `CreateDeliveryCommandSchema` in `shared/schemas.ts`. Saa9vi side: 
 ## 6. What this document does not do
 
 It does not change PR #123, accept any ADR, freeze a contract, authorise PR C2b or any driver-platform integration, choose a coordinate source, or approve fees, payouts or subsidies.
+
+## 7. Contract rules recorded 31 December 2026 (DEC-110, DEC-111, DEC-112)
+
+These are owner decisions for the Stage 0 contract. They change no code today; Saa9vi adapts its provisional C1 builder in a later approved code PR, and the Driver Platform applies its side in its own repository.
+
+**Limits and formats (DEC-110)**
+- Attempts: see section 4 item 3.
+- Ids: `saa9viFulfillmentRef` is sent as a prefixed string (for example `ful_<id>`) and `channelId` as an opaque prefixed token (for example `ch_<token>`), never a raw internal database id. The Driver Platform keeps its 2-character minimum.
+- Address: non-empty address lines are joined with `", "`. If the result exceeds 240 characters the request is refused with `PAYLOAD_INVALID`; it is never truncated.
+- Phone: E.164, `^\+[1-9]\d{6,14}$`. **Not decided:** how a domestic ten-digit number the buyer typed becomes E.164 (a default country code for the India-only pilot is the obvious candidate, but it has not been approved).
+- `accuracyM` stays optional until the coordinate source is chosen (Legal gate).
+
+**Strictness and semantics (DEC-111)**
+- Unknown fields are rejected in version 1 (section 4 item 4).
+- A successful create response means the request was **durably accepted** (HTTP 202 for a new request, 200 for an idempotent replay) and is what sets `dispatchStatus = ACCEPTED` (DEC-106). `DELIVERY_ASSIGNED_V1` records assignment and tracking evidence only and never changes `dispatchStatus`.
+- `DELIVERY_CANCEL_REFUSED_V1` is a canonical v1 event, emitted once per refused cancel command.
+- Every mutating integration command (create, cancel, `setHandoverVerifier`) detects a reused id with a different payload and answers `409 IDEMPOTENCY_CONFLICT`.
+
+**Allowlists (DEC-112):** section 4 item 6.
+
+**Not decided here, still open:** the `providerLane` migration approach, signing details (header names, canonical string, key rotation), the handover-verifier derivation (a Security confirmation is needed before any choice), presence and multi-partner selection policy, the domestic-phone conversion rule above, the coordinate source and the other external gates (ADR-001 acceptance, Legal, Finance, Operations).
