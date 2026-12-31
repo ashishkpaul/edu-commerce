@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Fulfillment, ID, Order, RequestContext, TransactionalConnection } from '@vendure/core';
 import { randomUUID } from 'node:crypto';
 
-import { LOCAL_HUB_PROVIDER } from './constants';
+import { CURRENT_DISPATCH_ATTEMPT, LOCAL_HUB_PROVIDER } from './constants';
 import { DispatchEligibilityService } from './dispatch-eligibility.service';
 import { cancelIfQueued, claimIfQueued } from './dispatch-request.repository';
 import { DispatchRequest } from './entities/dispatch-request.entity';
@@ -34,7 +34,7 @@ export class DispatchRequestService {
      * accepted the same facts, so this refuses only if something changed in between.
      */
     async createForFulfillment(ctx: RequestContext, fulfillment: Fulfillment, orders: Order[]): Promise<DispatchRequest> {
-        const existing = await this.connection.getRepository(ctx, DispatchRequest).findOne({ where: { fulfillmentId: fulfillment.id, attempt: 1 } });
+        const existing = await this.connection.getRepository(ctx, DispatchRequest).findOne({ where: { fulfillmentId: fulfillment.id, attempt: CURRENT_DISPATCH_ATTEMPT } });
         if (existing) return existing;
 
         const withLines = await this.connection
@@ -50,7 +50,7 @@ export class DispatchRequestService {
             new DispatchRequest({
                 dispatchRequestId: `dr_${randomUUID()}`,
                 fulfillmentId: fulfillment.id,
-                attempt: 1,
+                attempt: CURRENT_DISPATCH_ATTEMPT,
                 channelId: ctx.channelId,
                 orderId: result.orderId,
                 provider: LOCAL_HUB_PROVIDER,
@@ -75,7 +75,7 @@ export class DispatchRequestService {
      */
     async cancelQueuedForPerson(ctx: RequestContext, fulfillmentId: ID): Promise<true | string> {
         const manager = this.connection.getRepository(ctx, DispatchRequest).manager;
-        const outcome = await cancelIfQueued(manager, fulfillmentId);
+        const outcome = await cancelIfQueued(manager, fulfillmentId, CURRENT_DISPATCH_ATTEMPT);
         switch (outcome) {
             case 'CANCELLED':
                 return true;
@@ -92,6 +92,6 @@ export class DispatchRequestService {
     }
 
     async findByFulfillment(ctx: RequestContext, fulfillmentId: ID): Promise<DispatchRequest | null> {
-        return this.connection.getRepository(ctx, DispatchRequest).findOne({ where: { fulfillmentId, attempt: 1 } });
+        return this.connection.getRepository(ctx, DispatchRequest).findOne({ where: { fulfillmentId, attempt: CURRENT_DISPATCH_ATTEMPT } });
     }
 }

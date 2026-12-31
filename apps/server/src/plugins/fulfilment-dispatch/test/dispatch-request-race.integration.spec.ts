@@ -44,18 +44,19 @@ const PENDING = Symbol('pending');
 /** Resolves to the promise's value, or to `PENDING` if it is still waiting after `ms`. */
 const settleWithin = <T>(p: Promise<T>, ms: number) => Promise.race([p, sleep(ms).then(() => PENDING as typeof PENDING)]);
 
-async function newRequest(): Promise<{ fulfillmentId: number; dispatchRequestId: string }> {
+async function newRequest(opts: { fulfillmentId?: number; attempt?: number; state?: 'QUEUED' | 'CANCELLED' | 'FAILED' } = {}): Promise<{ fulfillmentId: number; dispatchRequestId: string }> {
     const n = ++seq;
     const dispatchRequestId = `dr_race_${suffix}_${n}`;
+    const fulfillmentId = opts.fulfillmentId ?? 1000 + n;
     await db.getRepository(DispatchRequest).save(
         new DispatchRequest({
             dispatchRequestId,
-            fulfillmentId: 1000 + n,
-            attempt: 1,
+            fulfillmentId,
+            attempt: opts.attempt ?? 1,
             channelId: 1,
             orderId: 1,
             provider: 'local-hub',
-            state: 'QUEUED',
+            state: opts.state ?? 'QUEUED',
             zoneCode: 'z',
             maxDistanceKm: 7,
             distanceMetres: 1000,
@@ -64,7 +65,7 @@ async function newRequest(): Promise<{ fulfillmentId: number; dispatchRequestId:
             pincodeAllowlist: ['110001'],
         }),
     );
-    return { fulfillmentId: 1000 + n, dispatchRequestId };
+    return { fulfillmentId, dispatchRequestId };
 }
 
 const rowOf = async (dispatchRequestId: string) => (await db.getRepository(DispatchRequest).findOneByOrFail({ dispatchRequestId }));
@@ -107,7 +108,7 @@ describe.skipIf(!adminUrl)('cancel versus send on PostgreSQL (PR C2a merge condi
         const cancelTx = await inTransaction();
         const claimTx = await inTransaction();
         try {
-            expect(await cancelIfQueued(cancelTx.manager, r.fulfillmentId)).toBe('CANCELLED'); // row locked, not yet committed
+            expect(await cancelIfQueued(cancelTx.manager, r.fulfillmentId, 1)).toBe('CANCELLED'); // row locked, not yet committed
             const claim = claimIfQueued(claimTx.manager, r.dispatchRequestId, new Date(Date.now() + 60_000));
             expect(await settleWithin(claim, 400), 'the claim must be waiting on the row lock').toBe(PENDING);
             await cancelTx.commitTransaction();
@@ -129,7 +130,7 @@ describe.skipIf(!adminUrl)('cancel versus send on PostgreSQL (PR C2a merge condi
         const cancelTx = await inTransaction();
         try {
             expect(await claimIfQueued(claimTx.manager, r.dispatchRequestId, new Date(Date.now() + 60_000))).toBe(true);
-            const cancel = cancelIfQueued(cancelTx.manager, r.fulfillmentId);
+            const cancel = cancelIfQueued(cancelTx.manager, r.fulfillmentId, 1);
             expect(await settleWithin(cancel, 400), 'the cancellation must be waiting on the row lock').toBe(PENDING);
             await claimTx.commitTransaction();
             expect(await cancel).toBe('NOT_QUEUED');
@@ -149,7 +150,7 @@ describe.skipIf(!adminUrl)('cancel versus send on PostgreSQL (PR C2a merge condi
         const cancelTx = await inTransaction();
         const claimTx = await inTransaction();
         try {
-            expect(await cancelIfQueued(cancelTx.manager, r.fulfillmentId)).toBe('CANCELLED');
+            expect(await cancelIfQueued(cancelTx.manager, r.fulfillmentId, 1)).toBe('CANCELLED');
             const claim = claimIfQueued(claimTx.manager, r.dispatchRequestId, new Date(Date.now() + 60_000));
             expect(await settleWithin(claim, 300)).toBe(PENDING);
             await cancelTx.rollbackTransaction();
@@ -168,14 +169,27 @@ describe.skipIf(!adminUrl)('cancel versus send on PostgreSQL (PR C2a merge condi
         expect(await claimIfQueued(db.manager, r.dispatchRequestId, lease)).toBe(true);
         expect(await claimIfQueued(db.manager, r.dispatchRequestId, lease)).toBe(false);
         expect((await rowOf(r.dispatchRequestId)).sendAttempts).toBe(1);
-        expect(await cancelIfQueued(db.manager, r.fulfillmentId)).toBe('NOT_QUEUED');
+        expect(await cancelIfQueued(db.manager, r.fulfillmentId, 1)).toBe('NOT_QUEUED');
         const c = await newRequest();
-        expect(await cancelIfQueued(db.manager, c.fulfillmentId)).toBe('CANCELLED');
-        expect(await cancelIfQueued(db.manager, c.fulfillmentId)).toBe('NOT_QUEUED');
+        expect(await cancelIfQueued(db.manager, c.fulfillmentId, 1)).toBe('CANCELLED');
+        expect(await cancelIfQueued(db.manager, c.fulfillmentId, 1)).toBe('NOT_QUEUED');
+    });
+
+    it('a cancellation names its attempt: an earlier finished attempt is never cancelled or counted in place of the live one', async () => {
+        const first = await newRequest({ attempt: 1, state: 'FAILED' });
+        const second = await newRequest({ fulfillmentId: first.fulfillmentId, attempt: 2 });
+        // Attempt 1 is not queued; the queued attempt 2 must be untouched by a cancel aimed at attempt 1.
+        expect(await cancelIfQueued(db.manager, first.fulfillmentId, 1)).toBe('NOT_QUEUED');
+        expect((await rowOf(second.dispatchRequestId)).state).toBe('QUEUED');
+        // Aimed at attempt 2 it cancels exactly that row, and leaves attempt 1 as it was.
+        expect(await cancelIfQueued(db.manager, first.fulfillmentId, 2)).toBe('CANCELLED');
+        expect((await rowOf(first.dispatchRequestId)).state).toBe('FAILED');
+        // An attempt that does not exist is MISSING even though the Fulfillment has other attempts.
+        expect(await cancelIfQueued(db.manager, first.fulfillmentId, 3)).toBe('MISSING');
     });
 
     it('a Fulfillment with no request row reports MISSING, so the caller can fail closed', async () => {
-        expect(await cancelIfQueued(db.manager, 987_654_321)).toBe('MISSING');
+        expect(await cancelIfQueued(db.manager, 987_654_321, 1)).toBe('MISSING');
     });
 
     it('60 unordered races: exactly one side wins each time, and the row always agrees with the winner', async () => {
@@ -187,7 +201,7 @@ describe.skipIf(!adminUrl)('cancel versus send on PostgreSQL (PR C2a merge condi
                 const qr = await inTransaction();
                 try {
                     await sleep(Math.floor(Math.random() * 8));
-                    const won = side === 'cancel' ? (await cancelIfQueued(qr.manager, r.fulfillmentId)) === 'CANCELLED' : await claimIfQueued(qr.manager, r.dispatchRequestId, new Date(Date.now() + 60_000));
+                    const won = side === 'cancel' ? (await cancelIfQueued(qr.manager, r.fulfillmentId, 1)) === 'CANCELLED' : await claimIfQueued(qr.manager, r.dispatchRequestId, new Date(Date.now() + 60_000));
                     await sleep(Math.floor(Math.random() * 8)); // hold the lock a moment before committing
                     await qr.commitTransaction();
                     return won;

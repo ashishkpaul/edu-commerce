@@ -15,11 +15,12 @@ import { DispatchRequest } from './entities/dispatch-request.entity';
 export type CancelOutcome = 'CANCELLED' | 'NOT_QUEUED' | 'MISSING';
 
 /** A person cancels: `QUEUED -> CANCELLED`. `MISSING` (no row) is reported apart so the caller can fail closed. */
-export async function cancelIfQueued(manager: EntityManager, fulfillmentId: ID): Promise<CancelOutcome> {
+export async function cancelIfQueued(manager: EntityManager, fulfillmentId: ID, attempt: number): Promise<CancelOutcome> {
     const repo = manager.getRepository(DispatchRequest);
-    const result = await repo.update({ fulfillmentId, state: 'QUEUED' } as never, { state: 'CANCELLED' });
+    // The attempt is named so that an earlier, finished attempt can never be cancelled, or counted, in place of the live one.
+    const result = await repo.update({ fulfillmentId, attempt, state: 'QUEUED' } as never, { state: 'CANCELLED' });
     if ((result.affected ?? 0) > 0) return 'CANCELLED';
-    const exists = await repo.count({ where: { fulfillmentId } as never });
+    const exists = await repo.count({ where: { fulfillmentId, attempt } as never });
     return exists > 0 ? 'NOT_QUEUED' : 'MISSING';
 }
 
