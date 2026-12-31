@@ -3,6 +3,7 @@ import { join, relative } from 'path';
 
 import { describe, expect, it } from 'vitest';
 
+import { missingDropCoordinateResolver } from '../drop-coordinate-resolver';
 import * as publicApi from '../index';
 
 /**
@@ -125,5 +126,87 @@ describe('PR C1: provider client and signing are inert and clean', () => {
                     .map(s => `${relative(SRC, f)} imports ${s}`);
             });
         expect(offenders).toEqual([]);
+    });
+});
+
+/**
+ * PR C2a boundary checks. The eligibility guard, the request rows and the cancel exclusion exist, but there is still
+ * nothing that talks to a provider, queues a job, answers an API call, or can enrol a seller or enable a zone.
+ */
+describe('PR C2a: persistence and eligibility are inert, private and free of personal data', () => {
+    const dispatchDir = join(SRC, 'plugins/fulfilment-dispatch');
+    const productionFiles = () => walk(dispatchDir).filter(f => !isTestCode(f));
+    const notProviderOrSigning = (f: string) => !/fulfilment-dispatch\/(provider|signing)\//.test(f);
+    const src = (f: string) => withoutComments(readFileSync(f, 'utf8'));
+
+    it('nothing in the plugin sends a request, queues a job, schedules a task or listens for events (that is PR C2b and later)', () => {
+        const offenders = productionFiles()
+            .filter(notProviderOrSigning)
+            .filter(f => /\b(JobQueue|JobQueueService|SchedulerService|ScheduledTask|EventBus|fetch\(|XMLHttpRequest|axios|node:https?|from ['"]https?['"])/.test(src(f)))
+            .map(f => relative(SRC, f));
+        expect(offenders).toEqual([]);
+    });
+
+    it('the plugin exposes no GraphQL API, route or controller (no way to enrol a seller or enable a zone yet)', () => {
+        const offenders = productionFiles()
+            .filter(f => /@(Resolver|Controller|Mutation|Query|Get|Post)\b|ApiExtensions|apiExtensions|\bgql`/.test(src(f)))
+            .map(f => relative(SRC, f));
+        expect(offenders).toEqual([]);
+    });
+
+    it('vendure-config.ts registers the plugin with the switch off, no coordinate source and no environment variable', () => {
+        const config = src(join(SRC, 'vendure-config.ts'));
+        const init = config.match(/FulfilmentDispatchPlugin\.init\(([\s\S]*?)\)/);
+        expect(init, 'FulfilmentDispatchPlugin.init must be registered').not.toBeNull();
+        expect(init![1].replace(/\s+/g, '')).toBe('{enabled:false}');
+        expect(config).not.toMatch(/dropCoordinateResolver|DISPATCH_/);
+    });
+
+    it('the production coordinate source is "none": every order fails closed until the owner chooses one', async () => {
+        expect(await missingDropCoordinateResolver.resolve({}, {})).toBeNull();
+        const service = src(join(dispatchDir, 'dispatch-eligibility.service.ts'));
+        expect(service).toMatch(/dropCoordinateResolver \?\? missingDropCoordinateResolver/);
+    });
+
+    it('only the enrolment service writes enrolment and audit rows, and only the request service and repository write request rows', () => {
+        const writesVia = (entity: string, allowed: RegExp) =>
+            productionFiles()
+                .filter(f => !/entities\//.test(f) && !allowed.test(f))
+                .filter(f => new RegExp(`\\b${entity}\\b`).test(src(f)))
+                .filter(f => !/(^|\/)(index|fulfilment-dispatch\.plugin)\.ts$/.test(f))
+                .map(f => relative(SRC, f));
+        expect(writesVia('DispatchSellerEnrolment', /dispatch-(enrolment|eligibility)\.service\.ts$/)).toEqual([]);
+        expect(writesVia('DispatchAuditEntry', /dispatch-enrolment\.service\.ts$/)).toEqual([]);
+        expect(writesVia('DispatchRequest', /dispatch-request\.(service|repository)\.ts$/)).toEqual([]);
+        // The eligibility service reads enrolment; it must not save anything.
+        expect(src(join(dispatchDir, 'dispatch-eligibility.service.ts'))).not.toMatch(/\.(save|insert|update|delete|remove)\(/);
+    });
+
+    it('the enrolment service is used by no resolver, handler or other production code', () => {
+        const offenders = productionFiles()
+            .filter(f => !/dispatch-enrolment\.service\.ts$|(^|\/)(index|fulfilment-dispatch\.plugin)\.ts$/.test(f))
+            .filter(f => /DispatchEnrolmentService/.test(src(f)))
+            .map(f => relative(SRC, f));
+        expect(offenders).toEqual([]);
+    });
+
+    it('the request entity has no column for a name, phone, address or email', () => {
+        const entity = src(join(dispatchDir, 'entities/dispatch-request.entity.ts'));
+        const columns = [...entity.matchAll(/^\s{4}(\w+)[?!]?:\s/gm)].map(m => m[1]);
+        expect(columns).toEqual(expect.arrayContaining(['dispatchRequestId', 'fulfillmentId', 'state']));
+        expect(columns.filter(c => /name|phone|address|street|email|contact/i.test(c) && c !== 'zoneCode')).toEqual([]);
+    });
+
+    it('the guard, request, payload and handler code never log, so personal data cannot reach a log', () => {
+        const offenders = productionFiles()
+            .filter(f => /\b(Logger|console)\b/.test(src(f)))
+            .map(f => relative(SRC, f));
+        expect(offenders).toEqual([]);
+    });
+
+    it('the pickup point is found by token, never by importing the seller plugin', () => {
+        const service = src(join(dispatchDir, 'dispatch-eligibility.service.ts'));
+        expect(service).toMatch(/PICKUP_POINT_READER/);
+        expect(service).not.toMatch(/seller-marketplace/);
     });
 });

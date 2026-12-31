@@ -27,3 +27,4 @@ export {
     DispatchRefusalCode,
     ParseResult,
 } from './dispatch-receipt';
+export { PICKUP_POINT_READER, PickupPointReader, PickupPointView } from './pickup-point-reader';

@@ -65,7 +65,7 @@ export async function setShippingAddress(shop: SimpleGraphQLClient, buyer: 'b1' 
                 }
             }
         `,
-        { input: { fullName: 'Buyer', streetLine1: '10 Buyer Road', city, postalCode, countryCode: 'IN' } },
+        { input: { fullName: 'Buyer', streetLine1: '10 Buyer Road', city, postalCode, countryCode: 'IN', phoneNumber: '9876500001' } },
     );
     return res.setOrderShippingAddress;
 }

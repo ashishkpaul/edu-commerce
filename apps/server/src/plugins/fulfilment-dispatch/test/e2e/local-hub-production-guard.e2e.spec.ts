@@ -11,15 +11,17 @@ import { DispatchTestToolsPlugin, DispatchTestToolsService } from '../../../../t
 import { FulfilmentDispatchPlugin } from '../../fulfilment-dispatch.plugin';
 
 /**
- * PR B production-configuration guard (plan section 3.3 item 5). `FulfilmentDispatchPlugin` is registered as
- * `vendure-config.ts` does, with NO test lane: the only addition is `DispatchTestToolsPlugin`, which has no handler
- * override and exists because e2e specs may not import the database connection. Run under both ID strategies.
+ * Production-configuration guard (PR B plan section 3.3 item 5, kept and widened in PR C2a). `FulfilmentDispatchPlugin`
+ * is registered as `vendure-config.ts` does: the global switch is OFF and there is no drop-coordinate source. The only
+ * addition is `DispatchTestToolsPlugin`, which replaces nothing and exists because e2e specs may not import the
+ * database connection. Run under both ID strategies.
  *
- * Proves that registering the `local-hub` handler, and even selecting it on a shipping method (the Dashboard
- * "Fulfillment handler" dropdown), cannot create a Fulfillment or start a dispatch, that `manual-fulfillment` is
- * unaffected, and that `dispatchStatus` is read-only and not in the Shop API.
+ * Proves that registering the `local-hub` handler, selecting it on a shipping method (the Dashboard "Fulfillment
+ * handler" dropdown), and even seeding an enabled zone and an approved enrolment cannot create a Fulfillment or a
+ * dispatch request while the switch is off, that `manual-fulfillment` is unaffected, and that `dispatchStatus` is
+ * read-only and not in the Shop API.
  */
-describe(`PR B local-hub production guard [ids=${currentIdStrategy()}]`, () => {
+describe(`local-hub production guard, switch off [ids=${currentIdStrategy()}]`, () => {
     const config = createMarketplaceE2eConfig({}, 3050, [FulfilmentDispatchPlugin.init({ enabled: false }), DispatchTestToolsPlugin]);
     const { server } = createTestEnvironment(config);
     let fx: MarketplaceFixture;
@@ -106,15 +108,20 @@ describe(`PR B local-hub production guard [ids=${currentIdStrategy()}]`, () => {
         expect(await fulfilmentCount()).toBe(0);
     });
 
-    it('an enabled zone row inserted at service level does not make the handler usable (PR B refuses unconditionally)', async () => {
-        const channel = await server.app.get(ChannelService).getDefaultChannel();
+    it('with the global switch off, an enabled zone and an approved enrolment still do not make the handler usable', async () => {
+        const channels = server.app.get(ChannelService);
+        const channel = await channels.getDefaultChannel();
         const ctx = new RequestContext({ apiType: 'admin', channel, isAuthorized: true, authorizedAsOwnerOnly: false });
         const tools = server.app.get(DispatchTestToolsService);
-        const sellerChannel = (await server.app.get(ChannelService).findAll(ctx)).items.find(c => c.code === fx.sellers.A.channelCode)!;
+        const sellerChannel = (await channels.findAll(ctx)).items.find(c => c.code === fx.sellers.A.channelCode)!;
         await tools.insertEnabledZone(ctx, sellerChannel.id, 'guard-zone', ['110001']);
+        await tools.optIn(ctx, sellerChannel.id);
+        await tools.approve(ctx, sellerChannel.id);
         const r = (await tryLocalHub(seller())).addFulfillmentToOrder;
         expect(r.__typename).toBe('CreateFulfillmentError');
+        expect(r.fulfillmentHandlerError).toMatch(/not available yet/);
         expect(await tools.countLocalHubFulfillments(ctx)).toBe(0);
+        expect(await tools.countRequests(ctx)).toBe(0);
     });
 
     it('manual-fulfillment is unchanged beside it: Pending, Shipped, Delivered', async () => {
