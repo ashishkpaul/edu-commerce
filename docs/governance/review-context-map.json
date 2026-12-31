@@ -36,11 +36,15 @@
         "docs/implementation/FULFILMENT-DISPATCH-FOUNDATION-PLAN.md",
         "docs/implementation/FULFILMENT-DISPATCH-ROADMAP.md",
         "docs/implementation/DRIVER-SERVICE-CONTRACT-AMENDMENT.md",
+        "docs/implementation/DISPATCH-DRIVER-CONTRACT-ALIGNMENT.md",
         "DEC-101",
         "DEC-103",
         "DEC-104",
         "DEC-105",
-        "DEC-106"
+        "DEC-106",
+        "DEC-107",
+        "DEC-108",
+        "DEC-109"
       ],
       "agentsSections": ["Engineering direction and authorisation", "Money and gated work", "Migrations"],
       "tests": [
