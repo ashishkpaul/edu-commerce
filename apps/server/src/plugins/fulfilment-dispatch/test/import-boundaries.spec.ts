@@ -40,6 +40,17 @@ describe('FulfilmentDispatchPlugin module boundaries (ADR-020 section 3)', () =>
         expect(offenders).toEqual([]);
     });
 
+    it('seller-marketplace takes only the pickup-point seam from fulfilment-contracts (PR C2a)', () => {
+        const taken = new Set<string>();
+        for (const f of walk(join(PLUGINS, 'seller-marketplace')).filter(f => !/\/test\//.test(f))) {
+            const src = readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+            for (const m of src.matchAll(/import\s*\{([^}]*)\}\s*from\s*['"][^'"]*fulfilment-contracts[^'"]*['"]/g)) {
+                m[1].split(',').map(n => n.trim()).filter(Boolean).forEach(n => taken.add(n));
+            }
+        }
+        expect([...taken].sort()).toEqual(['PICKUP_POINT_READER', 'PickupPointReader', 'PickupPointView']);
+    });
+
     it('fulfilment-contracts imports only its own files, and neither plugin', () => {
         const files = walk(join(PLUGINS, 'fulfilment-contracts'));
         expect(files.length).toBeGreaterThan(0);

@@ -11,7 +11,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DispatchZoneConfig } from '../entities/dispatch-zone-config.entity';
 
 /**
- * PR A check A3 and PR B: the generated `dispatch-zone-config` and `dispatch-status` migrations, run as part of
+ * PR A check A3, PR B and PR C2a: the generated `dispatch-zone-config`, `dispatch-status` and
+ * `dispatch-request-enrolment-audit` migrations, run as part of
  * the project's real migration chain on throwaway PostgreSQL databases, on (1) an empty database and (2) a
  * database that already holds Channel, Seller, Order and Fulfillment rows from the chain before these
  * migrations. It checks that `dispatch_zone_config` exists and `enabled` defaults to `false`, that the nullable
@@ -25,7 +26,7 @@ import { DispatchZoneConfig } from '../entities/dispatch-zone-config.entity';
 const adminUrl = process.env.DISPATCH_TEST_PG_ADMIN_URL;
 const suffix = randomBytes(4).toString('hex');
 const MIGRATIONS_DIR = join(__dirname, '../../../migrations');
-const DISPATCH_FILE = /-dispatch-(zone-config|status)\.ts$/;
+const DISPATCH_FILE = /-dispatch-(zone-config|status|request-enrolment-audit)\.ts$/;
 
 let admin: DataSource;
 const created: string[] = [];
@@ -64,6 +65,51 @@ async function expectStatusColumn(db: DataSource) {
         `select is_nullable, data_type, character_maximum_length, column_default from information_schema.columns where table_name = 'fulfillment' and column_name = 'customFieldsDispatchstatus'`,
     );
     expect(col).toEqual({ is_nullable: 'YES', data_type: 'character varying', character_maximum_length: 255, column_default: null });
+}
+
+const dbError = (e: unknown) => (e as { driverError?: { code?: string } }).driverError?.code;
+
+/** PR C2a: the request, enrolment and audit tables, their defaults and the uniqueness the design relies on. */
+async function expectC2aTables(db: DataSource) {
+    const cols = async (table: string) =>
+        Object.fromEntries(
+            (await db.query(`select column_name, is_nullable, column_default from information_schema.columns where table_name = $1`, [table])).map((c: any) => [c.column_name, c]),
+        );
+    const request = await cols('dispatch_request');
+    expect(Object.keys(request)).toEqual(
+        expect.arrayContaining(['dispatchRequestId', 'fulfillmentId', 'attempt', 'channelId', 'orderId', 'provider', 'state', 'sendAttempts', 'lockedUntil', 'providerReference', 'lastErrorCode', 'zoneCode', 'maxDistanceKm', 'distanceMetres', 'acceptanceWindowMinutes', 'maxDeliveryAttempts', 'pincodeAllowlist']),
+    );
+    // No personal data is stored on a request: no name, phone or address column exists.
+    expect(Object.keys(request).filter(c => /name|phone|address(?!.*allow)|street|email/i.test(c) && c !== 'zoneCode')).toEqual([]);
+    expect(request.state.column_default).toContain('QUEUED');
+    expect(request.attempt.column_default).toContain('1');
+    expect(request.sendAttempts.column_default).toBe('0');
+    expect(request.lockedUntil.is_nullable).toBe('YES');
+    const insert = (id: string, fulfillmentId: number, attempt = 1) =>
+        db.query(
+            `INSERT INTO dispatch_request ("dispatchRequestId","fulfillmentId","attempt","channelId","orderId","provider","zoneCode","maxDistanceKm","distanceMetres","acceptanceWindowMinutes","maxDeliveryAttempts") VALUES ($1,$2,$3,1,1,'local-hub','z',7,1000,10,2) RETURNING state, "sendAttempts", "pincodeAllowlist"`,
+            [id, fulfillmentId, attempt],
+        );
+    expect((await insert('dr_aaaaaaaa', 1))[0]).toEqual({ state: 'QUEUED', sendAttempts: 0, pincodeAllowlist: [] });
+    // One request per idempotency key, and one per Fulfillment attempt.
+    await expect(insert('dr_aaaaaaaa', 2)).rejects.toSatisfy((e: unknown) => dbError(e) === '23505');
+    await expect(insert('dr_bbbbbbbb', 1)).rejects.toSatisfy((e: unknown) => dbError(e) === '23505');
+    await insert('dr_cccccccc', 1, 2);
+    await db.query(`DELETE FROM dispatch_request`);
+    // Enrolment: one row per Channel, and nothing is opted in or approved by creating one.
+    const [enrolment] = await db.query(`INSERT INTO dispatch_seller_enrolment ("channelId") VALUES (1) RETURNING "optedInAt","approvedAt","suspendedAt"`);
+    expect(enrolment).toEqual({ optedInAt: null, approvedAt: null, suspendedAt: null });
+    await expect(db.query(`INSERT INTO dispatch_seller_enrolment ("channelId") VALUES (1)`)).rejects.toSatisfy((e: unknown) => dbError(e) === '23505');
+    await db.query(`DELETE FROM dispatch_seller_enrolment`);
+    await db.query(`INSERT INTO dispatch_audit_entry ("channelId","subject","action") VALUES (1,'ENROLMENT','OPTED_IN')`);
+    expect(Number((await db.query(`select count(*) from dispatch_audit_entry`))[0].count)).toBe(1);
+    await db.query(`DELETE FROM dispatch_audit_entry`);
+}
+
+async function expectC2aTablesAbsent(db: DataSource) {
+    for (const t of ['dispatch_request', 'dispatch_seller_enrolment', 'dispatch_audit_entry']) {
+        expect((await db.query(`select to_regclass('${t}') as t`))[0].t, t).toBeNull();
+    }
 }
 
 async function expectDispatchTable(db: DataSource) {
@@ -105,6 +151,7 @@ describe.skipIf(!adminUrl)('dispatch_zone_config migration on PostgreSQL', () =>
             await db.runMigrations({ transaction: 'each' });
             await expectDispatchTable(db);
             await expectStatusColumn(db);
+            await expectC2aTables(db);
         } finally {
             await db.destroy();
         }
@@ -127,13 +174,14 @@ describe.skipIf(!adminUrl)('dispatch_zone_config migration on PostgreSQL', () =>
         } finally {
             await db.destroy();
         }
-        // 2. The full chain, which runs only the two dispatch migrations.
+        // 2. The full chain, which runs only the three dispatch migrations.
         db = await connect(dbName, () => true);
         try {
             const before = { seller: 1, channel: 1, order: 1 };
             await db.runMigrations({ transaction: 'each' });
             await expectDispatchTable(db);
             await expectStatusColumn(db);
+            await expectC2aTables(db);
             const count = async (t: string) => Number((await db.query(`select count(*) from ${t}`))[0].count);
             expect({ seller: await count('seller'), order: await count('"order"') }).toEqual({ seller: before.seller, order: before.order });
             expect(await count('channel')).toBeGreaterThanOrEqual(before.channel);
@@ -144,6 +192,12 @@ describe.skipIf(!adminUrl)('dispatch_zone_config migration on PostgreSQL', () =>
                 handlerCode: 'manual-fulfillment',
                 status: null,
             });
+            // down() of the C2a migration drops only its three tables; the status column and zone table stay.
+            await db.undoLastMigration({ transaction: 'each' });
+            await expectC2aTablesAbsent(db);
+            expect((await db.query(`select to_regclass('dispatch_zone_config') as t`))[0].t).toBe('dispatch_zone_config');
+            expect((await db.query(`select count(*) from information_schema.columns where table_name = 'fulfillment' and column_name = 'customFieldsDispatchstatus'`))[0].count).toBe('1');
+            expect(await count('fulfillment')).toBe(1);
             // down() of the status migration drops only the column; the zone table stays.
             await db.undoLastMigration({ transaction: 'each' });
             expect((await db.query(`select count(*) from information_schema.columns where table_name = 'fulfillment' and column_name = 'customFieldsDispatchstatus'`))[0].count).toBe('0');

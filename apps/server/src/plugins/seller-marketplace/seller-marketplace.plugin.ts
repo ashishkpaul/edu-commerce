@@ -51,7 +51,9 @@ import { reconcileSellerCategoriesScheduledTask } from './jobs/reconcile-seller-
 import { expireConfirmationTokensScheduledTask } from './jobs/expire-confirmation-tokens.job';
 import { verificationExpiryScheduledTask } from './jobs/verification-expiry.job';
 import { singleChannelInvariantScheduledTask } from './jobs/single-channel-invariant.job';
+import { SellerPickupPointReader } from './logistics/pickup-point-reader.service';
 import { SellerPickupProfileService } from './logistics/seller-pickup-profile.service';
+import { PICKUP_POINT_READER } from '../fulfilment-contracts';
 import { ContactTokenService } from './onboarding/contact-token.service';
 import { PhoneOtpService } from './onboarding/phone-otp.service';
 import { SellerApplicationService } from './onboarding/seller-application.service';
@@ -95,6 +97,8 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
         { provide: SELLER_READINESS_PORT, useExisting: SellerReadinessPortService },
         SellerCategoryService,
         SellerPickupProfileService,
+        SellerPickupPointReader,
+        { provide: PICKUP_POINT_READER, useExisting: SellerPickupPointReader },
         SellerProvisioningService,
         SellerVerificationService,
         SellerApplicationService,
