@@ -46,6 +46,8 @@ A provider booking or tracking status is an operational fact. Saa9vi validates t
 
 The Driver Platform is an independent, multi-marketplace local delivery-operations platform. For Saa9vi it serves the local-hub/direct-network and, where agreed, local fleet-partner lanes. It is not the national courier integration layer.
 
+*(Amended 31 Dec 2026, DEC-107, documentation only: Saa9vi Shipping picks the **lane or provider type** and sends one request per delivery; within the local lane the Driver Platform picks the fleet partner and driver. Drivers Saa9vi itself hires belong to a Saa9vi-owned fleet partner. See [the contract alignment](../implementation/DISPATCH-DRIVER-CONTRACT-ALIGNMENT.md).)*
+
 The Driver Platform reports authenticated, versioned delivery facts. Saa9vi independently verifies those events and owns all Vendure Fulfillment transitions. Driver identity and operational data remain within the Driver Platform's access and marketplace-isolation rules.
 
 ### 3.3 Courier adapter boundary
