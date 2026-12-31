@@ -209,4 +209,30 @@ describe('PR C2a: persistence and eligibility are inert, private and free of per
         expect(service).toMatch(/PICKUP_POINT_READER/);
         expect(service).not.toMatch(/seller-marketplace/);
     });
+
+    // Checkout shipping and dispatch economics stay separate (ADR-018, ADR-024): dispatch may read which handler an
+    // order's ShippingMethod uses, and nothing else about shipping, pricing or settlement.
+    it('dispatch production code reads no price, total, rate, tax or payout, and never touches the shipping calculator, checker or a method write', () => {
+        const forbidden =
+            /\b(priceWithTax|price|listPrice|subTotal\w*|totalWithTax|shippingWithTax|discountedPrice\w*|taxRate|taxLines|ShippingCalculator|ShippingEligibilityChecker|ShippingLineAssignmentStrategy|rateCard|payout|subsid\w*|surcharge\w*|currencyCode)\b/i;
+        const offenders = productionFiles()
+            .filter(f => forbidden.test(src(f)))
+            .map(f => relative(SRC, f));
+        expect(offenders).toEqual([]);
+        const writes = productionFiles()
+            .filter(f => /ShippingMethodService|\.save\(\s*\w*[Ss]hipping|shippingMethod(Repo|Service)/.test(src(f)))
+            .map(f => relative(SRC, f));
+        expect(writes).toEqual([]);
+    });
+
+    it('the only shipping entities dispatch reads are ShippingLine and ShippingMethod, and only in the eligibility service', () => {
+        const readers = productionFiles()
+            .filter(f => /\b(ShippingLine|ShippingMethod)\b/.test(src(f)))
+            .map(f => relative(SRC, f));
+        expect(readers).toEqual([relative(SRC, join(dispatchDir, 'dispatch-eligibility.service.ts'))]);
+        const service = src(join(dispatchDir, 'dispatch-eligibility.service.ts'));
+        expect(service).toMatch(/select:\s*\{\s*id:\s*true,\s*shippingMethodId:\s*true\s*\}/);
+        expect(service).toMatch(/select:\s*\{\s*id:\s*true,\s*fulfillmentHandlerCode:\s*true\s*\}/);
+        expect(service).not.toMatch(/\.(insert|update|save|delete|remove|softRemove)\(/);
+    });
 });

@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { DEFAULT_CHANNEL_CODE } from '@vendure/common/lib/shared-constants';
-import { Order, RequestContext, TransactionalConnection } from '@vendure/core';
+import { Order, RequestContext, ShippingLine, ShippingMethod, TransactionalConnection } from '@vendure/core';
+import { In } from 'typeorm';
 import { ModuleRef } from '@nestjs/core';
 
 import { PICKUP_POINT_READER, PickupPointReader, PickupPointView } from '../fulfilment-contracts';
@@ -39,13 +40,17 @@ export class DispatchEligibilityService {
         const dispatchEnabled = this.options.enabled === true;
         const channel = ctx.channel;
         const channelIsSeller = channel.code !== DEFAULT_CHANNEL_CODE && channel.sellerId != null;
-        const base = { dispatchEnabled, channelIsSeller, orderCount: orders.length };
+        const base = { dispatchEnabled, channelIsSeller, orderCount: orders.length, shippingMethodMapped: false };
 
         if (!dispatchEnabled || !channelIsSeller || orders.length !== 1) {
             return this.finish(decideEligibility({ ...base, enabledZones: [], enrolment: null, pickup: null, dropPincode: null, dropCoordinate: null }));
         }
         const order = orders[0];
 
+        const shippingMethodMapped = await this.shippingMethodIsMapped(ctx, order.id);
+        if (!shippingMethodMapped) {
+            return this.finish(decideEligibility({ ...base, enabledZones: [], enrolment: null, pickup: null, dropPincode: null, dropCoordinate: null }));
+        }
         const zones = await this.connection.getRepository(ctx, DispatchZoneConfig).find({
             where: { channelId: ctx.channelId, provider: LOCAL_HUB_PROVIDER, enabled: true },
             order: { zoneCode: 'ASC' },
@@ -58,6 +63,7 @@ export class DispatchEligibilityService {
 
         const decision = decideEligibility({
             ...base,
+            shippingMethodMapped,
             enabledZones: zones.map(z => ({
                 zoneCode: z.zoneCode,
                 pincodeAllowlist: z.pincodeAllowlist,
@@ -89,6 +95,28 @@ export class DispatchEligibilityService {
         });
         if (!built.ok) return { ok: false, reason: 'PAYLOAD_INVALID', payloadErrors: built.errors };
         return { ...decision, orderId: order.id };
+    }
+
+    /**
+     * ADR-017 section 8 item 1: the Order's shipping line must use a ShippingMethod mapped to this provider. Vendure
+     * does not itself tie the handler chosen in `addFulfillmentToOrder` to the buyer's ShippingMethod, so the guard
+     * does. Read-only and Vendure-native: it reads the Order's ShippingLines and their ShippingMethods' handler code.
+     * It reads no price, total, rate or tax, and changes no ShippingMethod, checker, calculator or line. Fails
+     * closed: no shipping line, a line with no method, or any line on another handler means "not mapped".
+     */
+    private async shippingMethodIsMapped(ctx: RequestContext, orderId: Order['id']): Promise<boolean> {
+        const lines = await this.connection.getRepository(ctx, ShippingLine).find({
+            where: { order: { id: orderId } },
+            select: { id: true, shippingMethodId: true },
+        });
+        if (lines.length === 0) return false;
+        const methodIds = Array.from(new Set(lines.map(l => l.shippingMethodId as Order['id'])));
+        const methods = await this.connection.getRepository(ctx, ShippingMethod).find({
+            where: { id: In(methodIds) },
+            select: { id: true, fulfillmentHandlerCode: true },
+        });
+        // A line with no method, or a method that cannot be found, leaves the counts unequal: not mapped.
+        return methods.length === methodIds.length && methods.every(m => m.fulfillmentHandlerCode === LOCAL_HUB_PROVIDER);
     }
 
     /** Used only where no check can have passed yet, so the decision is always a refusal. */

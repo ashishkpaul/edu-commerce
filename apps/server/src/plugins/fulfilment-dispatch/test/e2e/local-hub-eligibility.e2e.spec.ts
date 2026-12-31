@@ -14,6 +14,7 @@ import {
 } from '../../../../test-harness/dispatch-test-lane.plugin';
 import { createMarketplaceE2eConfig, currentIdStrategy } from '../../../../test-harness/marketplace-e2e-config';
 import { buildMarketplaceFixture, INITIAL_DATA, MarketplaceFixture } from '../../../../test-harness/marketplace-fixture';
+import { setOrderShippingHandler } from '../../../../test-harness/dispatch-shipping-helpers';
 import { readOrderAs, transitionFulfilment } from '../../../../test-harness/stock-helpers';
 import { FulfilmentDispatchPlugin } from '../../fulfilment-dispatch.plugin';
 
@@ -42,6 +43,7 @@ describe(`PR C2a local-hub eligibility and request creation [ids=${currentIdStra
     let lineA1: string; // seller A, buyer b1 (pincode 110001)
     let lineB1: string; // seller B, buyer b1
     let lineA2: string; // seller A, buyer b2 (pincode 400001)
+    let sellerOrderA1: string; // the seller Order that holds lineA1
 
     const A = () => fx.sellers.A.admin;
     const B = () => fx.sellers.B.admin;
@@ -68,9 +70,14 @@ describe(`PR C2a local-hub eligibility and request creation [ids=${currentIdStra
             { input: { latitude: 28.6139, longitude: 77.209, accuracyM: 8 } },
         );
 
+        let lastSellerOrderId = '';
         const sellerLine = async (paid: any, sellerKey: 'A' | 'B', sku: string) => {
             const agg = await readOrder(admin(), paid.id);
             const so = agg.sellerOrders.find((o: any) => o.channels.some((c: any) => c.code === fx.sellers[sellerKey].channelCode));
+            // ADR-017 section 8 item 1: orders must have been placed with a ShippingMethod mapped to local-hub.
+            // (The mapping test below flips this and back; every other test runs with it in place.)
+            await setOrderShippingHandler(admin(), fx.sellers[sellerKey].admin, so.id, 'local-hub');
+            lastSellerOrderId = so.id;
             const order = await readOrderAs(fx.sellers[sellerKey].admin, so.id);
             return order.lines.find((l: any) => l.productVariant.sku === sku).id as string;
         };
@@ -79,6 +86,7 @@ describe(`PR C2a local-hub eligibility and request creation [ids=${currentIdStra
         expect(one.stoppedAt).toBeUndefined();
         const paid1 = await pay(fx.buyers.b1.shop, fx.paymentMethodCode);
         lineA1 = await sellerLine(paid1, 'A', 'A-PHYS-1');
+        sellerOrderA1 = lastSellerOrderId;
         lineB1 = await sellerLine(paid1, 'B', 'B-PHYS-1');
         await resetCart(fx.buyers.b2.shop);
         const two = await checkoutUpToPayment(fx, fx.buyers.b2, 'b2', [{ sku: 'A-PHYS-1', quantity: 1 }]);
@@ -127,6 +135,17 @@ describe(`PR C2a local-hub eligibility and request creation [ids=${currentIdStra
         await expectRefused(A(), lineA1, /not yet been approved/);
         await tools.approve(ctx, channelA.id);
         dispatchDropFixture.coordinate = NEAR;
+    });
+
+    it('the order shipping method must be mapped to local-hub: with everything else in place, another handler is refused', async () => {
+        // Zone, opt-in, approval, pickup point and drop coordinate all hold (previous test), so only the mapping is wrong.
+        await setOrderShippingHandler(admin(), A(), sellerOrderA1, 'manual-fulfillment');
+        try {
+            await expectRefused(A(), lineA1, /not placed with a local hub delivery option/);
+        } finally {
+            // Mapped again: the next test is the positive control, the very same order creating its Fulfillment.
+            await setOrderShippingHandler(admin(), A(), sellerOrderA1, 'local-hub');
+        }
     });
 
     it('an eligible order creates the Fulfillment as QUEUED and its request row in the same step', async () => {

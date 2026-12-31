@@ -16,6 +16,7 @@ export const ELIGIBILITY_REASONS = [
     'DISPATCH_DISABLED',
     'NOT_A_SELLER_CHANNEL',
     'SINGLE_ORDER_REQUIRED',
+    'SHIPPING_METHOD_NOT_MAPPED',
     'NO_ENABLED_ZONE',
     'NOT_OPTED_IN',
     'NOT_APPROVED',
@@ -35,6 +36,8 @@ export const ELIGIBILITY_MESSAGES: Record<EligibilityReason, string> = {
     DISPATCH_DISABLED: 'Local hub delivery is not available yet. Choose another fulfilment method.',
     NOT_A_SELLER_CHANNEL: 'Local hub delivery can only be arranged from a seller shop. Switch to the seller Channel.',
     SINGLE_ORDER_REQUIRED: 'Local hub delivery can only be arranged for the items of one order at a time.',
+    SHIPPING_METHOD_NOT_MAPPED:
+        'This order was not placed with a local hub delivery option. Choose another fulfilment method.',
     NO_ENABLED_ZONE: 'Local hub delivery is not switched on for your shop. Choose another fulfilment method.',
     NOT_OPTED_IN: 'Your shop has not opted in to local hub delivery. Choose another fulfilment method.',
     NOT_APPROVED: 'Your shop has not yet been approved for local hub delivery. Choose another fulfilment method.',
@@ -76,6 +79,12 @@ export interface EligibilityInput {
     /** True only for a seller Channel (not the default Channel). */
     channelIsSeller: boolean;
     orderCount: number;
+    /**
+     * True only when the Order has at least one shipping line and every shipping line uses a ShippingMethod whose
+     * fulfilment handler is this provider's (ADR-017 section 8 item 1). Read-only: it never changes a method, a
+     * line or a price.
+     */
+    shippingMethodMapped: boolean;
     /** The zones of this Channel and provider that are switched on, in a stable order. */
     enabledZones: EligibilityZone[];
     enrolment: EligibilityEnrolment | null;
@@ -125,6 +134,7 @@ export function decideEligibility(input: EligibilityInput): EligibilityDecision 
     if (!input.dispatchEnabled) return fail('DISPATCH_DISABLED');
     if (!input.channelIsSeller) return fail('NOT_A_SELLER_CHANNEL');
     if (input.orderCount !== 1) return fail('SINGLE_ORDER_REQUIRED');
+    if (!input.shippingMethodMapped) return fail('SHIPPING_METHOD_NOT_MAPPED');
     if (input.enabledZones.length === 0) return fail('NO_ENABLED_ZONE');
 
     const enrolment = input.enrolment;

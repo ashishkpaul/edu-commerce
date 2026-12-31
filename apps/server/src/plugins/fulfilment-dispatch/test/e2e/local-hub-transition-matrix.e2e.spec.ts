@@ -14,6 +14,7 @@ import {
 } from '../../../../test-harness/dispatch-test-lane.plugin';
 import { createMarketplaceE2eConfig, currentIdStrategy } from '../../../../test-harness/marketplace-e2e-config';
 import { buildMarketplaceFixture, INITIAL_DATA, MarketplaceFixture } from '../../../../test-harness/marketplace-fixture';
+import { setOrderShippingHandler } from '../../../../test-harness/dispatch-shipping-helpers';
 import { readOrderAs, transitionFulfilment } from '../../../../test-harness/stock-helpers';
 import { FulfilmentDispatchPlugin } from '../../fulfilment-dispatch.plugin';
 import { createSystemWorkerContext } from '../../worker-context';
@@ -73,6 +74,8 @@ describe(`PR B local-hub transition matrix [ids=${currentIdStrategy()}]`, () => 
         expect(paid.state).toBe('PaymentSettled');
         const agg = await readOrder(admin(), paid.id);
         const sellerOrder = agg.sellerOrders.find((o: any) => o.channels.some((c: any) => c.code === fx.sellers.A.channelCode));
+        // ADR-017 section 8 item 1: the order must have been placed with a ShippingMethod mapped to local-hub.
+        await setOrderShippingHandler(admin(), seller(), sellerOrder.id, 'local-hub');
         const order = await readOrderAs(seller(), sellerOrder.id);
         lineId = order.lines.find((l: any) => l.productVariant.sku === 'A-PHYS-1').id;
     }, 300_000);

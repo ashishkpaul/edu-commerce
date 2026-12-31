@@ -22,6 +22,7 @@ const eligible = (over: Partial<EligibilityInput> = {}): EligibilityInput => ({
     dispatchEnabled: true,
     channelIsSeller: true,
     orderCount: 1,
+    shippingMethodMapped: true,
     enabledZones: [zone],
     enrolment: active,
     pickup,
@@ -51,6 +52,7 @@ describe('decideEligibility (PR C2a decision table)', () => {
         ['the Channel is not a seller shop', { channelIsSeller: false }, 'NOT_A_SELLER_CHANNEL'],
         ['no order', { orderCount: 0 }, 'SINGLE_ORDER_REQUIRED'],
         ['two orders', { orderCount: 2 }, 'SINGLE_ORDER_REQUIRED'],
+        ['the order shipping method is not mapped to local-hub', { shippingMethodMapped: false }, 'SHIPPING_METHOD_NOT_MAPPED'],
         ['no enabled zone', { enabledZones: [] }, 'NO_ENABLED_ZONE'],
         ['no enrolment row', { enrolment: null }, 'NOT_OPTED_IN'],
         ['approved but never opted in', { enrolment: { optedInAt: null, approvedAt: new Date(), suspendedAt: null } }, 'NOT_OPTED_IN'],
@@ -82,6 +84,7 @@ describe('decideEligibility (PR C2a decision table)', () => {
             dispatchEnabled: false,
             channelIsSeller: false,
             orderCount: 3,
+            shippingMethodMapped: false,
             enabledZones: [],
             enrolment: null,
             pickup: null,
@@ -91,7 +94,8 @@ describe('decideEligibility (PR C2a decision table)', () => {
         expect(reasonOf(everythingWrong)).toBe('DISPATCH_DISABLED');
         expect(reasonOf({ ...everythingWrong, dispatchEnabled: true })).toBe('NOT_A_SELLER_CHANNEL');
         expect(reasonOf({ ...everythingWrong, dispatchEnabled: true, channelIsSeller: true })).toBe('SINGLE_ORDER_REQUIRED');
-        expect(reasonOf({ ...everythingWrong, dispatchEnabled: true, channelIsSeller: true, orderCount: 1 })).toBe('NO_ENABLED_ZONE');
+        expect(reasonOf({ ...everythingWrong, dispatchEnabled: true, channelIsSeller: true, orderCount: 1 })).toBe('SHIPPING_METHOD_NOT_MAPPED');
+        expect(reasonOf({ ...everythingWrong, dispatchEnabled: true, channelIsSeller: true, orderCount: 1, shippingMethodMapped: true })).toBe('NO_ENABLED_ZONE');
         expect(reasonOf(eligible({ enrolment: null, pickup: null, dropCoordinate: null }))).toBe('NOT_OPTED_IN');
         expect(reasonOf(eligible({ pickup: null, dropCoordinate: null }))).toBe('PICKUP_INCOMPLETE');
         expect(reasonOf(eligible({ dropPincode: '400001', dropCoordinate: null }))).toBe('DROP_PINCODE_NOT_ALLOWED');
