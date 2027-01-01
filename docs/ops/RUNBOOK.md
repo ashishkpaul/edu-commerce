@@ -148,6 +148,15 @@ Each provisioned seller Channel receives a unique generated token at provisionin
 - Seller-owner Roles are managed by the provisioning/reconcile code. Do not hand-edit them in the Dashboard.
 - *(Proposed, ADR-012)* Platform Facets/Collections are edited only by superadmin; after adding a FacetValue or Collection to a category, run the category propagation (or wait for the nightly reconcile) and confirm drift is zero.
 
+### Dispatch zones and pilot sellers (Admin API; production effect only once switched on)
+
+Dispatch stays inert until **all** of these hold: the plugin switch is on, a zone is enabled for the seller's Channel, the seller has opted in and an operator has approved it (ADR-017 section 8). The operations are in the Admin API (Dashboard pages come later, PR E): `saveDispatchZone`, `setDispatchZoneEnabled`, `approveDispatchSeller`, `suspendDispatchSeller`, `reinstateDispatchSeller`, and the seller's `optInToDispatch` and `myDispatchStatus`. Every change needs a reason and writes one audit row; repeating a change already in force does nothing.
+
+- Permissions: `ManageDispatchPlatform` (Super Admin and platform operators) and `ManageSellerDispatch` (a seller administrator). The seller permission is **not** on the default seller-owner Role. **Caution:** `reconcileSellerOwnerRoles` resets every `seller-owner-*` Role to exactly `SELLER_OWNER_BASE_PERMISSIONS`, so a permission added to a Role by hand is removed the next time it runs, and hand-editing those Roles is against the rule above. For the pilot the permission has to be added to the base template in code (an owner-approved, reviewed change); until then an operator who opts a seller in on its written request would have to do it outside this API, which is not supported.
+- New zones are created **switched off**. Enable them in a second step with a reason. Disabling is the kill switch: it stops new dispatches in that zone at once and leaves Fulfillments already sent alone.
+- A zone change and the Driver Platform zone must agree (DEC-112; Saa9vi's zone is authoritative, there is no live sync). Order of work: **narrowing** the allowlist: change Saa9vi first, then the Driver Platform zone whose `saa9viDispatchZoneRef` equals the Saa9vi `zoneCode`; **widening**: the Driver Platform zone first, then Saa9vi. Record both changes in one ticket. The audit row holds a short hash of the sorted pincode list, so the two sides can be compared without copying the list.
+- Limits the API enforces: zone code 3 to 64 lowercase letters, digits and hyphens; 1 to 200 distinct six-digit pincodes; distance 1 to 7 km; delivery attempts 1 to 3; acceptance window 1 to 30 minutes (the Driver Platform uses a fixed 10 minutes today); pin accuracy empty or 10 to 1000 m.
+
 ## Vendure upgrades
 
 Current version: **3.9.0** (upgraded 19 December 2026 from 3.8.3; 3.8.3 came on 15 December 2026 from 3.8.2). **3.9.0 changes the database schema: after `git pull` run `npm install` at the root, then `npx vendure migrate -r` in `apps/server` before starting the server.** All nine `@vendure/*` packages in `apps/server/package.json` move together; the lockfile must resolve a single `@vendure/core`.

@@ -147,11 +147,19 @@ describe('PR C2a: persistence and eligibility are inert, private and free of per
         expect(offenders).toEqual([]);
     });
 
-    it('the plugin exposes no GraphQL API, route or controller (no way to enrol a seller or enable a zone yet)', () => {
+    it('the only GraphQL surface is the operator and seller Admin API in api/: no Shop API, controller or route', () => {
+        const api = relative(SRC, join(dispatchDir, 'api'));
         const offenders = productionFiles()
-            .filter(f => /@(Resolver|Controller|Mutation|Query|Get|Post)\b|ApiExtensions|apiExtensions|\bgql`/.test(src(f)))
-            .map(f => relative(SRC, f));
+            .filter(f => /@(Resolver|Controller|Mutation|Query|Get|Post)\b|\bgql`/.test(src(f)))
+            .map(f => relative(SRC, f))
+            .filter(f => !f.startsWith(api + '/'));
         expect(offenders).toEqual([]);
+        expect(productionFiles().filter(f => /@Controller\b|shopApiExtensions/.test(src(f))).map(f => relative(SRC, f))).toEqual([]);
+        // Every operation in the resolver file is permission-guarded in the resolver itself.
+        const resolver = src(join(dispatchDir, 'api/dispatch-admin.resolver.ts'));
+        const operations = (resolver.match(/@(Query|Mutation)\(\)/g) ?? []).length;
+        expect(operations).toBe(10);
+        expect((resolver.match(/@Allow\(/g) ?? []).length).toBe(operations);
     });
 
     it('vendure-config.ts registers the plugin with the switch off, no coordinate source and no environment variable', () => {
@@ -168,26 +176,39 @@ describe('PR C2a: persistence and eligibility are inert, private and free of per
         expect(service).toMatch(/dropCoordinateResolver \?\? missingDropCoordinateResolver/);
     });
 
-    it('only the enrolment service writes enrolment and audit rows, and only the request service and repository write request rows', () => {
+    it('only the enrolment and zone services write enrolment, zone and audit rows, and only the request service and repository write request rows', () => {
+        const resolverFile = /api\/dispatch-admin\.resolver\.ts$/;
         const writesVia = (entity: string, allowed: RegExp) =>
             productionFiles()
                 .filter(f => !/entities\//.test(f) && !allowed.test(f))
                 .filter(f => new RegExp(`\\b${entity}\\b`).test(src(f)))
                 .filter(f => !/(^|\/)(index|fulfilment-dispatch\.plugin)\.ts$/.test(f))
                 .map(f => relative(SRC, f));
-        expect(writesVia('DispatchSellerEnrolment', /dispatch-(enrolment|eligibility)\.service\.ts$/)).toEqual([]);
-        expect(writesVia('DispatchAuditEntry', /dispatch-enrolment\.service\.ts$/)).toEqual([]);
+        // The resolver file may READ these entities (lists, standing); it must not write anything.
+        expect(writesVia('DispatchSellerEnrolment', /dispatch-(enrolment|eligibility)\.service\.ts$|api\/dispatch-admin\.resolver\.ts$/)).toEqual([]);
+        expect(writesVia('DispatchAuditEntry', /dispatch-(enrolment|zone)\.service\.ts$|api\/dispatch-admin\.resolver\.ts$/)).toEqual([]);
+        expect(writesVia('DispatchZoneConfig', /dispatch-(zone|eligibility)\.service\.ts$|api\/dispatch-admin\.resolver\.ts$|dispatch-zone-validation\.ts$/)).toEqual([]);
         expect(writesVia('DispatchRequest', /dispatch-request\.(service|repository)\.ts$/)).toEqual([]);
-        // The eligibility service reads enrolment; it must not save anything.
+        const resolver = src(join(dispatchDir, 'api/dispatch-admin.resolver.ts'));
+        expect(resolver).not.toMatch(/getRepository\([^)]*\)\s*\.(save|insert|update|upsert|delete|remove|softRemove)\(/);
+        expect(resolver).not.toMatch(/createQueryBuilder\([^)]*\)\s*\.(insert|update|delete)/);
+        expect(resolverFile.test('x/api/dispatch-admin.resolver.ts')).toBe(true);
+        // The eligibility service reads enrolment and zones; it must not save anything.
         expect(src(join(dispatchDir, 'dispatch-eligibility.service.ts'))).not.toMatch(/\.(save|insert|update|delete|remove)\(/);
     });
 
-    it('the enrolment service is used by no resolver, handler or other production code', () => {
+    it('the enrolment service is used only by the Admin API resolvers, never by a handler or other production code', () => {
         const offenders = productionFiles()
-            .filter(f => !/dispatch-enrolment\.service\.ts$|(^|\/)(index|fulfilment-dispatch\.plugin)\.ts$/.test(f))
+            .filter(f => !/dispatch-enrolment\.service\.ts$|api\/dispatch-admin\.resolver\.ts$|(^|\/)(index|fulfilment-dispatch\.plugin)\.ts$/.test(f))
             .filter(f => /DispatchEnrolmentService/.test(src(f)))
             .map(f => relative(SRC, f));
         expect(offenders).toEqual([]);
+    });
+
+    it('the seller-Channel check uses the SELLER_CHANNEL_READER token, never an import of the seller plugin', () => {
+        const service = src(join(dispatchDir, 'dispatch-zone.service.ts'));
+        expect(service).toMatch(/SELLER_CHANNEL_READER/);
+        expect(service).not.toMatch(/seller-marketplace/);
     });
 
     it('the request entity has no column for a name, phone, address or email', () => {

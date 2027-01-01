@@ -116,7 +116,7 @@ describe('local-hub FulfillmentHandler (PR B)', () => {
     it('each assembled configuration gets its own handler instance, so adjusting one cannot affect another', async () => {
         const configure = getConfigurationFunction(FulfilmentDispatchPlugin)!;
         const assemble = async () =>
-            (await configure({ shippingOptions: { fulfillmentHandlers: [] }, customFields: { Fulfillment: [] } } as never)) as never as {
+            (await configure({ shippingOptions: { fulfillmentHandlers: [] }, customFields: { Fulfillment: [] }, authOptions: {} } as never)) as never as {
                 shippingOptions: { fulfillmentHandlers: Array<{ code: string; createFulfillment: unknown }> };
             };
         const first = (await assemble()).shippingOptions.fulfillmentHandlers.find(h => h.code === LOCAL_HUB_HANDLER_CODE)!;

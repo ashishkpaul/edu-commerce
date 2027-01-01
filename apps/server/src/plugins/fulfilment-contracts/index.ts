@@ -28,3 +28,4 @@ export {
     ParseResult,
 } from './dispatch-receipt';
 export { PICKUP_POINT_READER, PickupPointReader, PickupPointView } from './pickup-point-reader';
+export { SELLER_CHANNEL_READER, SellerChannelReader } from './seller-channel-reader';

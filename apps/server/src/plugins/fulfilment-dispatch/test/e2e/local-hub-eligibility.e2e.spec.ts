@@ -14,14 +14,15 @@ import {
 } from '../../../../test-harness/dispatch-test-lane.plugin';
 import { createMarketplaceE2eConfig, currentIdStrategy } from '../../../../test-harness/marketplace-e2e-config';
 import { buildMarketplaceFixture, INITIAL_DATA, MarketplaceFixture } from '../../../../test-harness/marketplace-fixture';
+import { grantSellerDispatchPermission } from '../../../../test-harness/dispatch-api-helpers';
 import { setOrderShippingHandler } from '../../../../test-harness/dispatch-shipping-helpers';
 import { readOrderAs, transitionFulfilment } from '../../../../test-harness/stock-helpers';
 import { FulfilmentDispatchPlugin } from '../../fulfilment-dispatch.plugin';
 
 /**
  * PR C2a, end to end on PostgreSQL through the Admin API. The production `local-hub` handler is used unchanged; the
- * only test additions are a fixture drop coordinate (no real source exists), zone and enrolment seeding through the
- * production services (no API exists), and the shop-location capture the seller does through the real mutation.
+ * only test additions are a fixture drop coordinate (no real source exists), zone and enrolment setup through the
+ * production operator and seller Admin API, and the shop-location capture the seller does through the real mutation.
  * Proves: a Fulfillment is created only when every eligibility condition holds; every refusal creates neither a
  * Fulfillment nor a request row; the request row is created with the Fulfillment; a person cancels what is still
  * queued, and cannot cancel what a worker is sending; a missing request record fails closed.
@@ -34,6 +35,14 @@ describe(`PR C2a local-hub eligibility and request creation [ids=${currentIdStra
         DispatchTestLanePlugin,
     ]);
     const { server } = createTestEnvironment(config);
+    const SAVE_ZONE = gql`mutation ($input: SaveDispatchZoneInput!) { saveDispatchZone(input: $input) { id } }`;
+    const ENABLE_ZONE = gql`
+        mutation ($channelId: ID!, $zoneCode: String!, $enabled: Boolean!, $reason: String!) {
+            setDispatchZoneEnabled(channelId: $channelId, zoneCode: $zoneCode, enabled: $enabled, reason: $reason) { id }
+        }
+    `;
+    const OPT_IN = gql`mutation { optInToDispatch { channelId } }`;
+    const APPROVE = gql`mutation ($channelId: ID!, $reason: String!) { approveDispatchSeller(channelId: $channelId, reason: $reason) { channelId } }`;
     let fx: MarketplaceFixture;
     let tools: DispatchTestToolsService;
     let lane: DispatchTestLaneService;
@@ -129,11 +138,15 @@ describe(`PR C2a local-hub eligibility and request creation [ids=${currentIdStra
 
     it('seeding: with no zone, no enrolment and no switch it is refused; each missing piece is reported in turn', async () => {
         await expectRefused(A(), lineA1, /not switched on for your shop/); // no enabled zone
-        await tools.insertZone(ctx, channelA.id, 'zone-a', ['110001']);
+        // The zone and the enrolment are made through the production operator and seller Admin API.
+        const apiChannelA = fx.sellers.A.channelId;
+        await admin().query(SAVE_ZONE, { input: { channelId: apiChannelA, zoneCode: 'zone-a', pincodeAllowlist: ['110001'], reason: 'e2e seeding' } });
+        await admin().query(ENABLE_ZONE, { channelId: apiChannelA, zoneCode: 'zone-a', enabled: true, reason: 'e2e seeding' });
         await expectRefused(A(), lineA1, /has not opted in/);
-        await tools.optIn(ctx, channelA.id);
+        await grantSellerDispatchPermission(admin(), apiChannelA);
+        await A().query(OPT_IN);
         await expectRefused(A(), lineA1, /not yet been approved/);
-        await tools.approve(ctx, channelA.id);
+        await admin().query(APPROVE, { channelId: apiChannelA, reason: 'e2e seeding' });
         dispatchDropFixture.coordinate = NEAR;
     });
 
@@ -197,7 +210,7 @@ describe(`PR C2a local-hub eligibility and request creation [ids=${currentIdStra
         await expectRefused(A(), lineA1, /paused for your shop/);
         await tools.reinstate(ctx, channelA.id);
         expect((await tryCreate(A(), lineA1)).__typename).toBe('Fulfillment');
-        expect(await tools.auditActions(ctx, channelA.id)).toEqual(['OPTED_IN', 'APPROVED', 'SUSPENDED', 'REINSTATED']);
+        expect(await tools.auditActions(ctx, channelA.id)).toEqual(['ZONE_CREATED', 'ZONE_ENABLED', 'OPTED_IN', 'APPROVED', 'SUSPENDED', 'REINSTATED']);
     });
 
     it('pincodes: the shop and the delivery address must both be on the allowlist', async () => {

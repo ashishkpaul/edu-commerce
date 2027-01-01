@@ -4,6 +4,10 @@ import { FULFILMENT_DISPATCH_PLUGIN_OPTIONS } from './constants';
 import { DispatchEligibilityService } from './dispatch-eligibility.service';
 import { DispatchEnrolmentService } from './dispatch-enrolment.service';
 import { DispatchRequestService } from './dispatch-request.service';
+import { DispatchZoneService } from './dispatch-zone.service';
+import { dispatchAdminApiSchema } from './api/schema';
+import { DispatchPlatformAdminResolver, DispatchSellerAdminResolver } from './api/dispatch-admin.resolver';
+import { DISPATCH_CUSTOM_PERMISSIONS } from './permissions';
 import { DispatchAuditEntry } from './entities/dispatch-audit-entry.entity';
 import { DispatchRequest } from './entities/dispatch-request.entity';
 import { DispatchSellerEnrolment } from './entities/dispatch-seller-enrolment.entity';
@@ -38,12 +42,22 @@ import { FulfilmentDispatchPluginOptions } from './types';
         DispatchEligibilityService,
         DispatchRequestService,
         DispatchEnrolmentService,
+        DispatchZoneService,
     ],
+    adminApiExtensions: {
+        schema: dispatchAdminApiSchema,
+        resolvers: [DispatchPlatformAdminResolver, DispatchSellerAdminResolver],
+    },
     configuration: config => {
         // Add, never replace: a plain assignment would drop `manual-fulfillment` (core's default handler).
         config.shippingOptions.fulfillmentHandlers = [
             ...config.shippingOptions.fulfillmentHandlers.filter(h => h.code !== LOCAL_HUB_HANDLER_CODE),
             createLocalHubHandler(), // a fresh instance per configuration, never shared between applications
+        ];
+        const existingPerms = new Set((config.authOptions.customPermissions ?? []).map(p => p.Permission));
+        config.authOptions.customPermissions = [
+            ...(config.authOptions.customPermissions ?? []),
+            ...DISPATCH_CUSTOM_PERMISSIONS.filter(p => !existingPerms.has(p.Permission)),
         ];
         config.customFields.Fulfillment.push(...fulfilmentDispatchFulfillmentFields);
         return config;
