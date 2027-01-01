@@ -42,6 +42,13 @@ Rules for all layers:
 
 Current repository fact (26 Dec 2026, harness PR): `@vendure/testing` 3.9.0 and `unplugin-swc` are dev dependencies, and `apps/server/src/test-harness` boots a real Vendure server on a throwaway local PostgreSQL (`npm run test:e2e -w server`, with `E2E_PG_ADMIN_URL`; see its README). It currently has one smoke test; it proves the harness works, not any marketplace behaviour. Existing specs remain Vitest unit and PostgreSQL integration tests.
 
+Test database variables (checked against the code on 1 Jan 2027). Each needs a role that can create databases on a disposable local PostgreSQL, and each suite is skipped without its variable:
+- `E2E_PG_ADMIN_URL`: the end-to-end harness (`apps/server/src/test-harness/pg-guard.ts`).
+- `DISPATCH_TEST_PG_ADMIN_URL`: the dispatch migration and request-race integration specs.
+- `BBB_TEST_PG_ADMIN_URL`: the BigBlueButton integration specs; they fall back to `REVIEWS_TEST_PG_ADMIN_URL` when it is unset.
+- `REVIEWS_TEST_PG_ADMIN_URL`: the buyer-engagement (reviews) integration specs.
+- `E2E_WITH_DISPATCH_PLUGIN=1` (exactly `1`) adds the dispatch plugin to the end-to-end harness; it is not a database variable.
+
 Rules for end-to-end tests, partly learned in the dispatch veto spike:
 
 - Vendure's PostgreSQL initializer drops and recreates a database named `e2e_<test file>` and sets `synchronize: true` on it. That is acceptable only on a disposable local database, so the harness guard refuses non-local hosts, a production environment and a set `REDIS_HOST`, and never reads the application `DB_*` variables. Use a dedicated PostgreSQL instance and a dedicated non-superuser role with only `CREATEDB`; the run refuses a superuser role. Synchronised schemas do not exercise migrations; migration tests stay in the `*.integration.spec.ts` files.

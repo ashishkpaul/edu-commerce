@@ -1,6 +1,6 @@
 # ADR-010 — Admin Social Login for Sellers (Post-Provision Only)
 
-**Status:** Accepted (amended 12 December 2026: token and identifier hardening, spike evidence; DEC-065)  
+**Status:** Accepted as a design (amended 12 December 2026: token and identifier hardening, spike evidence; DEC-065). **Not built:** no social-login code exists yet, and `GOOGLE_OAUTH_CLIENT_ID` is a planned variable (RUNBOOK)  
 **Date:** 5 December 2026  
 **Owners:** Product / Security / Architecture  
 **Releases:** 1.0+ (lands after onboarding Phase 2)  
