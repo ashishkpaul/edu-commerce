@@ -47,7 +47,8 @@
         "DEC-109",
         "DEC-110",
         "DEC-111",
-        "DEC-112"
+        "DEC-112",
+        "DEC-113"
       ],
       "agentsSections": ["Engineering direction and authorisation", "Money and gated work", "Migrations"],
       "tests": [
