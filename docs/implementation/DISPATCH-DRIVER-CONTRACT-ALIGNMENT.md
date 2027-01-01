@@ -1,6 +1,6 @@
 # Dispatch and driver-platform contract alignment
 
-**Status:** Owner directions recorded 31 December 2026 (DEC-107 to DEC-112). Documentation only. No code is authorised by this document, no contract is frozen, and nothing here changes `saa9vi-driver-platform`, which Saa9vi cannot change from this repository.
+**Status:** Owner directions recorded 31 December 2026 to 1 January 2027 (DEC-107 to DEC-114). Documentation only. No code is authorised by this document, no contract is frozen, and nothing here changes `saa9vi-driver-platform`, which Saa9vi cannot change from this repository.
 **Date:** 31 December 2026
 **Checked against:** `edu-commerce` `main` at `41a16dc` plus open draft PR #123 (C2a); `saa9vi-driver-platform` `main` at `921ec16` (read only). A reviewer working in the driver repository's own workspace reports unpushed local changes there; this document reflects only what is on GitHub.
 
@@ -74,7 +74,7 @@ These are owner decisions for the Stage 0 contract. They change no code today; S
 - Attempts: see section 4 item 3.
 - Ids: `saa9viFulfillmentRef` is sent as a prefixed string (for example `ful_<id>`) and `channelId` as an opaque prefixed token (for example `ch_<token>`), never a raw internal database id. The Driver Platform keeps its 2-character minimum.
 - Address: non-empty address lines are joined with `", "`. If the result exceeds 240 characters the request is refused with `PAYLOAD_INVALID`; it is never truncated.
-- Phone: E.164, `^\+[1-9]\d{6,14}$`. **Not decided:** how a domestic ten-digit number the buyer typed becomes E.164 (a default country code for the India-only pilot is the obvious candidate, but it has not been approved).
+- Phone: E.164, `^\+[1-9]\d{6,14}$` on the wire. How a number the buyer typed becomes E.164 is decided in DEC-114 (section 8.2): Saa9vi converts a bare ten-digit Indian mobile before sending, and the Driver Platform validates E.164 only.
 - `accuracyM` stays optional until the coordinate source is chosen (Legal gate).
 
 **Strictness and semantics (DEC-111)**
@@ -85,4 +85,38 @@ These are owner decisions for the Stage 0 contract. They change no code today; S
 
 **Allowlists (DEC-112):** section 4 item 6.
 
-**Not decided here, still open:** the `providerLane` migration approach, signing details (header names, canonical string, key rotation), the handover-verifier derivation (a Security confirmation is needed before any choice), presence and multi-partner selection policy, the domestic-phone conversion rule above, the coordinate source and the other external gates (ADR-001 acceptance, Legal, Finance, Operations).
+**Not decided here, still open:** the `providerLane` migration approach, signing details (header names, canonical string, key rotation), the handover-verifier derivation (a Security confirmation is needed before any choice), presence and multi-partner selection policy, the phone forms DEC-114 leaves undecided (section 8.2), the coordinate source and the other external gates (ADR-001 acceptance, Legal, Finance, Operations).
+
+## 8. Direction note and phone rule, 1 January 2027 (DEC-113, DEC-114)
+
+### 8.1 Direction note: the direct local delivery flow
+
+This restates the owner's direction so the work does not drift. It adds no new decision beyond DEC-113 and DEC-114; the full design is in [ADR-024](../adr/ADR-024-saa9vi-shipping-strategy.md) sections 3.4 to 3.6.
+
+1. The seller prepares the order and creates the Fulfillment. Saa9vi Shipping (the dispatch plugin) checks eligibility and, when the Fulfillment passes, creates one dispatch request for that delivery.
+2. The Driver Platform receives the request and runs it through its own dispatch process. Saa9vi does not choose the partner or the driver.
+3. Fleet partners are registered network partners who manage their drivers, areas, capacity and exceptions and follow their fulfilments in the Driver Platform dashboard. They are not people who receive every order and hand it out by hand.
+4. Choosing the rider (offers, acceptance, reassignment, escalation) is the job of the Driver Platform's dispatch system. Saa9vi is the e-commerce operator that provides the delivery app to the registered partners' drivers. Saa9vi-owned drivers would sit inside a Saa9vi-owned fleet partner with an operations manager (DEC-107).
+5. Pickup, tracking and handover evidence come back to Saa9vi as signed events; Saa9vi maps those facts to the Fulfillment (ADR-017).
+
+Preferred wording: "driver selected through the Driver Platform's dispatch process from an eligible fleet partner". Avoid "the platform sends fulfilments to providers and a person allocates them".
+
+Three workflows are separate designs and must not be blended: direct single-leg local (seller to buyer, the only v1 workflow), two-leg local hub (seller to hub to buyer, future, needs its own ADR and lane code) and national courier (seller, courier pickup, sorting hubs, destination delivery network, buyer; future). Automated dispatch in the Driver Platform is a required mechanism, **not built today**: offers still start from an operator action. A pilot must either wait for it or name supervised dispatch in its approval (ADR-024 section 3.6).
+
+### 8.2 Phone numbers (DEC-114)
+
+- The conversion happens on the Saa9vi side, when the C2b request is built. The Driver Platform validates E.164 only and never guesses a country code.
+- A value that is already valid E.164 passes unchanged.
+- A bare ten-digit Indian mobile matching `^[6-9]\d{9}$` gets `+91` prefixed.
+- Anything else is refused with `PAYLOAD_INVALID`. It is never guessed, repaired or truncated.
+- **Not decided:** numbers with a leading `0` and numbers that start with a bare `91` (no `+`). They are refused until the owner decides.
+
+### 8.3 Notes for the C2b builder
+
+These come from reading the Driver Platform's candidate contract and are recorded so C2b (not yet approved) starts from them:
+
+- The provisional C1 builder sends `orderId`, `itemCount` and `requestedAt`. The strict v1 schema rejects unknown fields, so C2b must drop them.
+- `saa9viZoneId` in the create request and `saa9viDispatchZoneRef` in the Driver Platform's zone checklist are the **same value**: the Saa9vi dispatch zone code.
+- A create replay must resend the identical stored body (the payload hash is compared). The Driver Platform can answer `409 IDEMPOTENCY_CONFLICT` to a create whose `dispatchRequestId` already exists past its idempotency window; C2b treats that as "read the delivery, do not re-create".
+- Cancel is one attempt per delivery request and a refusal is final (`DELIVERY_CANCEL_REFUSED_V1`).
+- `maxDeliveryAttempts` is capped at 5 in the Driver Platform schema today; the candidate document says "positive integer". Saa9vi sends the lower of its own setting and the zone limit and must not send more than 5 until the two documents agree.
