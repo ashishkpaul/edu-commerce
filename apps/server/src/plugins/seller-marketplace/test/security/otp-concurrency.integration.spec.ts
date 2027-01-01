@@ -1,19 +1,34 @@
+import { randomBytes } from 'node:crypto';
 import { describe, expect, it, beforeAll, afterAll, beforeEach } from 'vitest';
 import { Pool } from 'pg';
 
-const pool = new Pool({
-    host: 'localhost',
-    port: 5432,
-    user: 'prod_vendure_user',
-    password: 'prod_vendure_password',
-    database: 'prod_vendure_db',
-});
+import { resolveE2eDatabase } from '../../../../test-harness/pg-guard';
+
+/**
+ * Concurrency of the OTP attempt counter on a real PostgreSQL.
+ *
+ * Set `E2E_PG_ADMIN_URL` (a role that can create databases on a disposable LOCAL PostgreSQL, for example
+ * `postgres://<role>:<password>@localhost:5432/postgres`). The spec creates and drops its own throwaway database and
+ * refuses a non-local host. It never reads the application's DB_* variables. Without the variable the suite is
+ * SKIPPED, and a skip is not a pass.
+ */
+const adminUrl = process.env.E2E_PG_ADMIN_URL;
+const suffix = randomBytes(4).toString('hex');
+const DB_NAME = `otp_it_${suffix}`;
+
+let admin: Pool;
+let pool: Pool;
 
 const TABLE = 'seller_verification_token';
 const MAX_ATTEMPTS = 2;
 
-describe('OTP concurrency (PostgreSQL)', () => {
+describe.skipIf(!adminUrl)('OTP concurrency (PostgreSQL)', () => {
     beforeAll(async () => {
+        const conn = resolveE2eDatabase(process.env);
+        const base = { host: conn.host, port: conn.port, user: conn.username, password: conn.password };
+        admin = new Pool({ ...base, database: 'postgres' });
+        await admin.query(`CREATE DATABASE "${DB_NAME}"`);
+        pool = new Pool({ ...base, database: DB_NAME });
         await pool.query(
             `CREATE TABLE IF NOT EXISTS "${TABLE}" (
                 id SERIAL PRIMARY KEY,
@@ -33,16 +48,15 @@ describe('OTP concurrency (PostgreSQL)', () => {
     });
 
     beforeEach(async () => {
-        await pool.query(
-            `DELETE FROM "${TABLE}" WHERE "sellerId" > 900000`,
-        );
+        await pool.query(`DELETE FROM "${TABLE}"`);
     });
 
     afterAll(async () => {
-        await pool.query(
-            `DELETE FROM "${TABLE}" WHERE "sellerId" > 900000`,
-        );
-        await pool.end();
+        await pool?.end();
+        if (admin) {
+            await admin.query(`DROP DATABASE IF EXISTS "${DB_NAME}" WITH (FORCE)`);
+            await admin.end();
+        }
     });
 
     async function insertToken(sellerId: number, tokenHash: string, attemptCount = 0, consumedAt = null): Promise<number> {
