@@ -33,7 +33,7 @@ Run from the repo root.
 - Storefront: `npm test -w storefront`, `npm run upgrade:validate -w storefront`
 - Commits: conventional commit messages.
 
-There is no CI. Run the checks yourself and say what you did not run.
+CI (`.github/workflows/ci.yml`) runs typecheck, the default tests (`npx vitest run`) and `build:server` on pull requests and on `main`, with no secrets and no database. It does **not** run the PostgreSQL migration, race or e2e specs, the storefront, `typecheck:test` or the Dashboard build; those skip or do not run there. Run them yourself when your change needs them and say what you did not run.
 
 ## Verify API behaviour with curl
 
@@ -103,7 +103,7 @@ Use this when reviewing a pull request, or when another reviewer's findings are 
 2. **Find the governing record.** Name the ADRs, decisions (`docs/governance/DECISION-REGISTER.md`) and plan documents the change touches, and their status. A Proposed ADR or a plan does not authorise code. Say which gates are open.
 3. **Check what already exists.** Search the repository for existing implementations, helpers and tests before calling something missing or new. Name the tests the change reuses and the ones it adds.
 4. **Verify claims at our version.** Check Vendure behaviour against `node_modules/@vendure/*` or the `v3.9.0` tag, not memory. Reference projects are study-only.
-5. **Say what was run and what was not.** There is no CI. State which commands were run and by whom, and report skipped tests (for example PostgreSQL migration tests without their variable) as skips, not passes. Do not claim to have rerun something you did not.
+5. **Say what was run and what was not.** CI covers only typecheck, default tests and `build:server`. State which other commands were run and by whom, and report skipped tests (for example PostgreSQL migration tests without their variable, which also skip in CI) as skips, not passes. A green CI run is not evidence for what it skips. Do not claim to have rerun something you did not.
 6. **State what is not authorised.** Payment implementation, Finance and Legal approvals, production release and merging are never implied by an acceptance. Provisioning, auth, payments and tenancy need an approved plan.
 7. **Check safety.** No secrets, tokens or personal data in the diff, PR text, logs or review output. New configuration is declared in `environment.d.ts`, `vendure-config.ts` and the RUNBOOK. No generated or migration files were edited by hand.
 8. **Separate findings from decisions.** Report findings, evidence and risks. A recommendation in a pasted review is not an owner decision until the owner confirms it. The owner merges.

@@ -1,0 +1,47 @@
+# Basic CI: typecheck, default tests and the server build.
+# No secrets, no deployment, no database. PostgreSQL-backed and e2e specs skip
+# here because their *_PG_ADMIN_URL variables are unset; run them locally and
+# report them in the PR (docs/testing/VENDURE-PLUGIN-TESTING.md).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    name: Typecheck, default tests, build:server
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # actions/checkout v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      # actions/setup-node v7.2.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck -w server
+
+      - name: Default tests (PostgreSQL and e2e specs skip without a database)
+        run: npx vitest run
+        working-directory: apps/server
+
+      - name: Build server
+        run: npm run build:server -w server

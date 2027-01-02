@@ -73,7 +73,7 @@ A custom plugin follows Vendure 3.9.0 conventions:
 1. Vendure-first note: what was checked, tier, and why custom code is needed (§1.5).
 2. Tests at the layers that apply (§2), including denial and isolation cases.
 3. For a behaviour that depends on a Vendure internal, an automated test that exercises the real Vendure operation (not only a mock).
-4. Build, type check, lint and the server tests pass; skipped tests are reported as skipped.
+4. Build, type check, lint and the server tests pass; skipped tests are reported as skipped. CI (`.github/workflows/ci.yml`) runs typecheck, `npx vitest run` and `build:server` with no secrets and **no database**, so every PostgreSQL-gated spec (`DISPATCH_TEST_PG_ADMIN_URL`, `E2E_PG_ADMIN_URL`, `BBB_TEST_PG_ADMIN_URL`, `REVIEWS_TEST_PG_ADMIN_URL`) and all e2e specs skip there. A green run does not cover them: run them locally and list the results in the PR. A CI job with a PostgreSQL service is a separate follow-up.
 5. Docs updated when behaviour, environment variables, routes or decision status change.
 
 ## 6. Worked example: dispatch veto (what "proved" looks like)
