@@ -85,7 +85,7 @@ These are owner decisions for the Stage 0 contract. They change no code today; S
 
 **Allowlists (DEC-112):** section 4 item 6.
 
-**Not decided here, still open:** the `providerLane` migration approach, signing details (header names, canonical string, key rotation), the handover-verifier derivation (a Security confirmation is needed before any choice), presence and multi-partner selection policy, the phone forms DEC-114 leaves undecided (section 8.2), the coordinate source and the other external gates (ADR-001 acceptance, Legal, Finance, Operations).
+**Not decided here, still open:** the `providerLane` migration approach, signing details (header names, canonical string, key rotation), the handover-verifier derivation (a Security confirmation is needed before any choice), presence and multi-partner selection policy, the coordinate source and the other external gates (ADR-001 acceptance, Legal, Finance, Operations).
 
 ## 8. Direction note and phone rule, 1 January 2027 (DEC-113, DEC-114)
 
@@ -109,7 +109,7 @@ Three workflows are separate designs and must not be blended: direct single-leg 
 - A value that is already valid E.164 passes unchanged.
 - A bare ten-digit Indian mobile matching `^[6-9]\d{9}$` gets `+91` prefixed.
 - Anything else is refused with `PAYLOAD_INVALID`. It is never guessed, repaired or truncated.
-- **Not decided:** numbers with a leading `0` and numbers that start with a bare `91` (no `+`). They are refused until the owner decides.
+- Numbers with a leading `0` and numbers that start with a bare `91` (no `+`) stay refused for pilot v1 (owner confirmation, 1 January 2027). They are revisited only if pilot traffic hits them.
 
 ### 8.3 Notes for the C2b builder
 
