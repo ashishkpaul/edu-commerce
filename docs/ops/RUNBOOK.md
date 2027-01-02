@@ -42,6 +42,14 @@ curl -s -H "vendure-token: <default-channel-token>" \
 - **PostgreSQL only (local, staging, production):** set `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_SCHEMA` (optional), `DB_USERNAME`, `DB_PASSWORD`. There is no SQLite mode.
 - Schema changes go through migrations only (`synchronize: false`): run `npx vendure migrate -r` from `apps/server` after every pull. Never set `synchronize: true`.
 
+### Setting up a fresh database (checked 1 Jan 2027 on an empty local PostgreSQL)
+
+1. Create an empty PostgreSQL database and a role that owns it. Use a separate local development database, never one that holds real data.
+2. Set the `DB_*` variables and the other required variables in `apps/server/.env` (see the table below).
+3. From the repository root run `npm install`, then from `apps/server` run `npx vendure migrate -r`. On an empty database all 17 migrations apply, in order, and create the whole schema. Running it again reports "No pending migrations found".
+4. **Expected warning, not an error:** after the run Vendure prints "Your database schema does not match your current configuration" and lists `CREATE TABLE "razorpay_*"` statements (fee ledger, merchant account, payment record, refund record and route transfer tables). The Razorpay entities have no migration yet. It is being held back on purpose with the gated Razorpay work (DEC-099, DEC-100: payment implementation is not authorised). Until that migration exists those tables are absent, so the Razorpay features cannot run on a fresh database. Do not "fix" the warning by setting `synchronize: true`, by writing SQL by hand, or by committing a generated migration inside an unrelated PR.
+5. Never point `migrate -g` at a shared database. To generate a migration, use a fresh scratch database and write the file to a scratch folder first (`npx vendure migrate -g <name> -o <scratch dir>`), then copy it in unedited.
+
 ## Environment variables
 
 **Rules:**
