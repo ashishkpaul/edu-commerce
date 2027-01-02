@@ -44,7 +44,7 @@ Each step brings its own focused evidence instead of repeating earlier ones.
 - **PR B:** veto behaviour for people and for the worker, persisted-status rules, `local-hub` registration with creation refused, existing manual fulfilment regression.
 - **PR C:** idempotent outbound (one request per `dispatchRequestId` across retries and worker restarts), signature correctness, kill switch, fake driver acceptance.
 - **PR D:** valid, duplicate, replayed, invalid-signature, stale-timestamp and out-of-order events; transitions applied only after the event is persisted; delivered roll-up.
-- **Across all steps:** the repository has no CI, so evidence is author-run and listed in each PR. PostgreSQL-gated specs are reported as skipped when their variable is unset.
+- **Across all steps:** CI runs typecheck, default tests and `build:server` only, so the PostgreSQL migration, race and e2e evidence stays author-run and listed in each PR. PostgreSQL-gated specs are reported as skipped when their variable is unset.
 
 ## 4. Driver repository workstream (parallel, outside this repository)
 

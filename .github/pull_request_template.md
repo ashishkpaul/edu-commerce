@@ -20,7 +20,7 @@ Existing code, helpers and tests searched for before adding new ones:
 
 - Reused existing tests:
 - New tests:
-- Commands run, by whom, and results (there is no CI):
+- Commands run, by whom, and results (CI runs only typecheck, default tests and `build:server`; PostgreSQL and e2e specs skip there, so list what you ran yourself):
 - Not run or skipped, and why (a skipped test is not a pass):
 
 ## Not authorised by this PR
