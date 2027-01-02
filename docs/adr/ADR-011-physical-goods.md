@@ -113,7 +113,7 @@ Shipping has two distinct layers that must not be conflated:
 - Whether buyer confirmation of delivery is required before review eligibility is an **open gate** (ADR-004).
 - When provider dispatch is adopted, `Delivered` can carry stronger evidence than seller-reported delivery (handover code, provider event). The evidence levels are defined in [ADR-017](ADR-017-automated-fulfilment-integration.md) §5, which also sets the minimum level for review eligibility (provider lanes need at least `CARRIER_REPORTED`; the manual lane stays `SELLER_REPORTED`). This ADR's 1.x wording (seller-reported) therefore applies only to `manual-fulfillment`.
 
-**Partial fulfilment versus full-quantity coverage (flagged, not resolved):** this section and §8 disagree. §7 requires the *full purchased quantity* of an OrderLine to be covered by `Delivered` FulfillmentLines before review eligibility, whereas §8 says a partly delivered line is eligible *for the fulfilled portion*. The two cannot both hold. The implementation (`ReviewsPlugin`) should not be built to either reading until the Product owner decides (see Open gates).
+**Partial fulfilment (decided 2 Jan 2027, DEC-116):** for pilot v1 a line is review-eligible only when its *full purchased quantity* is covered by `Delivered` FulfillmentLines, as stated above. Reviews on a partly delivered line are not offered. Partial-delivery reviews may be revisited after the pilot. §8 is aligned to this rule.
 
 ### 8. Reviews and returns
 
@@ -124,16 +124,16 @@ Shipping has two distinct layers that must not be conflated:
   3. For multi-seller aggregate checkout (ADR-013), evaluate the split seller Order/line, not the aggregate Order state.
 - In 1.x with `manual-fulfillment`, `Delivered` represents seller-reported delivery. This is recorded as such; it does not preclude requiring buyer confirmation in a later release.
 - Label: **"Verified Purchase"** — payment is Saa9vi-visible. Do not label a postpaid transaction "Verified Purchase".
-- Partial fulfillment: if only part of the quantity is `Delivered`, review eligibility applies only to the fulfilled portion. Evaluate per FulfillmentLine quantity coverage, not the OrderLine quantity alone. *(Contradicts requirement 2 above and §7, which require the full quantity; open gate, see §7.)*
+- Partial fulfillment: if only part of the quantity is `Delivered`, the line is **not yet** review-eligible for pilot v1 (DEC-116); eligibility begins when FulfillmentLine coverage of `Delivered` Fulfillments reaches the full OrderLine quantity. Evaluate per FulfillmentLine quantity coverage, not the aggregate Order state.
 
 **Returns and refunds:**
 - Returns and refunds in 1.x are **seller-managed** using Vendure refunds executed through the seller Razorpay handler (`createRefund`, RazorpayCommercePlugin). Platform-mediated returns, dispute handling and refund SLAs are an open gate.
 
-**Proposed — return workflow for shipped orders (for owner review; not accepted, not implemented):**
+**Return workflow for shipped orders (accepted by the owner 2 Jan 2027, DEC-116; not implemented, and implementation is not authorised by this acceptance):**
 - A `DELIVERY_RETURNED_V1` provider event (ADR-017, `DRIVER-SERVICE-CONTRACT-AMENDMENT.md`) records return evidence and alerts Operations and the seller. It must **not** automatically cancel the order, cancel the Fulfillment, or issue a refund.
 - The seller checks receipt and condition of the returned goods and records the outcome. Only then may a refund be issued.
 - Restocking is an explicit seller/operator action (a stock adjustment with a reason), not a side effect of a blind `Shipped → Cancelled` transition. Returned stock may be damaged or missing and must not be re-sold automatically.
-- A refund is a Vendure refund executed through the seller's Razorpay handler (`createRefund`, RazorpayCommercePlugin), initiated by the seller after the check above. Refund amounts and who bears the delivery fee are Finance questions (ADR-018) and are not decided here.
+- A refund is a Vendure refund executed through the seller's Razorpay handler (`createRefund`, RazorpayCommercePlugin), initiated by the seller after the check above. Refund amounts and who bears the delivery fee are Finance questions (ADR-018) and are not decided here; a buyer-facing refund SLA is also still open.
 - Returns that are buyer-initiated after a successful delivery (the consumer-rules questions) stay with the open gates below.
 
 ### 9. Seller readiness
@@ -186,5 +186,5 @@ Shipping has two distinct layers that must not be conflated:
 | Secure digital delivery (signed URLs, per-customer download limits) and evaluation of the Vendure digital-products example plugin (reference code in `dev-server/example-plugins/digital-products`, not an installable package; no community plugin by that name) | Engineering |
 | Physical goods review: whether seller/admin `manual-fulfillment` `Delivered` is sufficient, or carrier-confirmed / buyer-confirmed delivery is required | Product |
 | Partial-shipment review UX (communicate per-line eligibility to buyer) | Product/Engineering |
-| Partial fulfilment: is a partly delivered line reviewable for the delivered portion (§8) or only after the full quantity is delivered (§7)? | Product |
-| Return workflow for shipped orders (proposed in §8) | Product/Support/Finance |
+| Return workflow for shipped orders: rule accepted (§8, DEC-116); still open: who bears the delivery fee, refund SLA, dispute handling, and the implementation plan | Product/Support/Finance |
+| Partial-delivery reviews after the pilot (pilot v1 uses full-quantity coverage, DEC-116) | Product |
