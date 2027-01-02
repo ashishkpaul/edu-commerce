@@ -113,6 +113,8 @@ Three workflows are separate designs and must not be blended: direct single-leg 
 
 ### 8.3 Notes for the C2b builder
 
+**Update, 2 Jan 2027 (DEC-117):** request signing and the handover verifier are now decided in the [Security review note](DISPATCH-SECURITY-REVIEW-NOTE.md) section 0: five-segment string, `X-Signature: v1=<hex>`, separate outbound and inbound key pairs, Option A pepper with the `0x1F` layout. Saa9vi's provisional C1 signer (`<timestamp>.<rawBody>`) must change to the five-segment string in C2b. The env var names for the two directions still need the owner's approval.
+
 These come from reading the Driver Platform's candidate contract and are recorded so C2b (not yet approved) starts from them:
 
 - The provisional C1 builder sends `orderId`, `itemCount` and `requestedAt`. The strict v1 schema rejects unknown fields, so C2b must drop them.

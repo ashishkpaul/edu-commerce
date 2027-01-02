@@ -1,7 +1,30 @@
 # Dispatch and Driver Platform: Security review note (request signing and handover verifier)
 
-**Status:** Draft for a Security reviewer (1 January 2027). **Documentation only.** It records no decision and authorises no code. It asks Security to confirm or change two things that block the Stage 0 contract freeze: request signing (the Driver Platform's DP-04) and the handover verifier (blocks Driver Platform PR 3). Until Security answers, C2b and PR D stay blocked.
+**Status:** Draft of 1 January 2027; **the owner's Security sign-off was recorded on 2 January 2027 (section 0, DEC-117).** **Documentation only.** Section 0 records the owner-approved defaults for request signing (the Driver Platform's DP-04) and the handover verifier; sections 1 and 2 keep the original questions and proposals as background. No code is authorised. The Stage 0 freeze still waits on Partner #1 OTP ownership, the Driver Platform's ADR-001 ratification and the env var names, so C2b and PR D stay blocked until each has its own approved plan.
 **Sources:** Saa9vi's `signing/hmac-signing.ts` (provisional scheme `v1`), ADR-017 section 8.1, and the Driver Platform's `docs/api/CONTRACT-v1-CANDIDATE.md` sections 4 and 5 (candidate, not frozen), read at commit `c7be830`.
+
+## 0. Security sign-off recorded (DEC-117, 2 January 2027)
+
+The repository owner, **acting as Security reviewer (no external audit has been performed)**, confirmed the following defaults on 2 Jan 2027. Sections 1 and 2 below are the review questions and proposals that led here; where they differ, this section governs. Documentation only: it authorises no code, no real secrets, no deployment and no shared-database migration. C2b and PR D still need their own plan and the owner's explicit approval.
+
+**Request signing (the Driver Platform's DP-04)**
+- HMAC-SHA256, compared with `crypto.timingSafeEqual`.
+- Five dot-separated segments: `<keyId>.<timestamp>.<method>.<path-with-canonical-query>.<sha256-hex-of-raw-body>`. Method upper-case. Path exactly as sent (no normalisation); if a query exists, `?` plus the parameters sorted by key then value with uppercase percent-encoding; no trailing `?`. Body digest is lowercase SHA-256 hex of the exact wire bytes, never re-serialised JSON.
+- `X-Timestamp` is ten-digit Unix seconds, maximum skew 300 s. `X-Key-Id` selects the key; an unknown id is refused generically without listing valid keys. `Idempotency-Key` is not in the signed string (it is protected through `dispatchRequestId` in the signed body).
+- Header: `X-Signature: v1=<64 lowercase hex>` on both repositories. Saa9vi's provisional signer already sends this form; the Driver Platform draft moves from plain hex to the `v1=` prefix (a change in that repository).
+- Two independent key pairs, outbound (Saa9vi to Driver Platform) and inbound (Driver Platform to Saa9vi), never shared. Each side accepts current plus previous during rotation. Secrets are at least 32 random bytes, held in a secret manager, validated at startup, never in the database or logs. **The exact outbound and inbound env var names are not decided:** they must be confirmed in the C2b plan and approved by the owner (as DEC-105 did) before any coding.
+- Rotation every 90 days; emergency revocation target at most one hour.
+- Scopes: the outbound key covers only the four `/api/integration/v1/*` routes; the inbound key covers only the single Saa9vi events endpoint. (The inbound endpoint presumes the signed-push event delivery, which is still listed as proposed in the alignment page and is not decided here.)
+- Replay store in PostgreSQL: `eventId` for inbound events; `Idempotency-Key` plus raw-body hash for outbound. Redis stays reserved for ephemeral presence.
+
+**Handover verifier (unblocks the Driver Platform's PR 3 design)**
+- Custody: Option A. A dedicated 32-byte random pepper per environment, separate from the signing keys, in a secret manager on both sides, never in the database or logs. The owner or Operations still has to name the provisioning and hand-off procedure before any real secret is created.
+- `verifier = HMAC-SHA256(pepper, msg)`, 64 lowercase hex, where `msg` is the UTF-8 string `"saa9vi-handover-v1" 0x1F deliveryId 0x1F verifierGeneration 0x1F saltHex 0x1F code` (`0x1F` the ASCII unit separator). `verifierGeneration` is a base-10 integer string without leading zeros; `saltHex` is 32 lowercase hex characters (16 random bytes); `code` is six ASCII digits.
+- `algorithmLabel` is `hmac-sha256-pepper-v1` (replacing the fixture's `DEMO_ONLY_PENDING_APPROVED_KDF`). At most two label versions are live during a rotation; issued codes verify under their original label until they expire. Rotation every 90 days, and immediately (new label and secret) on a suspected leak.
+- Five wrong entries lock the delivery for 15 minutes; the lock is delivery-wide and is not reset by a resend. Comparison is constant-time. Operations staff and riders never see the plaintext code, salt or verifier.
+- Retention: purge or null verifier rows 30 days after a terminal state, aligned with the Driver Platform's proposed DP-10. **Still subject to Legal sign-off.**
+
+**Still not authorised:** Partner #1 OTP ownership (default Saa9vi-owned, ADR-017 section 8.1) must be confirmed before the Driver Platform's PR 3 and before CONTRACT-v1 is frozen; ratification of the Driver Platform's own ADR-001 (DP-01) is separate; `503 LIVE_INTEGRATION_DISABLED` stays enforced; no real secrets, deployments or DP-11a migrations.
 
 ## 1. Request signing
 
