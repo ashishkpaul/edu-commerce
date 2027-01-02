@@ -5,6 +5,8 @@
 **Owners:** Product / Architecture  
 **Releases:** 1.0–1.2
 
+> **Scope note:** this is the edu-commerce ADR-001 (Seller/Channel tenancy and plugin boundaries). The separate `saa9vi-driver-platform` repository has its own ADR-001 (the facts-only boundary) with its own numbering; references to "ADR-001" for the driver platform name that repository explicitly.
+
 ---
 
 ## Context
