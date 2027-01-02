@@ -53,7 +53,8 @@ import { verificationExpiryScheduledTask } from './jobs/verification-expiry.job'
 import { singleChannelInvariantScheduledTask } from './jobs/single-channel-invariant.job';
 import { SellerPickupPointReader } from './logistics/pickup-point-reader.service';
 import { SellerPickupProfileService } from './logistics/seller-pickup-profile.service';
-import { PICKUP_POINT_READER } from '../fulfilment-contracts';
+import { PICKUP_POINT_READER, SELLER_CHANNEL_READER } from '../fulfilment-contracts';
+import { SellerChannelReaderService } from './logistics/seller-channel-reader.service';
 import { ContactTokenService } from './onboarding/contact-token.service';
 import { PhoneOtpService } from './onboarding/phone-otp.service';
 import { SellerApplicationService } from './onboarding/seller-application.service';
@@ -99,6 +100,8 @@ import { EmailDeliveryListener } from '../../email/configuration/email-delivery-
         SellerPickupProfileService,
         SellerPickupPointReader,
         { provide: PICKUP_POINT_READER, useExisting: SellerPickupPointReader },
+        SellerChannelReaderService,
+        { provide: SELLER_CHANNEL_READER, useExisting: SellerChannelReaderService },
         SellerProvisioningService,
         SellerVerificationService,
         SellerApplicationService,
