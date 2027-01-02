@@ -26,6 +26,8 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 
 ### What Vendure provides (verified against core `master`)
 
+*Version note: the installed version is 3.9.0 (`apps/server/package.json`). The checks below were made against core `master` in December 2026; [ADR-013](ADR-013-storefront-deployment-and-channel-resolution.md) records its split-behaviour checks on 3.8.2/3.8.3. Re-confirm any behaviour you rely on against the installed 3.9.0 when coding.*
+
 - Shipping eligibility is evaluated by `ShippingEligibilityChecker.check(ctx, order, args, method)` — the fourth `method` argument lets a checker know **which** ShippingMethod is being tested.
 - `ShippingMethodService.getActiveShippingMethods(ctx)` filters methods **only by the active Channel**. Items cannot be removed from the default Channel (`error.items-cannot-be-removed-from-default-channel`), so a seller's ShippingMethod is always visible to default-channel requests.
 - `StockLocation`, `ShippingMethod` and `PaymentMethod` are `ChannelAware`. `TaxCategory`, `TaxRate` and `Zone` are **not** — tax configuration is global.
@@ -60,7 +62,7 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 - Physical goods are **prepaid only** in 1.x. Same seller-merchant Razorpay path as `PREPAID_SERVICE` (ARCH-006/007), zero commission (ADR-002).
 - No postpaid/enquiry flow for physical goods. Cash on delivery is **not** in scope (open gate).
 
-### 3. Checkout runs in the seller Channel
+### 3. Checkout: Default Channel aggregate, split into seller Channel Orders
 
 - Prepaid orders are paid either (a) in the Default Channel against the aggregate Order, which is then split into seller Channel Orders (marketplace checkout, ADR-013), or (b) directly in the seller Channel on an optional seller storefront. The earlier rule that every prepaid order is created and paid in the seller Channel is superseded for marketplace checkout.
 - Reason: `PaymentMethod` is `ChannelAware` and seller Razorpay methods are assigned to the seller Channel only, so a Default Channel aggregate cannot resolve a seller's merchant; marketplace checkout therefore needs a marketplace `PaymentMethod` in the Default Channel (ADR-013 §2). The same applies to shipping (§4).
@@ -72,11 +74,11 @@ Physical goods differ from services in ways that touch every layer: stock, shipp
 Shipping has two distinct layers that must not be conflated:
 
 **Shipping options (seller-defined, 1.x):**
-- Each seller owns ShippingMethods in their own Channel; the platform does not operate a shared courier method. Under [ADR-016](ADR-016-delivery-promise.md) the provisioned method uses the `seller-delivery-estimate-calculator`, which keeps the rate-0 behaviour and adds the delivery estimate.
+- Each seller owns ShippingMethods in their own Channel; the platform does not operate a shared courier method. Today provisioning creates the method with the rate-0 `default-shipping-calculator` (`seller-provisioning.service.ts`). Under [ADR-016](ADR-016-delivery-promise.md) (accepted as a direction, not yet built) the provisioned method will use the `seller-delivery-estimate-calculator`, which keeps the rate-0 behaviour and adds the delivery estimate.
 - Checkers (`SellerScopedShippingEligibilityChecker`) enforce seller scoping; calculators determine rates. Checkers may additionally enforce destination zone, weight, facets, or other seller-defined constraints.
 - The Pinelab Shipping Extensions plugin (weight, country, facets, distance checkers) is an **implementation reference only**, not a required dependency or a carrier-dispatch integration.
 - **Defence in depth:** `SellerScopedShippingEligibilityChecker` uses the `method` argument and returns `false` unless the method's seller Channel matches the `sellerChannelId` of at least one order line (ADR-013 §4), and the shipping-line assignment strategy limits the line to that seller's lines. For location-bound listings the checker also requires the delivery address to lie within the seller's reach radius (ADR-014 §4.1). For an order that holds one seller's lines this prevents a Default Channel request from offering seller B's methods on seller A's order.
-- Provisioned default (rate 0, `default-shipping-calculator`) is a *placeholder*. A seller cannot publish a `PHYSICAL_GOODS` listing until they set `shippingConfiguredAt` (explicit confirmation that rates are intentional, including "free shipping").
+- The provisioned default (rate 0; `default-shipping-calculator` today, `seller-delivery-estimate-calculator` once ADR-016 is built) is a *placeholder*. A seller cannot publish a `PHYSICAL_GOODS` listing until they set `shippingConfiguredAt` (explicit confirmation that rates are intentional, including "free shipping").
 
 **Carrier fulfillment (1.x — seller-managed only):**
 - In 1.x, sellers create Vendure Fulfillments and record shipment details using `manual-fulfillment`. Carrier API integration, label purchasing, tracking webhooks, and automated delivery-state updates are **deferred** (their technical design is proposed in [ADR-017](ADR-017-automated-fulfilment-integration.md); money questions in [ADR-018](ADR-018-platform-delivery-fees-and-settlement.md)).
@@ -89,7 +91,7 @@ Shipping has two distinct layers that must not be conflated:
 
 - `PHYSICAL_GOODS` variants must set `trackInventory = TRUE` explicitly (not `INHERIT`; provisioned Channels have `trackInventory: false`).
 - Stock lives in the seller's provisioned StockLocation via the default `MultiChannelStockLocationStrategy`. The seller-owner Role has `ReadStockLocation` only (no create/update), so the provisioned location is the only one in 1.x; stock levels are edited through Product variants.
-- Ship-from details (postal code) are seller custom fields (`shipFromPostalCode`); Vendure's StockLocation has no address. *(Proposed, ADR-017: when provider dispatch is adopted, `shipFromPostalCode` becomes derived from a validated `SellerPickupProfile`, which also holds the pickup address and contact phone.)*
+- Ship-from details (postal code) are seller custom fields (`shipFromPostalCode`); Vendure's StockLocation has no address. *(Direction in [ADR-017](ADR-017-automated-fulfilment-integration.md) §3: when provider dispatch is adopted, `shipFromPostalCode` is derived from the validated `SellerPickupProfile`, which also holds the pickup address and contact phone, and is no longer entered separately. This is implemented: `SellerPickupProfileService` writes `shipFromPostalCode` from the profile's postal code.)*
 
 ### 6. Tax
 
@@ -109,6 +111,9 @@ Shipping has two distinct layers that must not be conflated:
 - For review eligibility, eligibility is evaluated per OrderLine and quantity: the full purchased quantity of the OrderLine must be covered by FulfillmentLines whose Fulfillment is in `Delivered`. Vendure's `order-utils.ts` helpers (`orderItemsAreDelivered`, `orderItemsArePartiallyDelivered`) work at whole-Order level, so per-line coverage must be implemented in `ReviewsPlugin`: for each OrderLine, sum `FulfillmentLine.quantity` over non-cancelled Fulfillments in `Delivered` and compare with the quantity purchased. Do not use the aggregate Order state.
 - For a multi-seller aggregate checkout (ADR-013), evaluate the split seller Order/line, not the aggregate Default Channel Order state.
 - Whether buyer confirmation of delivery is required before review eligibility is an **open gate** (ADR-004).
+- When provider dispatch is adopted, `Delivered` can carry stronger evidence than seller-reported delivery (handover code, provider event). The evidence levels are defined in [ADR-017](ADR-017-automated-fulfilment-integration.md) §5, which also sets the minimum level for review eligibility (provider lanes need at least `CARRIER_REPORTED`; the manual lane stays `SELLER_REPORTED`). This ADR's 1.x wording (seller-reported) therefore applies only to `manual-fulfillment`.
+
+**Partial fulfilment versus full-quantity coverage (flagged, not resolved):** this section and §8 disagree. §7 requires the *full purchased quantity* of an OrderLine to be covered by `Delivered` FulfillmentLines before review eligibility, whereas §8 says a partly delivered line is eligible *for the fulfilled portion*. The two cannot both hold. The implementation (`ReviewsPlugin`) should not be built to either reading until the Product owner decides (see Open gates).
 
 ### 8. Reviews and returns
 
@@ -119,10 +124,17 @@ Shipping has two distinct layers that must not be conflated:
   3. For multi-seller aggregate checkout (ADR-013), evaluate the split seller Order/line, not the aggregate Order state.
 - In 1.x with `manual-fulfillment`, `Delivered` represents seller-reported delivery. This is recorded as such; it does not preclude requiring buyer confirmation in a later release.
 - Label: **"Verified Purchase"** — payment is Saa9vi-visible. Do not label a postpaid transaction "Verified Purchase".
-- Partial fulfillment: if only part of the quantity is `Delivered`, review eligibility applies only to the fulfilled portion. Evaluate per FulfillmentLine quantity coverage, not the OrderLine quantity alone.
+- Partial fulfillment: if only part of the quantity is `Delivered`, review eligibility applies only to the fulfilled portion. Evaluate per FulfillmentLine quantity coverage, not the OrderLine quantity alone. *(Contradicts requirement 2 above and §7, which require the full quantity; open gate, see §7.)*
 
 **Returns and refunds:**
 - Returns and refunds in 1.x are **seller-managed** using Vendure refunds executed through the seller Razorpay handler (`createRefund`, RazorpayCommercePlugin). Platform-mediated returns, dispute handling and refund SLAs are an open gate.
+
+**Proposed — return workflow for shipped orders (for owner review; not accepted, not implemented):**
+- A `DELIVERY_RETURNED_V1` provider event (ADR-017, `DRIVER-SERVICE-CONTRACT-AMENDMENT.md`) records return evidence and alerts Operations and the seller. It must **not** automatically cancel the order, cancel the Fulfillment, or issue a refund.
+- The seller checks receipt and condition of the returned goods and records the outcome. Only then may a refund be issued.
+- Restocking is an explicit seller/operator action (a stock adjustment with a reason), not a side effect of a blind `Shipped → Cancelled` transition. Returned stock may be damaged or missing and must not be re-sold automatically.
+- A refund is a Vendure refund executed through the seller's Razorpay handler (`createRefund`, RazorpayCommercePlugin), initiated by the seller after the check above. Refund amounts and who bears the delivery fee are Finance questions (ADR-018) and are not decided here.
+- Returns that are buyer-initiated after a successful delivery (the consumer-rules questions) stay with the open gates below.
 
 ### 9. Seller readiness
 
@@ -132,7 +144,7 @@ Shipping has two distinct layers that must not be conflated:
 
 ## Alternatives considered
 
-- **Default-channel checkout by overriding native payment/shipping resolution:** rejected — seller PaymentMethods are not visible in the Default Channel and cannot be removed from it. ADR-013 keeps native resolution instead: a marketplace `PaymentMethod` in the Default Channel, and per-seller ShippingMethods assigned to both the Default Channel and the seller Channel.
+- **Default-channel checkout by overriding native payment/shipping resolution:** rejected — seller PaymentMethods are assigned only to the seller Channel, so a Default Channel checkout cannot resolve them, while seller ShippingMethods are always visible to Default Channel requests (items cannot be removed from the Default Channel). ADR-013 keeps native resolution instead: a marketplace `PaymentMethod` in the Default Channel, and per-seller ShippingMethods assigned to both the Default Channel and the seller Channel.
 - **Adopt Vendure's multi-vendor order splitting (`OrderSellerStrategy`):** adopted via ADR-013. `setOrderLineSellerChannel` / `splitOrder` are used; the earlier "deferred" position is superseded.
 - **Register `MixedFulfillmentPlugin` now:** rejected, then the plugin was deleted (DEC-064) — duplicates classification, unverified auto-fulfillment trigger.
 - **Platform-operated shipping:** rejected — conflicts with zero-commission, seller-merchant model.
@@ -171,7 +183,8 @@ Shipping has two distinct layers that must not be conflated:
 | E-commerce consumer rules: return policy display, grievance contact, seller details | Legal |
 | Courier integration, weight/dimension rating, pincode serviceability (carrier fulfillment layer deferred from 1.x) | Product/Engineering |
 | Returns/refund SLA and dispute handling | Product/Support |
-| Whether `fulfillmentType` is retired | Architecture |
 | Secure digital delivery (signed URLs, per-customer download limits) and evaluation of the Vendure digital-products example plugin (reference code in `dev-server/example-plugins/digital-products`, not an installable package; no community plugin by that name) | Engineering |
 | Physical goods review: whether seller/admin `manual-fulfillment` `Delivered` is sufficient, or carrier-confirmed / buyer-confirmed delivery is required | Product |
 | Partial-shipment review UX (communicate per-line eligibility to buyer) | Product/Engineering |
+| Partial fulfilment: is a partly delivered line reviewable for the delivered portion (§8) or only after the full quantity is delivered (§7)? | Product |
+| Return workflow for shipped orders (proposed in §8) | Product/Support/Finance |
